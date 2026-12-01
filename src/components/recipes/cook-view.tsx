@@ -3,7 +3,8 @@
 import { parseStep } from "@server/lib/step-quantities";
 import type { ScalingKind } from "@server/lib/units";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { Pencil } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { useWakeLock } from "@/hooks/use-wake-lock";
@@ -12,7 +13,7 @@ import { formatQuantity } from "@/lib/quantity";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 
-import { RecipeNotes, RecipePrepAhead } from "./recipe-notes";
+import { type DraftHandle, RecipeNotes, RecipePrepAhead } from "./recipe-notes";
 import { RecipeRating } from "./recipe-rating";
 import { StepText } from "./step-text";
 
@@ -58,6 +59,10 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
   const servings = recipe.baseServings * multiplier;
   // Row positions, not ids: a rescale rebuilds every id, and the list order never changes.
   const [gathered, setGathered] = useState<ReadonlySet<number>>(new Set());
+  const [editing, setEditing] = useState(false);
+  const [finishing, setFinishing] = useState(false);
+  const prepAheadDraft = useRef<DraftHandle>(null);
+  const notesDraft = useRef<DraftHandle>(null);
 
   useWakeLock(true);
 
@@ -94,7 +99,32 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
         (ingredient.scaling === "seasoning" || ingredient.scaling === "leavening"),
     );
 
+  async function finishEditing() {
+    if (finishing) {
+      return;
+    }
+
+    setFinishing(true);
+
+    const saved = await Promise.all([
+      prepAheadDraft.current?.saveDraft() ?? true,
+      notesDraft.current?.saveDraft() ?? true,
+    ]);
+
+    setFinishing(false);
+
+    // A failed save leaves its form open with the error and the draft, so editing stays on.
+    if (saved.every(Boolean)) {
+      setEditing(false);
+    }
+  }
+
   const time = recipe.totalMin === null ? null : `${recipe.totalMin} min`;
+
+  const stars =
+    editing || recipe.rating === null ? null : (
+      <RecipeRating recipeId={recipe.recipeId} initialRating={recipe.rating} editable={false} />
+    );
 
   const source =
     recipe.sourceUrl === null ? null : (
@@ -109,24 +139,54 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-3xl font-semibold">{recipe.title}</h1>
 
-          {time === null && source === null ? null : (
+          {time === null && stars === null && source === null ? null : (
             <p className="text-muted-foreground mt-1 text-sm">
-              {time}
-              {time === null || source === null ? null : " · "}
-              {source}
+              {[time, stars, source]
+                .filter((part) => part !== null)
+                .map((part, index) => (
+                  <span key={index}>
+                    {index === 0 ? null : " · "}
+                    {part}
+                  </span>
+                ))}
             </p>
           )}
         </div>
 
+        {/* One element in both modes, so focus stays on it across the switch. */}
+        <button
+          type="button"
+          aria-label={editing ? undefined : "Edit"}
+          aria-disabled={finishing}
+          onClick={() => (editing ? void finishEditing() : setEditing(true))}
+          className={cn(
+            "focus-visible:ring-ring inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg focus-visible:ring-3 focus-visible:outline-none aria-disabled:opacity-40",
+            editing
+              ? "text-primary px-3 text-sm font-medium"
+              : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {editing ? "Done" : <Pencil aria-hidden className="size-5" />}
+        </button>
+
         {actions}
       </div>
 
-      <RecipeRating recipeId={recipe.recipeId} initialRating={recipe.rating} />
-
-      <RecipeNotes recipeId={recipe.recipeId} notes={recipe.notes} />
-
-      {/* Above the servings and steps: it is what the night before needs, and it does not scale. */}
-      <RecipePrepAhead recipeId={recipe.recipeId} prepAhead={recipe.prepAhead} />
+      {editing ? (
+        <>
+          <RecipeRating recipeId={recipe.recipeId} initialRating={recipe.rating} editable />
+          <RecipePrepAhead
+            recipeId={recipe.recipeId}
+            prepAhead={recipe.prepAhead}
+            editing
+            draft={prepAheadDraft}
+          />
+          <RecipeNotes recipeId={recipe.recipeId} notes={recipe.notes} editing draft={notesDraft} />
+        </>
+      ) : (
+        // Above the servings and steps: it is what the night before needs, and it does not scale.
+        <RecipePrepAhead recipeId={recipe.recipeId} prepAhead={recipe.prepAhead} editing={false} />
+      )}
 
       <section aria-labelledby="servings" className="mt-6">
         <h2 id="servings" className="text-muted-foreground text-xs">
@@ -305,6 +365,10 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
             ))}
           </ol>
         </section>
+      )}
+
+      {editing ? null : (
+        <RecipeNotes recipeId={recipe.recipeId} notes={recipe.notes} editing={false} />
       )}
     </main>
   );

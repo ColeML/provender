@@ -10,7 +10,41 @@ import { cn } from "@/lib/utils";
 
 const STARS = [1, 2, 3, 4, 5] as const;
 
+/**
+ * Off, the stored rating as small stars for the meta line, or nothing when unrated. On, the five
+ * buttons that set it.
+ */
 export function RecipeRating({
+  recipeId,
+  initialRating,
+  editable,
+}: {
+  recipeId: string;
+  initialRating: number | null;
+  editable: boolean;
+}) {
+  if (!editable) {
+    return initialRating === null ? null : (
+      <span className="inline-flex gap-px">
+        <span className="sr-only">Rated {initialRating} of 5</span>
+        {STARS.map((star) => (
+          <Star
+            key={star}
+            aria-hidden
+            className={cn(
+              "size-3.5 -translate-y-px align-middle",
+              star <= initialRating ? "fill-primary text-primary" : "text-muted-foreground",
+            )}
+          />
+        ))}
+      </span>
+    );
+  }
+
+  return <RatingButtons recipeId={recipeId} initialRating={initialRating} />;
+}
+
+function RatingButtons({
   recipeId,
   initialRating,
 }: {

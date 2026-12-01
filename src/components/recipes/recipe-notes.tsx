@@ -3,11 +3,18 @@
 import { useMutation } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type Ref, useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  type Ref,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 
 import { BUTTON, PENCIL } from "@/components/settings/setting-rows";
 import { FIELD } from "@/components/ui/field";
-import { useLongPress } from "@/hooks/use-long-press";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 
@@ -24,6 +31,13 @@ export interface ListCopy {
   addEmpty: string;
   /** The add control's accessible name. It contains the visible text, so voice control finds it. */
   addLabel: string;
+  /** Read-only, the list is the page's one gold callout rather than a plain section. */
+  callout: boolean;
+}
+
+/** How the page's Done button saves a form left open. Resolves false when that save failed. */
+export interface DraftHandle {
+  saveDraft: () => Promise<boolean>;
 }
 
 const NOTES: ListCopy = {
@@ -32,6 +46,7 @@ const NOTES: ListCopy = {
   empty: "No notes",
   addEmpty: "+ Add",
   addLabel: "Add a note",
+  callout: false,
 };
 
 const PREP_AHEAD: ListCopy = {
@@ -40,37 +55,11 @@ const PREP_AHEAD: ListCopy = {
   empty: null,
   addEmpty: "+ Add prep ahead",
   addLabel: "Add prep ahead",
+  callout: true,
 };
 
 function short(note: string) {
   return note.length > 40 ? `${note.slice(0, 40)}…` : note;
-}
-
-interface NoteButtonProps {
-  note: string;
-  hintId: string;
-  onEdit: () => void;
-  ref: Ref<HTMLButtonElement>;
-}
-
-/** One note's text. A component of its own because each row needs its own hook. */
-function NoteButton({ note, hintId, onEdit, ref }: NoteButtonProps) {
-  const press = useLongPress(onEdit);
-
-  return (
-    <button
-      ref={ref}
-      type="button"
-      aria-describedby={hintId}
-      {...press}
-      className={cn(
-        press.className,
-        "focus-visible:ring-ring min-h-11 w-full py-2.5 text-left text-base break-words whitespace-pre-line focus-visible:ring-3 focus-visible:outline-none",
-      )}
-    >
-      {note}
-    </button>
-  );
 }
 
 interface NoteFormProps {
@@ -148,15 +137,69 @@ function NoteForm({
 interface NoteListProps {
   notes: string[];
   copy?: ListCopy;
+  /** Off, a plain list that is absent when empty. On, the add, edit and delete controls. */
+  editing: boolean;
+  draft?: Ref<DraftHandle>;
   /** Saves the whole list. Rejects when nothing was saved, so the form keeps what was typed. */
   onSave: (next: string[]) => Promise<void>;
+}
+
+/** The list as read at the stove: no controls, and nothing at all when it is empty. */
+function ReadOnlyList({ notes, copy }: { notes: string[]; copy: ListCopy }) {
+  const headingId = useId();
+
+  if (notes.length === 0) {
+    return null;
+  }
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={cn("mt-6", copy.callout && "border-l-accent border-l-4 pl-3")}
+    >
+      <h2
+        id={headingId}
+        className={cn(
+          "text-xs",
+          copy.callout ? "text-accent font-medium" : "text-muted-foreground",
+        )}
+      >
+        {copy.heading}
+      </h2>
+
+      <ul
+        aria-labelledby={headingId}
+        className={cn("mt-1", !copy.callout && "divide-border border-border divide-y border-y")}
+      >
+        {/* Keyed on position: the list is never reordered, and two entries may read the same. */}
+        {notes.map((note, index) => (
+          <li key={index} className="py-2.5 text-base break-words whitespace-pre-line">
+            {note}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /**
  * A household-edited list on a recipe — its notes or its prep-ahead tasks — one ruled row each,
  * with no data layer of its own.
  */
-export function NoteList({ notes, copy = NOTES, onSave }: NoteListProps) {
+export function NoteList({ editing, ...props }: NoteListProps) {
+  return editing ? (
+    <EditableList {...props} />
+  ) : (
+    <ReadOnlyList notes={props.notes} copy={props.copy ?? NOTES} />
+  );
+}
+
+function EditableList({
+  notes,
+  copy = NOTES,
+  draft: draftHandle,
+  onSave,
+}: Omit<NoteListProps, "editing">) {
   const [open, setOpen] = useState<Open>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -174,6 +217,24 @@ export function NoteList({ notes, copy = NOTES, onSave }: NoteListProps) {
   // Set only by closing a form, so the page's first render never takes focus.
   const closedForm = useRef<Open>(null);
   const deleted = useRef<number | null>(null);
+  // The change in flight, so Done waits on it rather than finishing over it or saving twice.
+  const inflight = useRef<{ kind: "draft" | "delete"; settled: Promise<boolean> } | null>(null);
+
+  useImperativeHandle(draftHandle, () => ({
+    saveDraft: async () => {
+      const change = inflight.current;
+
+      if (change === null) {
+        return submit();
+      }
+
+      const saved = await change.settled;
+
+      // A delete closes an open edit but not an open add, whose text this render's list cannot
+      // safely be saved against, so editing stays on for another Done.
+      return saved && (change.kind === "draft" || open === null);
+    },
+  }));
 
   useEffect(() => {
     const index = deleted.current;
@@ -221,22 +282,47 @@ export function NoteList({ notes, copy = NOTES, onSave }: NoteListProps) {
     show(null, "");
   }
 
+  function track(kind: "draft" | "delete", run: (resolve: (saved: boolean) => void) => void) {
+    const change = {
+      kind,
+      settled: new Promise<boolean>(run).finally(() => {
+        if (inflight.current === change) {
+          inflight.current = null;
+        }
+      }),
+    };
+
+    inflight.current = change;
+
+    return change.settled;
+  }
+
   function save(next: string[]) {
     setError(null);
-    startTransition(async () => {
-      try {
-        await onSave(next);
-        setSavedFrom(notes);
-        startTransition(close);
-      } catch {
-        setError(`Could not save that ${copy.noun}. Try again.`);
-      }
+
+    return track("draft", (resolve) => {
+      startTransition(async () => {
+        try {
+          await onSave(next);
+          setSavedFrom(notes);
+          startTransition(close);
+          resolve(true);
+        } catch {
+          setError(`Could not save that ${copy.noun}. Try again.`);
+          resolve(false);
+        }
+      });
     });
   }
 
-  function submit() {
-    if (pending || open === null) {
-      return;
+  /** Resolves true once nothing typed is left unsaved. */
+  async function submit() {
+    if (pending) {
+      return false;
+    }
+
+    if (open === null) {
+      return true;
     }
 
     const text = draft.trim();
@@ -244,18 +330,20 @@ export function NoteList({ notes, copy = NOTES, onSave }: NoteListProps) {
     if (open.kind === "add") {
       if (text === "") {
         close();
-      } else {
-        save([...notes, text]);
+
+        return true;
       }
 
-      return;
+      return save([...notes, text]);
     }
 
     if (text === "" || text === notes[open.index]) {
       close();
-    } else {
-      save(notes.map((note, at) => (at === open.index ? text : note)));
+
+      return true;
     }
+
+    return save(notes.map((note, at) => (at === open.index ? text : note)));
   }
 
   function remove(index: number) {
@@ -270,13 +358,17 @@ export function NoteList({ notes, copy = NOTES, onSave }: NoteListProps) {
 
     setFailedDelete(null);
     deleted.current = index;
-    startTransition(async () => {
-      try {
-        await onSave(notes.filter((_, at) => at !== index));
-      } catch {
-        deleted.current = null;
-        setFailedDelete(index);
-      }
+    void track("delete", (resolve) => {
+      startTransition(async () => {
+        try {
+          await onSave(notes.filter((_, at) => at !== index));
+          resolve(true);
+        } catch {
+          deleted.current = null;
+          setFailedDelete(index);
+          resolve(false);
+        }
+      });
     });
   }
 
@@ -288,7 +380,7 @@ export function NoteList({ notes, copy = NOTES, onSave }: NoteListProps) {
       pending={pending}
       field={field}
       onDraft={setDraft}
-      onSubmit={submit}
+      onSubmit={() => void submit()}
       onCancel={close}
     />
   );
@@ -311,7 +403,7 @@ export function NoteList({ notes, copy = NOTES, onSave }: NoteListProps) {
       ) : (
         <>
           <p id={hintId} className="sr-only">
-            Long press or press Enter to edit.
+            Tap or press Enter to edit.
           </p>
           <ul
             aria-labelledby={headingId}
@@ -324,14 +416,17 @@ export function NoteList({ notes, copy = NOTES, onSave }: NoteListProps) {
                   {open?.kind === "edit" && open.index === index ? (
                     form(`Edit ${copy.noun}`)
                   ) : (
-                    <NoteButton
-                      note={note}
-                      hintId={hintId}
-                      onEdit={() => show({ kind: "edit", index }, note)}
+                    <button
                       ref={(element) => {
                         noteButtons.current[index] = element;
                       }}
-                    />
+                      type="button"
+                      aria-describedby={hintId}
+                      onClick={() => show({ kind: "edit", index }, note)}
+                      className="focus-visible:ring-ring min-h-11 w-full py-2.5 text-left text-base break-words whitespace-pre-line focus-visible:ring-3 focus-visible:outline-none"
+                    >
+                      {note}
+                    </button>
                   )}
                   {failedDelete === index ? (
                     <p role="alert" className="text-destructive pb-2 text-xs">
@@ -371,7 +466,18 @@ export function NoteList({ notes, copy = NOTES, onSave }: NoteListProps) {
   );
 }
 
-export function RecipeNotes({ recipeId, notes }: { recipeId: string; notes: string[] }) {
+interface WrapperProps {
+  recipeId: string;
+  editing: boolean;
+  draft?: Ref<DraftHandle>;
+}
+
+export function RecipeNotes({
+  recipeId,
+  notes,
+  editing,
+  draft,
+}: WrapperProps & { notes: string[] }) {
   const trpc = useTRPC();
   const router = useRouter();
   const save = useMutation(
@@ -381,6 +487,8 @@ export function RecipeNotes({ recipeId, notes }: { recipeId: string; notes: stri
   return (
     <NoteList
       notes={notes}
+      editing={editing}
+      draft={draft}
       onSave={async (next) => {
         await save.mutateAsync({ recipeId, notes: next });
         router.refresh();
@@ -392,10 +500,9 @@ export function RecipeNotes({ recipeId, notes }: { recipeId: string; notes: stri
 export function RecipePrepAhead({
   recipeId,
   prepAhead,
-}: {
-  recipeId: string;
-  prepAhead: string[];
-}) {
+  editing,
+  draft,
+}: WrapperProps & { prepAhead: string[] }) {
   const trpc = useTRPC();
   const router = useRouter();
   const save = useMutation(
@@ -406,6 +513,8 @@ export function RecipePrepAhead({
     <NoteList
       notes={prepAhead}
       copy={PREP_AHEAD}
+      editing={editing}
+      draft={draft}
       onSave={async (next) => {
         await save.mutateAsync({ recipeId, prepAhead: next });
         router.refresh();
