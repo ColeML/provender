@@ -32,7 +32,9 @@ const day: SharedDayView = {
           baseServings: 8,
           totalMin: 40,
           instructions: ["Slice {3|bell pepper} peppers."],
-          ingredients: [{ id: "a", name: "bell pepper", quantity: 3, unit: "ea", notes: null }],
+          ingredients: [
+            { id: "a", name: "bell pepper", quantity: 3, unit: "ea", notes: null, group: null },
+          ],
         },
         {
           role: "Side",
@@ -40,7 +42,9 @@ const day: SharedDayView = {
           baseServings: 6,
           totalMin: 25,
           instructions: ["Cook the rice."],
-          ingredients: [{ id: "b", name: "rice", quantity: 1.5, unit: "cup", notes: null }],
+          ingredients: [
+            { id: "b", name: "rice", quantity: 1.5, unit: "cup", notes: null, group: null },
+          ],
         },
       ],
     },
@@ -93,5 +97,45 @@ describe("SharedDay", () => {
     render(<SharedDay day={{ date: "2026-09-07", meals: [] }} />);
 
     expect(screen.getByText("Nothing planned")).toBeInTheDocument();
+  });
+
+  it("shows a dish's ingredient groups one heading level below its sections", () => {
+    render(
+      <SharedDay
+        day={{
+          date: "2026-09-07",
+          meals: [
+            {
+              mealSlot: "dinner",
+              notes: null,
+              dishes: [
+                {
+                  role: "Main",
+                  title: "Fish Tacos",
+                  baseServings: 4,
+                  totalMin: 30,
+                  instructions: [],
+                  ingredients: [
+                    { id: "a", name: "cod", quantity: 1, unit: "lb", notes: null, group: null },
+                    {
+                      id: "b",
+                      name: "cabbage",
+                      quantity: 2,
+                      unit: "cup",
+                      notes: null,
+                      group: "slaw",
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByRole("heading", { level: 5, name: "Slaw" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Slaw" })).toHaveTextContent("cabbage");
+    expect(screen.getByRole("list", { name: "Ingredients" })).toHaveTextContent("cod");
   });
 });

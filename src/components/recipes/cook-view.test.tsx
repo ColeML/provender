@@ -5,7 +5,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CookView, type CookRecipe } from "./cook-view";
+import { CookView, type CookIngredient, type CookRecipe } from "./cook-view";
 
 const scale = vi.fn();
 const request = vi.fn();
@@ -47,10 +47,50 @@ const RECIPE: CookRecipe = {
       unit: "lb",
       notes: "sliced",
       scaling: "linear",
+      group: null,
     },
-    { id: "b", name: "salt", quantity: null, unit: null, notes: "to taste", scaling: "seasoning" },
+    {
+      id: "b",
+      name: "salt",
+      quantity: null,
+      unit: null,
+      notes: "to taste",
+      scaling: "seasoning",
+      group: null,
+    },
   ],
 };
+
+const GROUPED: CookIngredient[] = [
+  { id: "a", name: "cod", quantity: 1, unit: "lb", notes: null, scaling: "linear", group: null },
+  {
+    id: "b",
+    name: "cabbage",
+    quantity: 2,
+    unit: "cup",
+    notes: null,
+    scaling: "linear",
+    group: "for the slaw",
+  },
+  {
+    id: "c",
+    name: "mayonnaise",
+    quantity: 0.25,
+    unit: "cup",
+    notes: null,
+    scaling: "linear",
+    group: "for the slaw",
+  },
+  {
+    id: "d",
+    name: "lime",
+    quantity: 1,
+    unit: "ea",
+    notes: null,
+    scaling: "linear",
+    group: "sauce",
+  },
+];
 
 function renderCook(recipe: Partial<CookRecipe> = {}) {
   const user = userEvent.setup();
@@ -173,7 +213,7 @@ describe("the cook view", () => {
 
   it("scales a marked step amount along with the ingredients", async () => {
     scale.mockResolvedValue({
-      ingredients: [{ name: "chicken breast", quantity: 3, unit: "lb", notes: null }],
+      ingredients: [{ name: "chicken breast", quantity: 3, unit: "lb", notes: null, group: null }],
       instructions: [["Rub ", { quantity: 3, unit: "tbsp" }, " chili powder over the chicken."]],
     });
 
@@ -216,7 +256,9 @@ describe("the cook view", () => {
 
   it("scales through the API once a different count is asked for", async () => {
     scale.mockResolvedValue({
-      ingredients: [{ name: "chicken breast", quantity: 1.6875, unit: "lb", notes: "sliced" }],
+      ingredients: [
+        { name: "chicken breast", quantity: 1.6875, unit: "lb", notes: "sliced", group: null },
+      ],
     });
 
     const user = renderCook();
@@ -242,7 +284,9 @@ describe("the cook view", () => {
 
   it("drops the warning once the scaled amounts arrive", async () => {
     scale.mockResolvedValue({
-      ingredients: [{ name: "chicken breast", quantity: 1.6875, unit: "lb", notes: null }],
+      ingredients: [
+        { name: "chicken breast", quantity: 1.6875, unit: "lb", notes: null, group: null },
+      ],
     });
 
     const user = renderCook();
@@ -349,7 +393,7 @@ describe("the cook view", () => {
 
   it("goes back to the stored amounts on reset, without another request", async () => {
     scale.mockResolvedValue({
-      ingredients: [{ name: "chicken breast", quantity: 3, unit: "lb", notes: null }],
+      ingredients: [{ name: "chicken breast", quantity: 3, unit: "lb", notes: null, group: null }],
     });
 
     const user = renderCook();
@@ -418,6 +462,7 @@ describe("the curve note under the stepper", () => {
     unit: "tsp",
     notes: null,
     scaling: "seasoning" as const,
+    group: null,
   };
 
   async function scaleBy(user: ReturnType<typeof renderCook>, button: string) {
@@ -524,8 +569,8 @@ describe("crossing off ingredients", () => {
     // Scaled rows get new ids, so state keyed on the id would be lost here.
     scale.mockResolvedValue({
       ingredients: [
-        { name: "chicken breast", quantity: 1.6875, unit: "lb", notes: "sliced" },
-        { name: "salt", quantity: null, unit: null, notes: "to taste" },
+        { name: "chicken breast", quantity: 1.6875, unit: "lb", notes: "sliced", group: null },
+        { name: "salt", quantity: null, unit: null, notes: "to taste", group: null },
       ],
     });
 
@@ -562,5 +607,81 @@ describe("crossing off ingredients", () => {
     expect(scale).not.toHaveBeenCalled();
 
     fetch.mockRestore();
+  });
+});
+
+describe("ingredient groups", () => {
+  it("shows a recipe with no groups as one list with no group headings", () => {
+    renderCook();
+
+    const section = screen.getByRole("region", { name: "Ingredients" });
+
+    expect(within(section).getAllByRole("list")).toHaveLength(1);
+    expect(within(section).queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+  });
+
+  it("shows ungrouped ingredients first with no heading, then each group under its name", () => {
+    renderCook({ ingredients: GROUPED });
+
+    const section = screen.getByRole("region", { name: "Ingredients" });
+
+    expect(
+      within(section)
+        .getAllByRole("heading", { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(["For the Slaw", "Sauce"]);
+    expect(within(section).getByRole("list", { name: "Ingredients" })).toHaveTextContent("cod");
+    expect(within(section).getByRole("list", { name: "Ingredients" })).not.toHaveTextContent(
+      "cabbage",
+    );
+
+    const slaw = within(section).getByRole("list", { name: "For the Slaw" });
+
+    expect(within(slaw).getAllByRole("checkbox")).toHaveLength(2);
+    expect(slaw).toHaveTextContent("cabbage");
+    expect(slaw).toHaveTextContent("mayonnaise");
+    expect(within(section).getByRole("list", { name: "Sauce" })).toHaveTextContent("lime");
+  });
+
+  it("drops the ungrouped list when every ingredient has a group", () => {
+    renderCook({ ingredients: GROUPED.slice(1) });
+
+    expect(screen.queryByRole("list", { name: "Ingredients" })).toBeNull();
+    expect(screen.getByRole("list", { name: "For the Slaw" })).toBeInTheDocument();
+  });
+
+  it("crosses off one ingredient at a time across groups", async () => {
+    const user = renderCook({ ingredients: GROUPED });
+
+    await user.click(screen.getByRole("checkbox", { name: /^mayonnaise/ }));
+
+    expect(screen.getByRole("checkbox", { name: /^mayonnaise/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^cabbage/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^cod/ })).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^lime/ })).not.toBeChecked();
+  });
+
+  it("keeps each scaled ingredient under its group, and its row checked", async () => {
+    scale.mockResolvedValue({
+      ingredients: GROUPED.map(({ id: _id, ...ingredient }) => ({
+        ...ingredient,
+        quantity: ingredient.quantity === null ? null : ingredient.quantity * 1.5,
+      })),
+      instructions: [],
+    });
+
+    const user = renderCook({ baseServings: 4, ingredients: GROUPED });
+
+    await user.click(screen.getByRole("checkbox", { name: /^lime/ }));
+    await user.click(screen.getByRole("button", { name: "Scale up" }));
+
+    await waitFor(() => {
+      expect(screen.getByRole("list", { name: "Sauce" })).toHaveTextContent("1½ ea");
+    });
+
+    expect(screen.getByRole("list", { name: "For the Slaw" })).toHaveTextContent("3 cup");
+    expect(screen.getByRole("list", { name: "Ingredients" })).toHaveTextContent("cod");
+    expect(screen.getByRole("checkbox", { name: /^lime/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /^cabbage/ })).not.toBeChecked();
   });
 });

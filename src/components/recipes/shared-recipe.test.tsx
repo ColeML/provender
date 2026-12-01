@@ -13,8 +13,8 @@ const fajitas = {
   prepAhead: [],
   instructions: ["Preheat the oven.", "Slice the peppers."],
   ingredients: [
-    { id: "a", name: "chili powder", quantity: 2, unit: "Tbsp", notes: null },
-    { id: "b", name: "salt", quantity: null, unit: null, notes: "to taste" },
+    { id: "a", name: "chili powder", quantity: 2, unit: "Tbsp", notes: null, group: null },
+    { id: "b", name: "salt", quantity: null, unit: null, notes: "to taste", group: null },
   ],
 };
 
@@ -87,5 +87,41 @@ describe("SharedRecipe", () => {
     render(<SharedRecipe recipe={{ ...fajitas, sourceUrl: null, totalMin: null }} />);
 
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("shows ungrouped ingredients first, then each group under its name", () => {
+    render(
+      <SharedRecipe
+        recipe={{
+          ...fajitas,
+          ingredients: [
+            { id: "a", name: "cod", quantity: 1, unit: "lb", notes: null, group: null },
+            {
+              id: "b",
+              name: "cabbage",
+              quantity: 2,
+              unit: "cup",
+              notes: null,
+              group: "for the slaw",
+            },
+            { id: "c", name: "lime", quantity: 1, unit: "ea", notes: null, group: "sauce" },
+          ],
+        }}
+      />,
+    );
+
+    expect(
+      screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
+    ).toEqual(["For the Slaw", "Sauce"]);
+    expect(screen.getByRole("list", { name: "Ingredients" })).toHaveTextContent("cod");
+    expect(screen.getByRole("list", { name: "For the Slaw" })).toHaveTextContent("2 cup");
+    expect(screen.getByRole("list", { name: "Sauce" })).toHaveTextContent("lime");
+  });
+
+  it("shows no group headings for a recipe with no groups", () => {
+    render(<SharedRecipe recipe={fajitas} />);
+
+    expect(screen.queryAllByRole("heading", { level: 3 })).toHaveLength(0);
+    expect(screen.getAllByRole("list", { name: "Ingredients" })).toHaveLength(1);
   });
 });
