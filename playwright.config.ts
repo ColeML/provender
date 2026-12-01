@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /** Specs that write a recipe, which the empty-library test must not see. */
-const SEEDED = /prep-ahead\.spec\.ts$/;
+const SEEDED = /(prep-ahead|tonight)\.spec\.ts$/;
 
 /**
  * End-to-end tests against a local dev server, signed in without the login form.

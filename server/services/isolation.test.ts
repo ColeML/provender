@@ -56,7 +56,8 @@ import {
 } from "@server/services/prices";
 import { planningRotation } from "@server/services/planning";
 import { weekOverview } from "@server/services/overview";
-import { householdTimeZone } from "@server/services/today";
+import { getPrepFor } from "@server/services/prep";
+import { householdTimeZone, householdTomorrow } from "@server/services/today";
 import { daySlots, weekPlan } from "@server/services/week-plan";
 import { createShare, deleteShare, getShare, getSharedRecipe } from "@server/services/shares";
 import { commitWeek, UnknownRecipeError } from "@server/services/week-commit";
@@ -959,6 +960,68 @@ describe("day shares", () => {
     expect(theirs?.slots).toMatchObject([{ notes: "Theirs", main: { title: "Their Fajitas" } }]);
     expect(theirs?.recipes.fajitas).toMatchObject({ householdId: B, title: "Their Fajitas" });
     expect(theirs?.recipes.fajitas.ingredients).toEqual([]);
+  });
+});
+
+describe("prep", () => {
+  const DATE = "2026-08-31";
+
+  beforeEach(async () => {
+    await updateRecipe(
+      A,
+      "fajitas",
+      ["prepAhead"],
+      { prepAhead: ["Marinate our chicken overnight."] },
+      undefined,
+      db,
+    );
+    await createPlan(A, "2026-W36", 120, db);
+    await setPlanDay(A, "2026-W36", DATE, "dinner", { servings: 8, main: "fajitas" }, db);
+  });
+
+  it("shows nothing from another household's plan for the same date", async () => {
+    await expect(getPrepFor(B, DATE, db)).resolves.toEqual([]);
+  });
+
+  // Both households plan a `fajitas` on the same date and slot, so a lost filter on either the plan
+  // rows or the recipe join would hand one household the other's tasks, or both sets at once.
+  it("reads each household's own fajitas, never the other's", async () => {
+    await createRecipe(
+      B,
+      "fajitas",
+      { ...recipe, title: "Their Fajitas", prepAhead: ["Thaw their steak."] },
+      [],
+      db,
+    );
+    await createPlan(B, "2026-W36", 200, db);
+    await setPlanDay(B, "2026-W36", DATE, "dinner", { servings: 4, main: "fajitas" }, db);
+
+    await expect(getPrepFor(A, DATE, db)).resolves.toEqual([
+      {
+        slot: "dinner",
+        recipeId: "fajitas",
+        title: "Fajitas",
+        tasks: ["Marinate our chicken overnight."],
+      },
+    ]);
+    await expect(getPrepFor(B, DATE, db)).resolves.toEqual([
+      { slot: "dinner", recipeId: "fajitas", title: "Their Fajitas", tasks: ["Thaw their steak."] },
+    ]);
+  });
+
+  it("reads tomorrow on its own household's clock", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 7:30 pm Sunday in Chicago, already Monday in UTC.
+    vi.setSystemTime(new Date("2026-08-31T00:30:00Z"));
+
+    try {
+      await setConfigValue(A, "timezone", "UTC", db);
+
+      await expect(householdTomorrow(A, db)).resolves.toBe("2026-09-01");
+      await expect(householdTomorrow(B, db)).resolves.toBe(DATE);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

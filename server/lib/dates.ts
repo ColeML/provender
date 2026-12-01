@@ -42,3 +42,12 @@ export function dateIn(timeZone: string, now: Date) {
 
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
+
+/** The date `days` after `date`, both as `YYYY-MM-DD`. Counted on UTC midnights, so no clock change can skip or repeat a day. */
+export function addDays(date: string, days: number) {
+  const moved = new Date(`${date}T00:00:00Z`);
+
+  moved.setUTCDate(moved.getUTCDate() + days);
+
+  return moved.toISOString().slice(0, 10);
+}

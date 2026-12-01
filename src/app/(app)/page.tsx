@@ -1,8 +1,11 @@
 import { householdForSession } from "@server/auth/household";
 import { weekOverview } from "@server/services/overview";
+import { getPrepFor } from "@server/services/prep";
+import { householdTomorrow } from "@server/services/today";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import { TonightCard } from "@/components/home/tonight-card";
 import { WeekDays } from "@/components/home/week-days";
 import { SaveWeekOffline } from "@/components/offline/service-worker";
 import { Verse } from "@/components/ui/verse";
@@ -29,21 +32,32 @@ export default async function Home() {
     redirect("/login");
   }
 
-  const { planId, isCurrentWeek, timeZone, dates, days, recipeIds, outstandingItems } =
-    await weekOverview(householdForSession(session));
+  const householdId = householdForSession(session);
+  const [overview, prep] = await Promise.all([
+    weekOverview(householdId),
+    // Tomorrow can fall in a week with no plan of its own, such as a Sunday before an unplanned
+    // Monday, so the card is read by date rather than from the week shown.
+    householdTomorrow(householdId).then((tomorrow) => getPrepFor(householdId, tomorrow)),
+  ]);
+  const { planId, isCurrentWeek, timeZone, dates, days, recipeIds, outstandingItems } = overview;
+  const tonight = prep.length === 0 ? null : <TonightCard prep={prep} />;
 
   return (
     <main className="mx-auto max-w-2xl p-4">
       <h1 className="font-display text-2xl font-semibold">This week</h1>
 
       {planId === null ? (
-        <p className="text-muted-foreground mt-2 text-sm">
-          No week is planned yet.{" "}
-          <Link href="/plan" className="text-foreground underline">
-            Plan one
-          </Link>
-          .
-        </p>
+        <>
+          <p className="text-muted-foreground mt-2 text-sm">
+            No week is planned yet.{" "}
+            <Link href="/plan" className="text-foreground underline">
+              Plan one
+            </Link>
+            .
+          </p>
+
+          {tonight}
+        </>
       ) : (
         <>
           <p className="text-muted-foreground mt-1 text-sm">
@@ -60,6 +74,8 @@ export default async function Home() {
               " · nothing left to buy"
             )}
           </p>
+
+          {tonight}
 
           <WeekDays dates={dates} days={days} timeZone={timeZone} />
           <SaveWeekOffline

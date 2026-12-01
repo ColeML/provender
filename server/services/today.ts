@@ -1,7 +1,7 @@
 import "server-only";
 
 import { db as defaultDb, schema, type Queryable } from "@server/db";
-import { dateIn, DEFAULT_TIME_ZONE, isTimeZone } from "@server/lib/dates";
+import { addDays, dateIn, DEFAULT_TIME_ZONE, isTimeZone } from "@server/lib/dates";
 import { and, eq } from "drizzle-orm";
 
 /**
@@ -30,4 +30,12 @@ export async function householdToday(
   db: Queryable = defaultDb,
 ): Promise<string> {
   return dateIn(await householdTimeZone(householdId, db), new Date());
+}
+
+/** Tomorrow's date, as `YYYY-MM-DD`, in the household's time zone: the day tonight's prep is for. */
+export async function householdTomorrow(
+  householdId: string,
+  db: Queryable = defaultDb,
+): Promise<string> {
+  return addDays(await householdToday(householdId, db), 1);
 }
