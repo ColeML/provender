@@ -147,7 +147,7 @@ export function assertConsistentScaling(
   }
 }
 
-/** Lowercased, so `Sauce` and `sauce` are one group; the views title-case it back. */
+/** Lowercased, so `Sauce` and `sauce` are one group. */
 export function normalizeGroup(group: string | null | undefined) {
   return group?.trim().replace(/\s+/g, " ").toLowerCase() || null;
 }

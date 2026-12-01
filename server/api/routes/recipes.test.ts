@@ -712,10 +712,10 @@ describe("ingredient groups", () => {
     });
   });
 
-  it("refuses a group over 40 characters once trimmed", async () => {
+  it("refuses a group over 40 characters once trimmed and single-spaced", async () => {
     const fits = await post("/v1/recipes?recipeId=tacos", {
       ...tacos,
-      ingredients: [item("cod", `  ${"a".repeat(40)}  `)],
+      ingredients: [item("cod", `  ${"a".repeat(20)}    ${"b".repeat(19)}  `)],
     });
     const tooLong = await post("/v1/recipes?recipeId=tacos-2", {
       ...tacos,
@@ -723,6 +723,9 @@ describe("ingredient groups", () => {
     });
 
     expect(fits.status).toBe(200);
+    await expect(
+      (await api.request("/v1/recipes/tacos/ingredients", { headers: authed })).json(),
+    ).resolves.toMatchObject({ ingredients: [{ group: `${"a".repeat(20)} ${"b".repeat(19)}` }] });
     expect(tooLong.status).toBe(400);
     await expect(tooLong.json()).resolves.toMatchObject({
       error: { details: [{ fieldViolations: [{ field: "ingredients.0.group" }] }] },
@@ -762,22 +765,36 @@ describe("ingredient groups", () => {
     });
   });
 
-  it("refuses an added ingredient without a group or splitting one", async () => {
+  it("refuses an added ingredient without a group, naming the field", async () => {
     await post("/v1/recipes?recipeId=tacos", tacos);
 
     const { group: _, ...ungrouped } = item("salsa", null);
-    const missing = await post("/v1/recipes/tacos/ingredients", ungrouped);
-    const splitting = await post("/v1/recipes/tacos/ingredients", item("cod", null));
-    const reopening = await post("/v1/recipes/tacos/ingredients", item("onion", "fillings"));
-    const late = await post("/v1/recipes/tacos/ingredients", item("radish", "slaw"));
+    const response = await post("/v1/recipes/tacos/ingredients", ungrouped);
 
-    expect(missing.status).toBe(400);
-    await expect(missing.json()).resolves.toMatchObject({
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
       error: { details: [{ fieldViolations: [{ field: "group" }] }] },
     });
-    expect(splitting.status).toBe(200);
-    expect(reopening.status).toBe(200);
-    expect(late.status).toBe(400);
+  });
+
+  it("adds an ingredient to the last group or after it, and refuses one for an earlier group", async () => {
+    await post("/v1/recipes?recipeId=tacos", {
+      ...tacos,
+      ingredients: [item("cabbage", "slaw"), item("sour cream", "crema")],
+    });
+
+    const intoLast = await post("/v1/recipes/tacos/ingredients", item("chipotle", "Crema"));
+    const intoEarlier = await post("/v1/recipes/tacos/ingredients", item("radish", "slaw"));
+
+    expect(intoLast.status).toBe(200);
+    expect(intoEarlier.status).toBe(400);
+    await expect(intoEarlier.json()).resolves.toMatchObject({
+      error: { status: "INVALID_ARGUMENT", message: expect.stringContaining("sour cream") },
+    });
+
+    const afterLast = await post("/v1/recipes/tacos/ingredients", item("cod", null));
+
+    expect(afterLast.status).toBe(200);
   });
 });
 

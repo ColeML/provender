@@ -27,6 +27,8 @@ export const ScalingSchema = z.enum(SCALING_KINDS).openapi({
 const GroupSchema = z
   .string()
   .trim()
+  // Single-spaced before the limit, so it counts the label as stored.
+  .overwrite((group) => group.replace(/\s+/g, " "))
   .max(40)
   .nullable()
   .openapi({
