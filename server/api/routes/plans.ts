@@ -28,7 +28,12 @@ import {
   type Plan,
   type PlanDayWithRecipes,
 } from "@server/services/plans";
-import { RecipeExistsError, ScalingConflictError, StepLinkError } from "@server/services/recipes";
+import {
+  GroupSplitError,
+  RecipeExistsError,
+  ScalingConflictError,
+  StepLinkError,
+} from "@server/services/recipes";
 import {
   commitWeek,
   DaysAlreadyPlannedError,
@@ -81,6 +86,7 @@ function planError(c: Parameters<typeof apiError>[0], error: unknown) {
     error instanceof UnknownRecipeError ||
     error instanceof UnreferencedRecipeError ||
     error instanceof ScalingConflictError ||
+    error instanceof GroupSplitError ||
     error instanceof StepLinkError
   ) {
     return apiError(c, "INVALID_ARGUMENT", error.message);

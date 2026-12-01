@@ -42,7 +42,14 @@ beforeEach(async () => {
     title: "Chicken Fajitas",
     baseServings: 8,
     ingredients: [
-      { ingredientName: "salt", quantity: 1, unit: "tsp", category: "pantry", scaling: "linear" },
+      {
+        ingredientName: "salt",
+        quantity: 1,
+        unit: "tsp",
+        category: "pantry",
+        scaling: "linear",
+        group: null,
+      },
     ],
   });
 });

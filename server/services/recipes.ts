@@ -27,6 +27,7 @@ export interface IngredientInput {
   category: (typeof schema.ingredientCategory.enumValues)[number];
   notes?: string | null;
   scaling: ScalingKind;
+  group?: string | null;
 }
 
 export interface RecipeInput {
@@ -75,6 +76,16 @@ export class StepLinkError extends Error {
     super(
       `${brace} names no ingredient of this recipe. The name after the | must match an ` +
         "ingredient's name, ignoring case.",
+    );
+  }
+}
+
+/** Raised when a group's ingredients are not next to each other in recipe order (→ INVALID_ARGUMENT). */
+export class GroupSplitError extends Error {
+  constructor(group: string, between: { name: string; group: string | null }) {
+    super(
+      `Every ingredient in the group ${group} must be listed together, but ${between.name.trim()} ` +
+        `(${between.group === null ? "in no group" : `in ${between.group}`}) comes between them`,
     );
   }
 }
@@ -136,6 +147,39 @@ export function assertConsistentScaling(
   }
 }
 
+/** Lowercased, so `Sauce` and `sauce` are one group. */
+export function normalizeGroup(group: string | null | undefined) {
+  return group?.trim().replace(/\s+/g, " ").toLowerCase() || null;
+}
+
+export function assertContiguousGroups(
+  ingredients: readonly { name: string; group?: string | null }[],
+) {
+  // Each finished group, with the ingredient that came after it.
+  const closedBy = new Map<string, { name: string; group: string | null }>();
+  let open: string | null = null;
+
+  for (const { name, group: raw } of ingredients) {
+    const group = normalizeGroup(raw);
+
+    if (group === open) {
+      continue;
+    }
+
+    if (open !== null) {
+      closedBy.set(open, { name, group });
+    }
+
+    const between = group === null ? undefined : closedBy.get(group);
+
+    if (group !== null && between !== undefined) {
+      throw new GroupSplitError(group, between);
+    }
+
+    open = group;
+  }
+}
+
 export function assertStepLinks(
   instructions: readonly string[],
   ingredients: readonly { name: string }[],
@@ -169,6 +213,7 @@ function ingredientRows(
     category: input.category,
     notes: input.notes?.trim() || null,
     scaling: input.scaling,
+    ingredientGroup: normalizeGroup(input.group),
     position: startPosition + index,
   }));
 }
@@ -362,6 +407,7 @@ export async function insertRecipe(
   db: Queryable = defaultDb,
 ) {
   assertConsistentScaling(ingredients);
+  assertContiguousGroups(ingredients);
   assertStepLinks(input.instructions ?? [], ingredients);
 
   // Insert-then-check rather than check-then-insert: a SELECT followed by an INSERT lets two
@@ -441,6 +487,7 @@ export async function updateRecipe(
 
   if (fields.has("ingredients")) {
     assertConsistentScaling(ingredients ?? []);
+    assertContiguousGroups(ingredients ?? []);
   }
 
   return db.transaction(async (tx) => {
@@ -595,6 +642,10 @@ export async function addIngredient(
     }
 
     assertConsistentScaling([...existing, input]);
+    assertContiguousGroups([
+      ...existing.map((row) => ({ name: row.name, group: row.ingredientGroup })),
+      input,
+    ]);
 
     const taken = new Set(existing.map((row) => row.id));
     const [row] = ingredientRows(householdId, recipeId, [input], taken, existing.length);
@@ -647,6 +698,7 @@ export interface ScaledIngredient {
   category: Ingredient["category"];
   notes: string | null;
   scaling: ScalingKind;
+  group: string | null;
 }
 
 export interface ScaledRecipe {
@@ -695,6 +747,7 @@ export async function scaleRecipe(
           category: ingredient.category,
           notes: ingredient.notes,
           scaling: ingredient.scaling,
+          group: ingredient.ingredientGroup,
         };
       }
 
@@ -712,6 +765,7 @@ export async function scaleRecipe(
         category: ingredient.category,
         notes: ingredient.notes,
         scaling: ingredient.scaling,
+        group: ingredient.ingredientGroup,
       };
     }),
     instructions: recipe.instructions.map((step) =>

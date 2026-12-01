@@ -153,6 +153,7 @@ describe("POST /v1/plans/{plan}:commit", () => {
             unit: "oz",
             category: "pantry",
             scaling: "linear",
+            group: null,
           },
         ],
       },
@@ -190,6 +191,7 @@ describe("POST /v1/plans/{plan}:commit", () => {
           unit: "tsp",
           category: "pantry",
           scaling: "seasoning",
+          group: null,
         },
         {
           ingredientName: "salt",
@@ -197,7 +199,28 @@ describe("POST /v1/plans/{plan}:commit", () => {
           unit: "tbsp",
           category: "pantry",
           scaling: "linear",
+          group: null,
         },
+      ],
+    ],
+    [
+      "without a group",
+      [
+        {
+          ingredientName: "salt",
+          quantity: 1,
+          unit: "tsp",
+          category: "pantry",
+          scaling: "seasoning",
+        },
+      ],
+    ],
+    [
+      "that splits a group",
+      [
+        { ingredientName: "soy sauce", category: "pantry", scaling: "linear", group: "Sauce" },
+        { ingredientName: "chicken", category: "meat", scaling: "linear", group: null },
+        { ingredientName: "honey", category: "pantry", scaling: "linear", group: "sauce" },
       ],
     ],
   ])("refuses a recipe with an ingredient %s, writing nothing", async (_, ingredients) => {
@@ -232,8 +255,8 @@ describe("POST /v1/plans/{plan}:commit", () => {
           ...body.recipes[0],
           recipeId: "gnocchi-2",
           ingredients: [
-            { ingredientName: "salt", category: "pantry", scaling: "seasoning" },
-            { ingredientName: "salt", category: "pantry", scaling: "linear" },
+            { ingredientName: "salt", category: "pantry", scaling: "seasoning", group: null },
+            { ingredientName: "salt", category: "pantry", scaling: "linear", group: null },
           ],
         },
       ],

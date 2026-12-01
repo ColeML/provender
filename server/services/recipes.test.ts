@@ -15,6 +15,7 @@ import {
   deleteIngredient,
   deleteRecipe,
   getRecipe,
+  GroupSplitError,
   listIngredients,
   listRecipes,
   normalizeNotes,
@@ -375,6 +376,136 @@ describe("scaling kinds", () => {
       addIngredient(HOUSEHOLD, "muffins", { ...batter[3], name: "Eggs", scaling: "linear" }, db),
     ).rejects.toBeInstanceOf(ScalingConflictError);
     expect(await listIngredients(HOUSEHOLD, "muffins", db)).toHaveLength(5);
+  });
+});
+
+describe("ingredient groups", () => {
+  const tacos = { title: "Fish Tacos", baseServings: 4 };
+  const item = (name: string, group?: string | null) => ({
+    name,
+    quantity: 1,
+    unit: "cup",
+    category: "produce" as const,
+    scaling: "linear" as const,
+    group,
+  });
+  const grouped = [
+    item("cod"),
+    item("cabbage", "Slaw"),
+    item("lime juice", "slaw"),
+    item("sour cream", "Crema"),
+    item("chipotle", "crema"),
+  ];
+
+  it("stores each group trimmed, lowercased and single-spaced, and a blank or missing one as none", async () => {
+    await createRecipe(
+      HOUSEHOLD,
+      "tacos",
+      tacos,
+      [
+        item("cod"),
+        item("cabbage", "  For the   Slaw "),
+        item("tortillas", ""),
+        item("salsa", null),
+      ],
+      db,
+    );
+
+    const stored = await listIngredients(HOUSEHOLD, "tacos", db);
+
+    expect(stored.map((row) => row.ingredientGroup)).toEqual([null, "for the slaw", null, null]);
+  });
+
+  it("treats labels that differ only in case as one group", async () => {
+    await createRecipe(HOUSEHOLD, "tacos", tacos, grouped, db);
+
+    const stored = await listIngredients(HOUSEHOLD, "tacos", db);
+
+    expect(stored.map((row) => row.ingredientGroup)).toEqual([
+      null,
+      "slaw",
+      "slaw",
+      "crema",
+      "crema",
+    ]);
+  });
+
+  it("accepts an ungrouped ingredient after a group", async () => {
+    await createRecipe(HOUSEHOLD, "tacos", tacos, [item("cabbage", "slaw"), item("cod")], db);
+
+    expect(await listIngredients(HOUSEHOLD, "tacos", db)).toHaveLength(2);
+  });
+
+  it("refuses a group split by another group, writing nothing", async () => {
+    await expect(
+      createRecipe(
+        HOUSEHOLD,
+        "tacos",
+        tacos,
+        [item("cabbage", "slaw"), item("sour cream", "crema"), item("lime juice", "slaw")],
+        db,
+      ),
+    ).rejects.toThrow(new GroupSplitError("slaw", { name: "sour cream", group: "crema" }).message);
+    await expect(getRecipe(HOUSEHOLD, "tacos", db)).rejects.toBeInstanceOf(RecipeNotFoundError);
+  });
+
+  it("refuses a group split by an ungrouped ingredient, ignoring case", async () => {
+    await expect(
+      createRecipe(
+        HOUSEHOLD,
+        "tacos",
+        tacos,
+        [item("cabbage", "Slaw"), item("cod"), item("lime juice", "slaw")],
+        db,
+      ),
+    ).rejects.toThrow(new GroupSplitError("slaw", { name: "cod", group: null }).message);
+  });
+
+  it("refuses a replacement list that splits a group, keeping the stored list", async () => {
+    await createRecipe(HOUSEHOLD, "tacos", tacos, grouped, db);
+
+    await expect(
+      updateRecipe(
+        HOUSEHOLD,
+        "tacos",
+        ["ingredients"],
+        {},
+        [grouped[1], grouped[3], grouped[2]],
+        db,
+      ),
+    ).rejects.toBeInstanceOf(GroupSplitError);
+    expect(await listIngredients(HOUSEHOLD, "tacos", db)).toHaveLength(5);
+  });
+
+  it("refuses an added ingredient that would split a stored group", async () => {
+    await createRecipe(HOUSEHOLD, "tacos", tacos, grouped, db);
+
+    await expect(
+      addIngredient(HOUSEHOLD, "tacos", item("red onion", "SLAW"), db),
+    ).rejects.toBeInstanceOf(GroupSplitError);
+    expect(await listIngredients(HOUSEHOLD, "tacos", db)).toHaveLength(5);
+  });
+
+  it("adds an ingredient to the last group", async () => {
+    await createRecipe(HOUSEHOLD, "tacos", tacos, grouped, db);
+
+    const added = await addIngredient(HOUSEHOLD, "tacos", item("cilantro", " Crema"), db);
+
+    expect(added.ingredientGroup).toBe("crema");
+  });
+
+  it("returns each ingredient's group when scaling", async () => {
+    await createRecipe(HOUSEHOLD, "tacos", tacos, grouped, db);
+
+    const scaled = await scaleRecipe(HOUSEHOLD, "tacos", 8, db);
+
+    expect(scaled.ingredients.map((row) => row.group)).toEqual([
+      null,
+      "slaw",
+      "slaw",
+      "crema",
+      "crema",
+    ]);
   });
 });
 

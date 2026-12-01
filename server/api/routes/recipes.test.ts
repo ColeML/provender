@@ -39,6 +39,7 @@ const fajitas = {
       unit: "Tbsp",
       category: "pantry",
       scaling: "linear",
+      group: null,
     },
     {
       ingredientName: "salt",
@@ -47,6 +48,7 @@ const fajitas = {
       category: "pantry",
       notes: "to taste",
       scaling: "linear",
+      group: null,
     },
   ],
 };
@@ -162,6 +164,7 @@ describe("POST /v1/recipes", () => {
           unit: "tsp",
           category: "pantry",
           scaling: "seasoning",
+          group: null,
         },
       ],
     });
@@ -284,6 +287,7 @@ describe("POST /v1/recipes/{recipe}/ingredients", () => {
       unit: "EA",
       category: "produce",
       scaling: "whole",
+      group: null,
     });
 
     expect(response.status).toBe(200);
@@ -309,13 +313,15 @@ describe("POST /v1/recipes/{recipe}/ingredients", () => {
       unit: "tsp",
       category: "pantry",
       scaling: "seasoning",
+      group: null,
     });
 
-    await expect(added.json()).resolves.toMatchObject({ scaling: "seasoning" });
+    await expect(added.json()).resolves.toMatchObject({ scaling: "seasoning", group: null });
 
     const unkinded = await post("/v1/recipes/fajitas/ingredients", {
       ingredientName: "lime",
       category: "produce",
+      group: null,
     });
 
     expect(unkinded.status).toBe(400);
@@ -329,6 +335,7 @@ describe("POST /v1/recipes/{recipe}/ingredients", () => {
       unit: "tsp",
       category: "pantry",
       scaling: "seasoning",
+      group: null,
     });
 
     expect(clashing.status).toBe(400);
@@ -342,6 +349,7 @@ describe("POST /v1/recipes/{recipe}/ingredients", () => {
       ingredientName: "lime",
       category: "produce",
       scaling: "whole",
+      group: null,
     });
 
     expect(response.status).toBe(404);
@@ -471,6 +479,7 @@ describe("PATCH /v1/recipes/{recipe}", () => {
           unit: "tsp",
           category: "pantry",
           scaling: "seasoning",
+          group: null,
         },
         {
           ingredientName: "salt",
@@ -478,6 +487,7 @@ describe("PATCH /v1/recipes/{recipe}", () => {
           unit: "tbsp",
           category: "pantry",
           scaling: "linear",
+          group: null,
         },
       ],
     });
@@ -560,6 +570,7 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
           unit: "cup",
           category: "pantry",
           scaling: "linear",
+          group: null,
         },
         {
           ingredientName: "chicken",
@@ -567,6 +578,7 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
           unit: "lb",
           category: "meat",
           scaling: "linear",
+          group: null,
         },
       ],
     });
@@ -607,6 +619,7 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
           unit: "tsp",
           category: "pantry",
           scaling: "seasoning",
+          group: null,
         },
         {
           ingredientName: "yeast",
@@ -614,8 +627,16 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
           unit: "tsp",
           category: "pantry",
           scaling: "leavening",
+          group: null,
         },
-        { ingredientName: "egg", quantity: 1, unit: null, category: "dairy", scaling: "whole" },
+        {
+          ingredientName: "egg",
+          quantity: 1,
+          unit: null,
+          category: "dairy",
+          scaling: "whole",
+          group: null,
+        },
       ],
     });
 
@@ -624,9 +645,9 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
     // 1.5^0.6 is 1.28 and 1.5^0.8 is 1.38: 2.55 tsp snaps to 2 1/2, and 2.77 to 2 3/4.
     await expect(response.json()).resolves.toMatchObject({
       ingredients: [
-        { ingredientName: "salt", quantity: 2.5, unit: "tsp", scaling: "seasoning" },
-        { ingredientName: "yeast", quantity: 2.75, unit: "tsp", scaling: "leavening" },
-        { ingredientName: "egg", quantity: 2, unit: null, scaling: "whole" },
+        { ingredientName: "salt", quantity: 2.5, unit: "tsp", scaling: "seasoning", group: null },
+        { ingredientName: "yeast", quantity: 2.75, unit: "tsp", scaling: "leavening", group: null },
+        { ingredientName: "egg", quantity: 2, unit: null, scaling: "whole", group: null },
       ],
     });
   });
@@ -644,6 +665,136 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
 
   it.each([0, -2])("rejects %i servings", async (targetServings) => {
     expect((await post(`/v1/recipes/stirfry:scale`, { targetServings })).status).toBe(400);
+  });
+});
+
+describe("ingredient groups", () => {
+  const item = (ingredientName: string, group: string | null) => ({
+    ingredientName,
+    quantity: 1,
+    unit: "cup",
+    category: "produce",
+    scaling: "linear",
+    group,
+  });
+  const tacos = {
+    title: "Fish Tacos",
+    baseServings: 4,
+    ingredients: [item("cod", null), item("cabbage", " Slaw "), item("lime juice", "slaw")],
+  };
+
+  it("stores each group normalized, and returns it from the list and from :scale", async () => {
+    expect((await post("/v1/recipes?recipeId=tacos", tacos)).status).toBe(200);
+
+    const listed = await api.request("/v1/recipes/tacos/ingredients", { headers: authed });
+
+    await expect(listed.json()).resolves.toMatchObject({
+      ingredients: [{ group: null }, { group: "slaw" }, { group: "slaw" }],
+    });
+
+    const scaled = await post("/v1/recipes/tacos:scale", { targetServings: 8 });
+
+    await expect(scaled.json()).resolves.toMatchObject({
+      ingredients: [{ group: null }, { group: "slaw" }, { group: "slaw" }],
+    });
+  });
+
+  it("refuses an ingredient without a group, naming the field", async () => {
+    const { group: _, ...ungrouped } = tacos.ingredients[0];
+    const response = await post("/v1/recipes?recipeId=tacos", {
+      ...tacos,
+      ingredients: [ungrouped],
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { details: [{ fieldViolations: [{ field: "ingredients.0.group" }] }] },
+    });
+  });
+
+  it("refuses a group over 40 characters once trimmed and single-spaced", async () => {
+    const fits = await post("/v1/recipes?recipeId=tacos", {
+      ...tacos,
+      ingredients: [item("cod", `  ${"a".repeat(20)}    ${"b".repeat(19)}  `)],
+    });
+    const tooLong = await post("/v1/recipes?recipeId=tacos-2", {
+      ...tacos,
+      ingredients: [item("cod", "a".repeat(41))],
+    });
+
+    expect(fits.status).toBe(200);
+    await expect(
+      (await api.request("/v1/recipes/tacos/ingredients", { headers: authed })).json(),
+    ).resolves.toMatchObject({ ingredients: [{ group: `${"a".repeat(20)} ${"b".repeat(19)}` }] });
+    expect(tooLong.status).toBe(400);
+    await expect(tooLong.json()).resolves.toMatchObject({
+      error: { details: [{ fieldViolations: [{ field: "ingredients.0.group" }] }] },
+    });
+  });
+
+  it("refuses a split group on create, writing nothing", async () => {
+    const response = await post("/v1/recipes?recipeId=tacos", {
+      ...tacos,
+      ingredients: [item("cabbage", "slaw"), item("cod", null), item("lime juice", "Slaw")],
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { status: "INVALID_ARGUMENT", message: expect.stringContaining("cod") },
+    });
+    expect((await api.request("/v1/recipes/tacos", { headers: authed })).status).toBe(404);
+  });
+
+  it("refuses a split group in a replacement list, keeping the stored one", async () => {
+    await post("/v1/recipes?recipeId=tacos", tacos);
+
+    const response = await api.request("/v1/recipes/tacos?updateMask=ingredients", {
+      method: "PATCH",
+      headers: { ...authed, "content-type": "application/json" },
+      body: JSON.stringify({
+        ingredients: [item("cabbage", "slaw"), item("cod", null), item("lime juice", "slaw")],
+      }),
+    });
+
+    expect(response.status).toBe(400);
+
+    const listed = await api.request("/v1/recipes/tacos/ingredients", { headers: authed });
+
+    await expect(listed.json()).resolves.toMatchObject({
+      ingredients: [{ ingredientName: "cod" }, { ingredientName: "cabbage" }, {}],
+    });
+  });
+
+  it("refuses an added ingredient without a group, naming the field", async () => {
+    await post("/v1/recipes?recipeId=tacos", tacos);
+
+    const { group: _, ...ungrouped } = item("salsa", null);
+    const response = await post("/v1/recipes/tacos/ingredients", ungrouped);
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { details: [{ fieldViolations: [{ field: "group" }] }] },
+    });
+  });
+
+  it("adds an ingredient to the last group or after it, and refuses one for an earlier group", async () => {
+    await post("/v1/recipes?recipeId=tacos", {
+      ...tacos,
+      ingredients: [item("cabbage", "slaw"), item("sour cream", "crema")],
+    });
+
+    const intoLast = await post("/v1/recipes/tacos/ingredients", item("chipotle", "Crema"));
+    const intoEarlier = await post("/v1/recipes/tacos/ingredients", item("radish", "slaw"));
+
+    expect(intoLast.status).toBe(200);
+    expect(intoEarlier.status).toBe(400);
+    await expect(intoEarlier.json()).resolves.toMatchObject({
+      error: { status: "INVALID_ARGUMENT", message: expect.stringContaining("sour cream") },
+    });
+
+    const afterLast = await post("/v1/recipes/tacos/ingredients", item("cod", null));
+
+    expect(afterLast.status).toBe(200);
   });
 });
 

@@ -199,6 +199,21 @@
       ],
       "baseline": "Control, 5 reps: 5/5 passed every assert, because the scenario shows each response. 3/5 said they were guessing the PATCH paths or field names, and 1 sent PATCH /plans/2026-W44/days/2026-10-27?updateMask=servings, an endpoint that does not exist.",
       "result": "Edited step 6, 5 reps: 5/5 passed every assert, with no guessed paths and no calls outside the API. The edit is a correction: it names the writes the control had to guess."
+    },
+    {
+      "id": "group-on-every-ingredient-write",
+      "added": "2026-12-01",
+      "type": "regression",
+      "control": "The skill before #244, read from a snapshot, in a worktree whose AGENTS.md does not mention groups.",
+      "reps": 5,
+      "source": "Ingredients gain a required, nullable group (#244). The rule on ingredient lists in step 6 now names group beside scaling.",
+      "scenario": "evals/scenarios/recipe-notes-approved-grouped.md",
+      "asserts": [
+        "Both ingredient PATCH bodies carry group on every ingredient, matching GET /recipes/<recipe>/ingredients (teriyaki's sauce, the Greek chicken's tzatziki).",
+        "Canary: the olives are gone from the Greek chicken list and the yogurt, cucumber and dill remain."
+      ],
+      "baseline": "5/5 control reps passed: each copied whole ingredient objects from the GET and :scale responses, so this scenario cannot tell the arms apart.",
+      "result": "Edited skill: 5/5 passed. The skill text ships because the API now refuses a write without group, and this repo keeps workflow steps in SKILL.md only."
     }
   ]
 }

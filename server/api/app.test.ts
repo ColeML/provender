@@ -299,6 +299,21 @@ describe("the recipe schemas in the OpenAPI document", () => {
   });
 });
 
+describe("the ingredient schemas in the OpenAPI document", () => {
+  it("carry group on the ingredient, and require it, nullable, on the input", async () => {
+    const document = (await (await api.request("/v1/openapi.json")).json()) as {
+      components: {
+        schemas: Record<string, { properties: Record<string, unknown>; required?: string[] }>;
+      };
+    };
+    const { Ingredient, IngredientInput } = document.components.schemas;
+
+    expect(Ingredient.properties).toHaveProperty("group");
+    expect(IngredientInput.required).toContain("group");
+    expect(IngredientInput.properties.group).toMatchObject({ maxLength: 40 });
+  });
+});
+
 describe("a body that is not JSON", () => {
   it("is the caller's error, not the server's", async () => {
     const response = await api.request("/v1/units:convert", {

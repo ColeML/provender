@@ -90,6 +90,8 @@ export const ingredients = pgTable(
     category: ingredientCategory("category").notNull(),
     notes: text("notes"),
     scaling: ingredientScaling("scaling").notNull().default("linear"),
+    /** The component it belongs to ("sauce"), lowercased; null when it belongs to the main dish. */
+    ingredientGroup: text("ingredient_group"),
     /** Preserves the order the recipe lists them in; ids sort alphabetically, which is not that. */
     position: integer("position").notNull(),
   },

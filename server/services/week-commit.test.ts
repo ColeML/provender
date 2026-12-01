@@ -7,6 +7,8 @@ import { getPlanDay, PlanDayNotFoundError } from "@server/services/plans";
 import {
   createRecipe,
   getRecipe,
+  GroupSplitError,
+  listIngredients,
   RecipeExistsError,
   RecipeNotFoundError,
 } from "@server/services/recipes";
@@ -181,6 +183,41 @@ describe("commitWeek", () => {
     ).rejects.toThrow(RecipeExistsError);
 
     expect(await getRecipe(H, "tacos", db)).toMatchObject({ title: "Tacos", baseServings: 8 });
+  });
+
+  it("stores a new recipe's groups normalized, and refuses a split group writing nothing", async () => {
+    const item = (name: string, group: string | null) => ({
+      name,
+      category: "pantry" as const,
+      scaling: "linear" as const,
+      group,
+    });
+    const week = (ingredients: ReturnType<typeof item>[]) =>
+      oneDay({ recipes: [{ ...oneDay().recipes[0], ingredients }] });
+
+    await expect(
+      commitWeek(
+        H,
+        WEEK,
+        week([item("soy sauce", "Sauce"), item("gnocchi", null), item("honey", "sauce")]),
+        db,
+      ),
+    ).rejects.toThrow(GroupSplitError);
+    await expect(getRecipe(H, "gnocchi", db)).rejects.toThrow(RecipeNotFoundError);
+    await expect(getPlanDay(H, WEEK, MONDAY, "dinner", db)).rejects.toThrow(PlanDayNotFoundError);
+
+    await commitWeek(
+      H,
+      WEEK,
+      week([item("gnocchi", null), item("soy sauce", "Sauce"), item("honey", "sauce")]),
+      db,
+    );
+
+    expect((await listIngredients(H, "gnocchi", db)).map((row) => row.ingredientGroup)).toEqual([
+      null,
+      "sauce",
+      "sauce",
+    ]);
   });
 
   it("refuses a day already in the plan, and writes nothing else in the payload", async () => {
