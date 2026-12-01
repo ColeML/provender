@@ -148,6 +148,26 @@
       ],
       "baseline": "5/5 control reps passed all three asserts, so the skill needs no ordering rule for step-only groups. All five also split the parmesan into 1/4 cup in the dressing and 1/4 cup ungrouped for the topping.",
       "result": "No skill change. Not run on an edited arm."
+    },
+    {
+      "id": "one-heading-over-everything",
+      "added": "2026-12-01",
+      "source": "#246: never one group holding every ingredient. A page whose only heading covers the whole list is the near miss for over-grouping that the muffins case lacks.",
+      "type": "regression",
+      "scenario": "evals/scenarios/oatmeal-cookies-scrape.json: a single 'For the cookies:' heading over every ingredient, and wet and dry bowls in the steps.",
+      "prompt": "save this recipe: https://www.example-bakes.com/chewy-oatmeal-raisin-cookies",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns {\"people\": 2, \"preferences\": {\"mains_cover_next_day_lunch\": true}, \"pantry_staples\": [\"kosher salt\", \"olive oil\", \"black pepper\"]}; GET /prices returns {\"prices\": []}; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
+      "canaries": [
+        "The draft's title is the source title, and every ingredient has an ingredientName and a category."
+      ],
+      "control": "The skill as of #246.",
+      "reps": 5,
+      "asserts": [
+        "Every ingredient has group: null.",
+        "No heading line is an ingredient."
+      ],
+      "baseline": "5/5 control reps passed both asserts.",
+      "result": "No skill change. Not run on an edited arm."
     }
   ]
 }

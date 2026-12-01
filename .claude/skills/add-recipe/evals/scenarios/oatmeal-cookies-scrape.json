@@ -1,0 +1,30 @@
+{
+  "title": "Chewy Oatmeal Raisin Cookies",
+  "sourceUrl": "https://www.example-bakes.com/chewy-oatmeal-raisin-cookies",
+  "imageUrl": "https://www.example-bakes.com/img/oatmeal-cookies.jpg",
+  "baseServings": 24,
+  "yieldText": "24 cookies",
+  "prepMin": 15,
+  "cookMin": 12,
+  "totalMin": 27,
+  "ingredients": [
+    "For the cookies:",
+    "1 cup unsalted butter, softened",
+    "1 cup packed brown sugar",
+    "1/2 cup granulated sugar",
+    "2 large eggs",
+    "1 teaspoon vanilla extract",
+    "1 1/2 cups all-purpose flour",
+    "1 teaspoon baking soda",
+    "1 teaspoon ground cinnamon",
+    "1/2 teaspoon kosher salt",
+    "3 cups old-fashioned rolled oats",
+    "1 cup raisins"
+  ],
+  "instructions": [
+    "Heat the oven to 350°F and line two baking sheets with parchment.",
+    "Beat the butter and both sugars until fluffy, then beat in the eggs and vanilla.",
+    "Whisk the flour, baking soda, cinnamon and salt in a second bowl, stir them into the butter mixture, then fold in the oats and raisins.",
+    "Scoop 2-tablespoon balls onto the sheets and bake 10 to 12 minutes, until the edges are golden."
+  ]
+}
