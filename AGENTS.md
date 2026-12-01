@@ -109,8 +109,10 @@ agents read them as instructions):
   every scale. All four ingredient writes refuse an ingredient without one, so a full-list `PATCH`
   cannot reset the kinds to `linear`. Ingredients of one recipe that share a name share a kind.
 - **Every ingredient write carries `group`**, `null` for the main dish. Groups are stored
-  lowercased, so `Sauce` and `sauce` are one, and a group's ingredients must sit next to each other
-  in the list; the API refuses a write that splits one. The shopping list ignores groups.
+  lowercased, so `Sauce` and `sauce` are one. Ungrouped ingredients come first, then each group's
+  ingredients next to each other; the API refuses a write that splits a group or puts an ungrouped
+  ingredient after one, so adding an ungrouped ingredient to a grouped recipe takes a full-list
+  `PATCH`. The shopping list ignores groups.
 - **Repeat-avoidance applies to mains only.** Sides may repeat freely, and only mains go to
   `mealHistory`.
 - **History records what was planned, not what was eaten.** A dish there may never have been
