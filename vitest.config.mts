@@ -14,9 +14,10 @@ export default defineConfig({
       PROVENDER_API_TOKEN: "test-token",
     },
     unstubEnvs: true,
-    // Sixteen files build a fresh PGlite Postgres and replay every migration in a `beforeEach` —
-    // 428ms warm, which blows the default 10s hook timeout on a loaded machine (#128). The same
-    // build runs inside one test body, so `testTimeout` needs the same room. 67% of cores measured
+    // Database test files open a PGlite Postgres in a `beforeEach`, and each file's first one also
+    // builds and migrates the snapshot the rest load from; on a loaded machine that has blown the
+    // default 10s hook timeout (#128). The same setup runs inside one test body, so `testTimeout`
+    // needs the same room. 67% of cores measured
     // fastest of the caps tried (8 on a 12-core machine, against a default of cores-1); it is a
     // percentage so that a smaller runner scales with its core count rather than oversubscribing.
     maxWorkers: "67%",
