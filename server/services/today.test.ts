@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { schema } from "@server/db";
 
 import { setConfigValue } from "./config";
-import { householdTimeZone, householdToday } from "./today";
+import { householdTimeZone, householdToday, householdTomorrow } from "./today";
 
 const H = "loewer";
 
@@ -42,5 +42,18 @@ describe("householdToday", () => {
     await db.insert(schema.config).values({ householdId: H, key: "timezone", value: "Mars/Base" });
 
     await expect(householdTimeZone(H, db)).resolves.toBe("America/Chicago");
+  });
+});
+
+describe("householdTomorrow", () => {
+  it("is the day after the household's today, not after UTC's", async () => {
+    // UTC already reads Wednesday here, so tomorrow from UTC would be Thursday.
+    await expect(householdTomorrow(H, db)).resolves.toBe("2026-11-25");
+  });
+
+  it("follows the household's zone", async () => {
+    await setConfigValue(H, "timezone", "UTC", db);
+
+    await expect(householdTomorrow(H, db)).resolves.toBe("2026-11-26");
   });
 });

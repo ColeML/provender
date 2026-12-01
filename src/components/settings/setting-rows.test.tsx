@@ -99,7 +99,10 @@ describe("SettingRow", () => {
 
     expect(onSave).toHaveBeenCalledExactlyOnceWith("6");
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit Servings per meal" })).toHaveFocus();
+    // Focus returns in an effect after the save's transition, which a loaded machine can delay.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Edit Servings per meal" })).toHaveFocus(),
+    );
   });
 
   it("closes without saving on Cancel", async () => {
