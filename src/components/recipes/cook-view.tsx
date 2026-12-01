@@ -87,7 +87,7 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
 
   // The amounts on screen belong to a different serving count than the one displayed. Saying so
   // matters more here than anywhere else in the app: these are numbers someone measures by.
-  const stale = servings !== recipe.baseServings && !scaled.isSuccess;
+  const stale = servings !== recipe.baseServings && scaled.isPending;
   const stepsStale = stale && steps.some((parts) => parts.some((part) => typeof part !== "string"));
 
   const curved =

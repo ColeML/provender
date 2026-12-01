@@ -447,6 +447,18 @@ describe("the cook view", () => {
     expect(screen.getByText("1½ lb")).toBeInTheDocument();
   });
 
+  it("drops the stale warning and the dimming once scaling fails", async () => {
+    scale.mockRejectedValue(new Error("nope"));
+
+    const user = renderCook();
+
+    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await screen.findByRole("alert");
+
+    expect(screen.queryByText(/still for 8, scaling/)).toBeNull();
+    expect(screen.getByRole("list", { name: "Ingredients" })).toHaveAttribute("aria-busy", "false");
+  });
+
   it("starts at the stored count and 1× scale, with no scale line", () => {
     renderCook();
 
