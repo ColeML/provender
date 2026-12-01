@@ -16,6 +16,7 @@ import {
   deleteRecipe,
   getRecipe,
   GroupSplitError,
+  IngredientExistsError,
   listIngredients,
   listRecipes,
   normalizeNotes,
@@ -373,7 +374,12 @@ describe("scaling kinds", () => {
     await createRecipe(HOUSEHOLD, "muffins", muffins, batter, db);
 
     await expect(
-      addIngredient(HOUSEHOLD, "muffins", { ...batter[3], name: "Eggs", scaling: "linear" }, db),
+      addIngredient(
+        HOUSEHOLD,
+        "muffins",
+        { ...batter[3], name: "Eggs", scaling: "linear", group: "glaze" },
+        db,
+      ),
     ).rejects.toBeInstanceOf(ScalingConflictError);
     expect(await listIngredients(HOUSEHOLD, "muffins", db)).toHaveLength(5);
   });
@@ -663,15 +669,42 @@ describe("addIngredient", () => {
     expect(stored.at(-1)?.position).toBe(3);
   });
 
-  it("suffixes the id when the ingredient is already on the recipe", async () => {
+  it("refuses an ingredient already in the same group, ignoring case, and inserts nothing", async () => {
+    await expect(
+      addIngredient(
+        HOUSEHOLD,
+        "fajitas",
+        { name: " Salt", quantity: 1, unit: "tsp", category: "pantry", scaling: "linear" },
+        db,
+      ),
+    ).rejects.toBeInstanceOf(IngredientExistsError);
+
+    const stored = await listIngredients(HOUSEHOLD, "fajitas", db);
+
+    expect(stored.map((row) => row.id)).toEqual([
+      "fajitas_chili-powder",
+      "fajitas_bell-pepper",
+      "fajitas_salt",
+    ]);
+  });
+
+  it("adds the same name in a different group, suffixing the id", async () => {
     const added = await addIngredient(
       HOUSEHOLD,
       "fajitas",
-      { name: "salt", quantity: 1, unit: "tsp", category: "pantry", scaling: "linear" },
+      {
+        name: "salt",
+        quantity: 1,
+        unit: "tsp",
+        category: "pantry",
+        scaling: "linear",
+        group: "Rub",
+      },
       db,
     );
 
-    expect(added.id).toBe("fajitas_salt-2");
+    expect(added).toMatchObject({ id: "fajitas_salt-2", ingredientGroup: "rub" });
+    expect(await listIngredients(HOUSEHOLD, "fajitas", db)).toHaveLength(4);
   });
 
   it("reports a missing recipe rather than orphaning the ingredient", async () => {

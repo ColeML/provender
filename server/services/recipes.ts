@@ -93,6 +93,16 @@ export class GroupSplitError extends Error {
   }
 }
 
+/** Raised when an added ingredient is already on the recipe in the same group (→ ALREADY_EXISTS). */
+export class IngredientExistsError extends Error {
+  constructor(name: string, group: string | null) {
+    super(
+      `${name.trim()} is already ${group === null ? "on this recipe" : `in the group ${group}`}. ` +
+        "Change its quantity with a full-list PATCH instead of adding it again.",
+    );
+  }
+}
+
 /** Raised when a recipe id does not resolve (→ NOT_FOUND). */
 export class RecipeNotFoundError extends Error {
   constructor(readonly recipeId: string) {
@@ -620,6 +630,8 @@ export async function getIngredient(
  *
  * Exists so adding an ingredient is not a read-modify-write of the whole list, which would drop
  * anything added concurrently in between. The position continues from the current last one.
+ * The same name may repeat in another group (butter for the cake and for the streusel), but not in
+ * its own: a second row there would be counted twice on the shopping list.
  */
 export async function addIngredient(
   householdId: string,
@@ -628,6 +640,17 @@ export async function addIngredient(
   db: Database = defaultDb,
 ) {
   return db.transaction(async (tx) => {
+    // Locked so two concurrent adds of the same ingredient cannot both pass the duplicate check.
+    const [recipe] = await tx
+      .select({ id: schema.recipes.id })
+      .from(schema.recipes)
+      .where(and(eq(schema.recipes.householdId, householdId), eq(schema.recipes.id, recipeId)))
+      .for("update");
+
+    if (!recipe) {
+      throw new RecipeNotFoundError(recipeId);
+    }
+
     const existing = await tx
       .select()
       .from(schema.ingredients)
@@ -639,13 +662,11 @@ export async function addIngredient(
       )
       .orderBy(asc(schema.ingredients.position));
 
-    const [recipe] = await tx
-      .select({ id: schema.recipes.id })
-      .from(schema.recipes)
-      .where(and(eq(schema.recipes.householdId, householdId), eq(schema.recipes.id, recipeId)));
+    const group = normalizeGroup(input.group);
+    const key = ingredientKey(input.name);
 
-    if (!recipe) {
-      throw new RecipeNotFoundError(recipeId);
+    if (existing.some((row) => row.ingredientGroup === group && ingredientKey(row.name) === key)) {
+      throw new IngredientExistsError(input.name, group);
     }
 
     assertConsistentScaling([...existing, input]);

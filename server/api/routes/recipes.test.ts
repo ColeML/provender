@@ -335,12 +335,30 @@ describe("POST /v1/recipes/{recipe}/ingredients", () => {
       unit: "tsp",
       category: "pantry",
       scaling: "seasoning",
-      group: null,
+      group: "rub",
     });
 
     expect(clashing.status).toBe(400);
     await expect(clashing.json()).resolves.toMatchObject({
       error: { status: "INVALID_ARGUMENT" },
+    });
+  });
+
+  it("returns ALREADY_EXISTS for an ingredient already in the same group", async () => {
+    await post("/v1/recipes?recipeId=fajitas", fajitas);
+
+    const duplicate = await post("/v1/recipes/fajitas/ingredients", {
+      ingredientName: "Salt",
+      quantity: 1,
+      unit: "tsp",
+      category: "pantry",
+      scaling: "linear",
+      group: null,
+    });
+
+    expect(duplicate.status).toBe(409);
+    await expect(duplicate.json()).resolves.toMatchObject({
+      error: { status: "ALREADY_EXISTS" },
     });
   });
 
