@@ -16,6 +16,7 @@ import {
 } from "./plans";
 import {
   assertConsistentScaling,
+  assertContiguousGroups,
   assertStepLinks,
   insertRecipe,
   recipesByIds,
@@ -277,6 +278,7 @@ export async function commitWeek(
 
   for (const recipe of recipes) {
     assertConsistentScaling(recipe.ingredients ?? []);
+    assertContiguousGroups(recipe.ingredients ?? []);
     assertStepLinks(recipe.instructions ?? [], recipe.ingredients ?? []);
   }
 

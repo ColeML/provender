@@ -20,6 +20,7 @@ import {
   updateRecipe,
   addIngredient,
   getIngredient,
+  GroupSplitError,
   InvalidPageTokenError,
   scaleRecipe,
   RecipeExistsError,
@@ -75,6 +76,7 @@ function toIngredientResource(ingredient: Ingredient) {
     category: ingredient.category,
     notes: ingredient.notes,
     scaling: ingredient.scaling,
+    group: ingredient.ingredientGroup,
   };
 }
 
@@ -215,7 +217,11 @@ recipesRoutes.openapi(
         return apiError(c, "ALREADY_EXISTS", error.message);
       }
 
-      if (error instanceof ScalingConflictError || error instanceof StepLinkError) {
+      if (
+        error instanceof ScalingConflictError ||
+        error instanceof GroupSplitError ||
+        error instanceof StepLinkError
+      ) {
         return apiError(c, "INVALID_ARGUMENT", error.message);
       }
 
@@ -302,7 +308,11 @@ recipesRoutes.openapi(
         return apiError(c, "NOT_FOUND", error.message);
       }
 
-      if (error instanceof ScalingConflictError || error instanceof StepLinkError) {
+      if (
+        error instanceof ScalingConflictError ||
+        error instanceof GroupSplitError ||
+        error instanceof StepLinkError
+      ) {
         return apiError(c, "INVALID_ARGUMENT", error.message);
       }
 
@@ -411,7 +421,7 @@ recipesRoutes.openapi(
         return apiError(c, "NOT_FOUND", error.message);
       }
 
-      if (error instanceof ScalingConflictError) {
+      if (error instanceof ScalingConflictError || error instanceof GroupSplitError) {
         return apiError(c, "INVALID_ARGUMENT", error.message);
       }
 
@@ -531,6 +541,7 @@ recipesRoutes.openapi(
                   category: CategorySchema,
                   notes: z.string().nullable(),
                   scaling: ScalingSchema,
+                  group: z.string().nullable(),
                 }),
               ),
             }),
@@ -561,6 +572,7 @@ recipesRoutes.openapi(
             category: ingredient.category,
             notes: ingredient.notes,
             scaling: ingredient.scaling,
+            group: ingredient.group,
           })),
         },
         200,

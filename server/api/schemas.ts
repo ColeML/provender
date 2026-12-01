@@ -24,6 +24,20 @@ export const ScalingSchema = z.enum(SCALING_KINDS).openapi({
   example: "seasoning",
 });
 
+const GroupSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .nullable()
+  .openapi({
+    description:
+      "The component of the dish the ingredient belongs to, such as a sauce or a slaw, or null for " +
+      "the main dish. Stored trimmed, lowercased and single-spaced, so `Sauce` and `sauce` are one " +
+      "group; an empty string means none. A group's ingredients must be next to each other in the " +
+      "list.",
+    example: "sauce",
+  });
+
 export const IngredientSchema = z
   .object({
     name: z.string().openapi({ example: "recipes/chicken-fajitas/ingredients/fajitas_paprika" }),
@@ -34,6 +48,7 @@ export const IngredientSchema = z
     category: CategorySchema,
     notes: z.string().nullable().openapi({ example: "to taste" }),
     scaling: ScalingSchema,
+    group: GroupSchema,
   })
   .openapi("Ingredient");
 
@@ -46,6 +61,8 @@ export const IngredientInputSchema = z
     notes: z.string().nullish(),
     // Required, so a full-list PATCH that leaves it out cannot reset every kind to `linear`.
     scaling: ScalingSchema,
+    // Required for the same reason: a full-list PATCH that leaves it out would erase every group.
+    group: GroupSchema,
   })
   .openapi("IngredientInput");
 
@@ -58,6 +75,7 @@ export function toIngredientInput(input: z.infer<typeof IngredientInputSchema>):
     category: input.category,
     notes: input.notes,
     scaling: input.scaling,
+    group: input.group,
   };
 }
 
