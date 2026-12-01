@@ -105,7 +105,7 @@ Charter was drawn to stay legible under poor rendering, which is the cook view r
 length with wet hands, and it is narrower than the alternatives, which matters when "Instant Pot
 Teriyaki Chicken and Rice" has to wrap inside 390px.
 
-- **The small `text-xs` section labels stay sans** — Servings, Ingredients, Method. The serif reads
+- **The small `text-xs` section labels stay sans** — Ingredients, Method. The serif reads
   worse at that size, and those labels are chrome rather than titles.
 - **The recipe library's row titles stay sans.** They are links in a list, not headings. A recipe
   title gets the serif on its own page, where it is the `h1`.

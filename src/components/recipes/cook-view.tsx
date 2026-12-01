@@ -87,7 +87,7 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
 
   // The amounts on screen belong to a different serving count than the one displayed. Saying so
   // matters more here than anywhere else in the app: these are numbers someone measures by.
-  const stale = servings !== recipe.baseServings && !scaled.isSuccess;
+  const stale = servings !== recipe.baseServings && scaled.isPending;
   const stepsStale = stale && steps.some((parts) => parts.some((part) => typeof part !== "string"));
 
   const curved =
@@ -184,86 +184,83 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
           <RecipeNotes recipeId={recipe.recipeId} notes={recipe.notes} editing draft={notesDraft} />
         </>
       ) : (
-        // Above the servings and steps: it is what the night before needs, and it does not scale.
+        // Above the ingredients and steps: it is what the night before needs, and it does not scale.
         <RecipePrepAhead recipeId={recipe.recipeId} prepAhead={recipe.prepAhead} editing={false} />
       )}
 
-      <section aria-labelledby="servings" className="mt-6">
-        <h2 id="servings" className="text-muted-foreground text-xs">
-          Servings
-        </h2>
+      <section aria-labelledby="ingredients" className="mt-8">
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
+          <h2 id="ingredients" className="text-muted-foreground text-xs">
+            Ingredients
+          </h2>
 
-        {/* The count is the big number, because it is what the amounts below are for. The scale
-            tag is how far the stepper has moved, which is what a tap changes. Sans, not mono:
-            the mono face draws ½ as a tiny stacked fraction at this size. */}
-        <div className="mt-1 flex items-center gap-2">
-          <button
-            type="button"
-            aria-label="Scale down"
-            disabled={
-              multiplier <= STEP || recipe.baseServings * (multiplier - STEP) > MAX_SERVINGS
-            }
-            onClick={() => setMultiplier((current) => Math.max(current - STEP, STEP))}
-            className="border-border size-11 rounded-lg border text-xl disabled:opacity-40"
-          >
-            −
-          </button>
+          {/* Sans, not mono: the mono face draws ½ as a tiny stacked fraction at this size. */}
+          <fieldset className="flex items-center gap-1">
+            <legend className="sr-only">Servings</legend>
 
-          <output aria-live="polite" className="w-20 text-center text-2xl font-semibold">
-            {formatQuantity(servings, null)}
-            <span className="sr-only">
-              {servings <= 1 ? " serving" : " servings"}, {formatQuantity(multiplier, null)}× scale
-            </span>
-          </output>
+            <button
+              type="button"
+              aria-label="Scale down"
+              disabled={
+                multiplier <= STEP || recipe.baseServings * (multiplier - STEP) > MAX_SERVINGS
+              }
+              onClick={() => setMultiplier((current) => Math.max(current - STEP, STEP))}
+              className="border-border size-11 rounded-lg border text-xl disabled:opacity-40"
+            >
+              −
+            </button>
 
-          <button
-            type="button"
-            aria-label="Scale up"
-            disabled={recipe.baseServings * (multiplier + STEP) > MAX_SERVINGS}
-            onClick={() => setMultiplier((current) => current + STEP)}
-            className="border-border size-11 rounded-lg border text-xl disabled:opacity-40"
-          >
-            +
-          </button>
+            <output aria-live="polite" className="min-w-24 text-center whitespace-nowrap">
+              <span className="text-lg font-semibold">{formatQuantity(servings, null)}</span>
+              <span className="text-muted-foreground text-sm">
+                {servings <= 1 ? " serving" : " servings"}
+              </span>
+              <span className="sr-only">, {formatQuantity(multiplier, null)}× scale</span>
+            </output>
 
-          {multiplier === 1 ? null : (
+            <button
+              type="button"
+              aria-label="Scale up"
+              disabled={recipe.baseServings * (multiplier + STEP) > MAX_SERVINGS}
+              onClick={() => setMultiplier((current) => current + STEP)}
+              className="border-border size-11 rounded-lg border text-xl disabled:opacity-40"
+            >
+              +
+            </button>
+          </fieldset>
+        </div>
+
+        {multiplier === 1 ? null : (
+          <p className="text-muted-foreground flex items-center justify-end text-sm">
+            <span aria-hidden>{formatQuantity(multiplier, null)}× ·</span>
             <button
               type="button"
               aria-label="Reset scale"
               onClick={() => setMultiplier(1)}
-              className="text-muted-foreground min-h-11 px-2 text-sm underline"
+              className="min-h-11 px-2 underline"
             >
               Reset
             </button>
-          )}
-        </div>
+          </p>
+        )}
 
-        <p aria-hidden className="mt-2">
-          <span className="bg-muted rounded-full px-2.5 py-0.5 text-sm">
-            {formatQuantity(multiplier, null)}× scale
-          </span>
-        </p>
+        {stale ? (
+          <p className="text-destructive text-sm">
+            Amounts still for {recipe.baseServings}, scaling…
+          </p>
+        ) : null}
 
         {curved ? (
-          <p className="text-muted-foreground mt-2 text-sm">
+          <p className="text-muted-foreground text-sm">
             Spices and leavening scale by less than the servings
           </p>
         ) : null}
 
         {scaled.isError ? (
-          <p role="alert" className="text-destructive mt-2 text-sm">
+          <p role="alert" className="text-destructive text-sm">
             Could not scale that. Showing the stored amounts.
           </p>
         ) : null}
-      </section>
-
-      <section aria-labelledby="ingredients" className="mt-8">
-        <h2 id="ingredients" className="text-muted-foreground text-xs">
-          Ingredients
-          {stale ? (
-            <span className="text-destructive"> — still for {recipe.baseServings}, scaling…</span>
-          ) : null}
-        </h2>
 
         {groupRuns(ingredients).map((run) => {
           const label = run.group === null ? null : groupLabel(run.group);
