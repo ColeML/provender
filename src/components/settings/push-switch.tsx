@@ -70,6 +70,32 @@ function sameKey(subscription: PushSubscription, key: Uint8Array) {
 }
 
 /**
+ * The endpoint whose test push the server refused. The browser keeps that subscription (see
+ * `test`), so without this a later visit would read it as on while the server has no row.
+ */
+const REFUSED = "provender.push.refused";
+
+function refusedEndpoint() {
+  try {
+    return localStorage.getItem(REFUSED);
+  } catch {
+    return null;
+  }
+}
+
+function setRefusedEndpoint(endpoint: string | null) {
+  try {
+    if (endpoint === null) {
+      localStorage.removeItem(REFUSED);
+    } else {
+      localStorage.setItem(REFUSED, endpoint);
+    }
+  } catch {
+    // Storage blocked: the switch may read on after a refusal, and Send test says so again.
+  }
+}
+
+/**
  * The registration `RegisterServiceWorker` is about to make. It registers from the layout, whose
  * effect runs after this page's, so a browser's very first visit lands here before it exists.
  * `next dev` registers none, hence the time limit.
@@ -161,7 +187,11 @@ export function PushSwitch() {
       const subscription = await registration.pushManager.getSubscription();
 
       setWorker("registered");
-      setOn(Boolean(subscription) && Notification.permission === "granted");
+      setOn(
+        Boolean(subscription) &&
+          Notification.permission === "granted" &&
+          subscription?.endpoint !== refusedEndpoint(),
+      );
     };
 
     void read();
@@ -214,6 +244,7 @@ export function PushSwitch() {
       throw error;
     }
 
+    setRefusedEndpoint(null);
     setOn(true);
   }
 
@@ -289,6 +320,7 @@ export function PushSwitch() {
         // The browser's subscription is kept: FCM can answer 410 for a token minted seconds
         // earlier and accept it moments later, so turning back on re-saves the same endpoint
         // rather than throwing away one that may still work.
+        setRefusedEndpoint(subscription.endpoint);
         setOn(false);
         setMessage({
           text: "This device is no longer subscribed. Turn reminders on again.",

@@ -125,6 +125,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "serviceWorker");
@@ -386,6 +387,22 @@ describe("PushSwitch", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /no longer subscribed. Turn reminders on again/,
     );
+    expect(theSwitch()).not.toBeChecked();
+  });
+
+  it("still reads off on a later visit after a refused test, until it subscribes again", async () => {
+    installBrowser();
+    current = browserSubscription();
+    permission = "granted";
+    calls.sendTest.mockResolvedValue({ sent: false, gone: true });
+    const user = setup();
+
+    await user.click(await screen.findByRole("button", { name: "Send test" }));
+    await screen.findByRole("alert");
+    cleanup();
+    setup();
+
+    await enabledSwitch();
     expect(theSwitch()).not.toBeChecked();
   });
 
