@@ -2,7 +2,7 @@ import "server-only";
 
 import { db as defaultDb, schema, type Database } from "@server/db";
 import { and, eq } from "drizzle-orm";
-import webpush, { WebPushError, type PushSubscription } from "web-push";
+import { sendNotification, WebPushError, type PushSubscription } from "web-push";
 
 /** What a browser's `PushSubscription.toJSON()` carries that the server needs. */
 export interface DeviceSubscription {
@@ -50,7 +50,7 @@ function vapidDetails() {
 }
 
 const webPushSender: PushSender = async (subscription: PushSubscription, payload) => {
-  await webpush.sendNotification(subscription, payload, {
+  await sendNotification(subscription, payload, {
     vapidDetails: vapidDetails(),
     // A test push nobody sees within a minute is not worth delivering later.
     TTL: 60,
