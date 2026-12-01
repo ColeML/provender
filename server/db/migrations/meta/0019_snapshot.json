@@ -1,5 +1,5 @@
 {
-  "id": "81b60eeb-2284-4677-b18f-eb2a7218cb24",
+  "id": "df7245e4-c002-46cb-809e-0f5672884289",
   "prevId": "c577b6f2-8561-4e12-b685-4fd9d83f690c",
   "version": "7",
   "dialect": "postgresql",
@@ -763,86 +763,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.push_subscriptions": {
-      "name": "push_subscriptions",
-      "schema": "",
-      "columns": {
-        "endpoint": {
-          "name": "endpoint",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "household_id": {
-          "name": "household_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "p256dh": {
-          "name": "p256dh",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "auth": {
-          "name": "auth",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_sent_on": {
-          "name": "last_sent_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "create_time": {
-          "name": "create_time",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "push_subscriptions_household_idx": {
-          "name": "push_subscriptions_household_idx",
-          "columns": [
-            {
-              "expression": "household_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "push_subscriptions_household_id_households_id_fk": {
-          "name": "push_subscriptions_household_id_households_id_fk",
-          "tableFrom": "push_subscriptions",
-          "tableTo": "households",
-          "columnsFrom": [
-            "household_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.ingredients": {
       "name": "ingredients",
       "schema": "",
@@ -1078,6 +998,13 @@
         },
         "notes": {
           "name": "notes",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "prep_ahead": {
+          "name": "prep_ahead",
           "type": "text[]",
           "primaryKey": false,
           "notNull": true,
