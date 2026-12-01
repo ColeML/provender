@@ -447,12 +447,36 @@ describe("the cook view", () => {
     expect(screen.getByText("1½ lb")).toBeInTheDocument();
   });
 
-  it("starts at the stored count and 1× scale", () => {
+  it("starts at the stored count and 1× scale, with no scale line", () => {
     renderCook();
 
     expect(screen.getByRole("status")).toHaveTextContent("8 servings, 1× scale");
-    expect(screen.getByText("1× scale")).toBeInTheDocument();
+    expect(screen.queryByText(/× ·/)).toBeNull();
     expect(screen.queryByRole("button", { name: "Reset scale" })).toBeNull();
+  });
+
+  it("puts the stepper in the Ingredients heading row, with no separate Servings section", () => {
+    renderCook();
+
+    const row = screen.getByRole("heading", { name: "Ingredients" }).parentElement as HTMLElement;
+
+    expect(within(row).getByRole("group", { name: "Servings" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Scale up" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Servings" })).toBeNull();
+  });
+
+  it("shows the scale and a reset only while scaled", async () => {
+    scale.mockResolvedValue({ ingredients: [], instructions: [] });
+
+    const user = renderCook();
+
+    await user.click(screen.getByRole("button", { name: "Scale up" }));
+
+    expect(screen.getByText("1½× ·")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Reset scale" }));
+
+    expect(screen.queryByText(/× ·/)).toBeNull();
   });
 
   it("steps by half the recipe in both directions", async () => {
@@ -463,7 +487,6 @@ describe("the cook view", () => {
     await user.click(screen.getByRole("button", { name: "Scale up" }));
 
     expect(screen.getByRole("status")).toHaveTextContent("12 servings, 1½× scale");
-    expect(screen.getByText("1½× scale")).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Scale up" }));
 
@@ -474,7 +497,6 @@ describe("the cook view", () => {
     await user.click(screen.getByRole("button", { name: "Scale down" }));
 
     expect(screen.getByRole("status")).toHaveTextContent("4 servings, ½× scale");
-    expect(screen.getByText("½× scale")).toBeInTheDocument();
   });
 
   it("halves an odd count to a half serving", async () => {
@@ -586,7 +608,7 @@ describe("the cook view", () => {
   });
 });
 
-describe("the curve note under the stepper", () => {
+describe("the curve note while scaled", () => {
   const NOTE = "Spices and leavening scale by less than the servings";
   const cumin = {
     id: "c",
