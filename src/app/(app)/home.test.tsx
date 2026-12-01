@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { WeekOverview } from "@server/services/overview";
+import type { DishPrep } from "@server/services/prep";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,8 +15,13 @@ const W37 = [
 ];
 
 const overview = vi.fn<() => Promise<WeekOverview>>();
+const prepFor = vi.fn<(householdId: string, date: string) => Promise<DishPrep[]>>();
 
 vi.mock("@server/services/overview", () => ({ weekOverview: () => overview() }));
+vi.mock("@server/services/today", () => ({ householdTomorrow: async () => "2026-09-08" }));
+vi.mock("@server/services/prep", () => ({
+  getPrepFor: (householdId: string, date: string) => prepFor(householdId, date),
+}));
 vi.mock("@server/auth/household", () => ({ householdForSession: () => "loewer" }));
 vi.mock("../../../auth", () => ({ auth: async () => ({ user: { name: "loewer" } }) }));
 
@@ -59,6 +65,8 @@ function dayRow(linkName: string) {
 
 beforeEach(() => {
   overview.mockReset();
+  prepFor.mockReset();
+  prepFor.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -329,10 +337,68 @@ describe("saving the week for offline", () => {
     );
   });
 
+  it("also saves the recipes on the Tonight card, once each", async () => {
+    prepFor.mockResolvedValue([
+      { slot: "dinner", recipeId: "ziti", title: "Ziti", tasks: ["Thaw the sausage."] },
+      { slot: "breakfast", recipeId: "oats", title: "Oats", tasks: ["Soak the oats."] },
+    ]);
+    await renderHome({ planId: "2026-W37", isCurrentWeek: true, recipeIds: ["ziti"] });
+
+    await waitFor(() =>
+      expect(postMessage).toHaveBeenCalledWith({
+        type: "save-week",
+        paths: ["/", ...W37.map((date) => `/plan/${date}`), "/recipes/ziti", "/recipes/oats"],
+      }),
+    );
+  });
+
   it("saves nothing when no week is planned", async () => {
     await renderHome({ planId: null });
     await Promise.resolve();
 
     expect(postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("the Tonight card", () => {
+  const TONIGHT = { name: "Tonight, for tomorrow" };
+
+  it("reads the prep for the household's tomorrow", async () => {
+    await renderHome({ planId: "2026-W37", isCurrentWeek: true });
+
+    expect(prepFor).toHaveBeenCalledWith("loewer", "2026-09-08");
+  });
+
+  it("lists tomorrow's prep under the week's heading", async () => {
+    prepFor.mockResolvedValue([
+      { slot: "dinner", recipeId: "fajitas", title: "Fajitas", tasks: ["Marinate the chicken."] },
+    ]);
+    await renderHome({ planId: "2026-W37", isCurrentWeek: true });
+
+    const card = screen.getByRole("region", TONIGHT);
+
+    expect(within(card).getByRole("link", { name: "Fajitas" })).toHaveAttribute(
+      "href",
+      "/recipes/fajitas",
+    );
+    expect(within(card).getByText("Marinate the chicken.")).toBeInTheDocument();
+  });
+
+  it("shows no card when nothing tomorrow needs prep", async () => {
+    await renderHome({ planId: "2026-W37", isCurrentWeek: true });
+
+    expect(screen.queryByRole("region", TONIGHT)).not.toBeInTheDocument();
+  });
+
+  // A Sunday before a Monday in a week planned on its own: the week shown is unplanned, but
+  // tomorrow has prep.
+  it("shows the card even when no week is planned", async () => {
+    prepFor.mockResolvedValue([
+      { slot: "dinner", recipeId: "fajitas", title: "Fajitas", tasks: ["Marinate the chicken."] },
+    ]);
+    await renderHome({ planId: null });
+
+    expect(screen.getByText(/No week is planned yet/)).toBeInTheDocument();
+    expect(screen.getByRole("region", TONIGHT)).toBeInTheDocument();
   });
 });
