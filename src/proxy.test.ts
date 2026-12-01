@@ -5,11 +5,11 @@ import { describe, expect, it } from "vitest";
 import { REQUESTED_PATH_HEADER } from "./lib/login-url";
 import { config, proxy } from "./proxy";
 
-function request(pathname: string, cookies: string[] = [], search = "") {
+function request(pathname: string, cookies: string[] = [], search = "", headers = new Headers()) {
   return {
     nextUrl: { pathname, search },
     url: `https://provender.test${pathname}${search}`,
-    headers: new Headers(),
+    headers,
     cookies: { has: (name: string) => cookies.includes(name) },
   } as unknown as NextRequest;
 }
@@ -65,6 +65,22 @@ describe("proxy", () => {
     const response = proxy(request("/recipes", ["authjs.session-token"], "?q=stew"));
 
     expect(requestHeader(response, REQUESTED_PATH_HEADER)).toBe("/recipes?q=stew");
+  });
+
+  it("overwrites a client-supplied requested path on a gated route", () => {
+    const forged = new Headers({ [REQUESTED_PATH_HEADER]: "/evil" });
+    const response = proxy(request("/shop", ["authjs.session-token"], "", forged));
+
+    expect(requestHeader(response, REQUESTED_PATH_HEADER)).toBe("/shop");
+  });
+
+  // Next forwards only the headers named in this list, so leaving one out strips it.
+  it.each(["/login", "/v1/config"])("strips a client-supplied requested path on %s", (path) => {
+    const forged = new Headers({ [REQUESTED_PATH_HEADER]: "/evil", accept: "text/html" });
+    const response = proxy(request(path, [], "", forged));
+
+    expect(response.headers.get("x-middleware-override-headers")?.split(",")).toEqual(["accept"]);
+    expect(requestHeader(response, REQUESTED_PATH_HEADER)).toBeNull();
   });
 
   it("lets a shared recipe link through without a session", () => {
