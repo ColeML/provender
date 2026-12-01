@@ -90,8 +90,8 @@ rules govern app code.
 
 ## The REST API
 
-`/v1` follows Google's API design guide (the AIPs). The full resource list and conventions are in
-the Overview note; the rules a handler has to honor:
+`/v1` follows Google's API design guide (the AIPs). The full resource list is the OpenAPI document
+at `/v1/openapi.json`. A handler has to honor these rules:
 
 - `lowerCamelCase` JSON fields (AIP-140); every resource carries `name`, `createTime`,
   `updateTime` (AIP-142).
@@ -103,7 +103,11 @@ the Overview note; the rules a handler has to honor:
   every request fails validation on a field the caller did send. All four of Hono's routers were
   tried and PatternRouter is the only one that gets it right. The reasoning is in `server/api/app.ts`
   and a test in `app.test.ts` fails if the router is changed back.
-- `PATCH` with `updateMask`, never `PUT` (AIP-134). Create takes a client-assigned id (AIP-133).
+- A partial update is `PATCH` with `updateMask` (AIP-134). Create takes a client-assigned id
+  (AIP-133).
+- `PUT` replaces a whole resource, and only four writes use it: `/v1/plans/{plan}/days/{day}`,
+  `/v1/plans/{plan}/shoppingList`, `/v1/prices` and `/v1/ingredientStores`. The agent workflows
+  depend on those replacing rather than merging.
 - List returns `nextPageToken` and accepts `pageSize`/`pageToken`/`filter`/`orderBy`.
 - Errors use the AIP-193 shape via `server/api/errors.ts`. Never return a bare string or Hono's
   default.
@@ -125,8 +129,19 @@ cookie exists, so an unauthenticated browser lands on the login page instead of 
 checks are `auth()` in Server Components, `protectedProcedure` in tRPC, and the bearer middleware
 on `/v1`. **A new page or procedure must do its own check; do not rely on the proxy.**
 
+The proxy skips even the cookie check on two sets of paths. `/login`, `/api/auth`, and the share
+links `/r` and `/d` must answer before anyone has a session. `/v1` and `/api/trpc` answer JSON, so
+a redirect to an HTML login page would be useless to them. Each refuses an unauthenticated caller
+on its own.
+
 New procedures use `protectedProcedure`. There is no bare `procedure` export, and `publicProcedure`
 is named for what it is, so "I meant this to be public" and "I forgot" look different in a diff.
+
+Browser sign-in fails closed. `registerLoginAttempt` in `server/services/login-throttle.ts`
+counts each attempt in the database before the password is checked, and answers `unavailable` on
+any database error, which refuses the sign-in. A database outage therefore locks browsers out,
+while `/v1` still authenticates: the bearer middleware compares a token and never reads the
+database.
 
 `/v1/openapi.json` is deliberately public — it describes the API without exposing data, and an
 agent needs to discover the surface before it authenticates. Everything else under `/v1` answers
@@ -163,8 +178,11 @@ platform already does.
   something other than the facet. Vercel's
   [knowledge base](https://vercel.com/kb/guide/add-structured-application-logs-to-vercel-functions)
   still names the field `level` in its examples, and says custom JSON fields stay filterable and
-  searchable. `emit` drops a caller's `level` so a line never carries both. The rule is about
-  `level` alone: `message` and `method` are Vercel field names too, but the values coincide.
+  searchable. `emit` drops a caller's `level` so a line never carries both. `message`, `method`
+  and `path` are Vercel field names too, and are kept. `message` and `method` hold the same value
+  in both. `path` does not: Vercel's is the route pattern, `/v1/[[...route]]` for every `/v1`
+  request, while the app logs the concrete path such as `/v1/recipes/fajitas`. A drain that merges
+  the two cannot assume they agree.
 - **A log drain maps `severity` itself.** GCP Cloud Logging reads `severity` as a
   [special JSON field](https://docs.cloud.google.com/logging/docs/structured-logging) and spells
   warning `WARNING` in its `LogSeverity` enum, matching common severity strings beyond it. Datadog
