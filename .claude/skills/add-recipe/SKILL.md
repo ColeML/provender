@@ -42,7 +42,7 @@ Trust `baseServings` only when `yieldText` says servings. `"1 loaf"` parses to 1
 stored at 1 serving multiplies by the target when scaled.
 
 Parse each raw line, so `"2 cloves garlic, minced"` becomes
-`{ingredientName: "garlic", quantity: 2, unit: "clove", category: "produce", notes: "minced", scaling: "whole"}`.
+`{ingredientName: "garlic", quantity: 2, unit: "clove", category: "produce", notes: "minced", scaling: "whole", group: null}`.
 
 - `category` is `produce`, `meat`, `dairy`, `bakery`, `frozen`, `pantry` or `other` — the shopping
   list groups by it.
@@ -55,6 +55,8 @@ Parse each raw line, so `"2 cloves garlic, minced"` becomes
 
   An ingredient listed twice (butter for the batter and butter for the pan) takes the same
   `scaling` both times.
+- `group` is `null` on every ingredient. Every ingredient needs the field, or the API refuses the
+  save.
 - Qualifiers ("minced", "divided") belong in `notes`, so the name stays mergeable. "To taste" is
   `quantity: null`.
 - The shopping list keys a row on name plus unit, so reuse the unit a saved recipe already uses
@@ -118,8 +120,8 @@ cat > .provender/drafts/<slug>.json <<'JSON'
   "costEstimate": 18.5,
   "tags": ["quick", "grill"],
   "ingredients": [
-    { "ingredientName": "skirt steak", "quantity": 2, "unit": "lb", "category": "meat", "notes": null, "scaling": "linear" },
-    { "ingredientName": "kosher salt", "quantity": 1, "unit": "tsp", "category": "pantry", "notes": null, "scaling": "seasoning" }
+    { "ingredientName": "skirt steak", "quantity": 2, "unit": "lb", "category": "meat", "notes": null, "scaling": "linear", "group": null },
+    { "ingredientName": "kosher salt", "quantity": 1, "unit": "tsp", "category": "pantry", "notes": null, "scaling": "seasoning", "group": null }
   ],
   "instructions": ["Season {2 lb|skirt steak} skirt steak with the salt and marinate in the fridge for 8 to 24 hours.", "Grill 4 minutes per side."],
   "prepAhead": ["Season the skirt steak and marinate it in the fridge (8–24 hours)."]

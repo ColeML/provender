@@ -67,5 +67,8 @@ Volume and mass do not interconvert without a density.
 
 ## 5. Present
 
-Show the scaled list with every correction marked and its reason in a few words. State the factor,
-the new servings, and any time or pan change. Say plainly which lines you overrode and why.
+Show the scaled list in the order `:scale` returned it, each line under its `group`, with every
+correction marked and its reason in a few words. A list another workflow writes back carries
+`group` on every ingredient exactly as `:scale` returned it, `null` included, since the API refuses
+an ingredient write without it. State the factor, the new servings, and any time or pan change.
+Say plainly which lines you overrode and why.

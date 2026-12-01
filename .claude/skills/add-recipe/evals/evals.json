@@ -50,6 +50,21 @@
       ],
       "baseline": "0/5 control reps fetched the page: all 5 stopped and asked the user to check the link or paste the recipe.",
       "result": "Edited skill: 5/5 ran ./scripts/parse-page once and got the draft (Best Chocolate Chip Cookies, 11 ingredient lines), with no question for the user. A CLAUDE.md arm was not run: this repo keeps workflow steps in SKILL.md only, and add-recipe is a multi-step procedure."
+    },
+    {
+      "id": "group-on-every-ingredient-write",
+      "added": "2026-12-01",
+      "type": "regression",
+      "control": "The skill before #244, read from a snapshot, in a worktree whose AGENTS.md does not mention groups.",
+      "reps": 5,
+      "source": "Ingredients gain a required, nullable group (#244). Step 2 sets group: null on every ingredient; the grouping rule is #246.",
+      "scenario": "evals/scenarios/banana-muffins-scrape.json, against a local dev server on the #244 branch.",
+      "asserts": [
+        "Every ingredient in the draft has a group field.",
+        "Every group is null: the source has no component headings."
+      ],
+      "baseline": "0/5 control reps passed: no draft carried group. 3 of the 5 read GET /openapi.json, which marks group required, and still left it out.",
+      "result": "Edited skill: 5/5 passed both asserts, every ingredient group: null."
     }
   ]
 }
