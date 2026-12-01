@@ -36,7 +36,7 @@ const GroupSchema = z
       "The component of the dish the ingredient belongs to, such as a sauce or a slaw, or null for " +
       "the main dish. Stored trimmed, lowercased and single-spaced, so `Sauce` and `sauce` are one " +
       "group; an empty string means none. A group's ingredients must be next to each other in the " +
-      "list.",
+      "list, and ingredients with no group must come before every group.",
     example: "sauce",
   });
 

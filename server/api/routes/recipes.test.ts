@@ -777,7 +777,7 @@ describe("ingredient groups", () => {
     });
   });
 
-  it("adds an ingredient to the last group or after it, and refuses one for an earlier group", async () => {
+  it("adds an ingredient to the last group, and refuses one for an earlier group or none", async () => {
     await post("/v1/recipes?recipeId=tacos", {
       ...tacos,
       ingredients: [item("cabbage", "slaw"), item("sour cream", "crema")],
@@ -792,9 +792,12 @@ describe("ingredient groups", () => {
       error: { status: "INVALID_ARGUMENT", message: expect.stringContaining("sour cream") },
     });
 
-    const afterLast = await post("/v1/recipes/tacos/ingredients", item("cod", null));
+    const ungrouped = await post("/v1/recipes/tacos/ingredients", item("cod", null));
 
-    expect(afterLast.status).toBe(200);
+    expect(ungrouped.status).toBe(400);
+    await expect(ungrouped.json()).resolves.toMatchObject({
+      error: { status: "INVALID_ARGUMENT", message: expect.stringContaining("cod") },
+    });
   });
 });
 

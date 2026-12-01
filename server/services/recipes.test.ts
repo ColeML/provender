@@ -404,16 +404,16 @@ describe("ingredient groups", () => {
       tacos,
       [
         item("cod"),
-        item("cabbage", "  For the   Slaw "),
         item("tortillas", ""),
         item("salsa", null),
+        item("cabbage", "  For the   Slaw "),
       ],
       db,
     );
 
     const stored = await listIngredients(HOUSEHOLD, "tacos", db);
 
-    expect(stored.map((row) => row.ingredientGroup)).toEqual([null, "for the slaw", null, null]);
+    expect(stored.map((row) => row.ingredientGroup)).toEqual([null, null, null, "for the slaw"]);
   });
 
   it("treats labels that differ only in case as one group", async () => {
@@ -430,10 +430,23 @@ describe("ingredient groups", () => {
     ]);
   });
 
-  it("accepts an ungrouped ingredient after a group", async () => {
-    await createRecipe(HOUSEHOLD, "tacos", tacos, [item("cabbage", "slaw"), item("cod")], db);
+  it("accepts ungrouped ingredients before the groups", async () => {
+    await createRecipe(
+      HOUSEHOLD,
+      "tacos",
+      tacos,
+      [item("cod"), item("salt"), item("cabbage", "slaw")],
+      db,
+    );
 
-    expect(await listIngredients(HOUSEHOLD, "tacos", db)).toHaveLength(2);
+    expect(await listIngredients(HOUSEHOLD, "tacos", db)).toHaveLength(3);
+  });
+
+  it("refuses an ungrouped ingredient after a group, writing nothing", async () => {
+    await expect(
+      createRecipe(HOUSEHOLD, "tacos", tacos, [item("cabbage", "slaw"), item("cod")], db),
+    ).rejects.toThrow(new GroupSplitError("slaw", { name: "cod", group: null }).message);
+    await expect(getRecipe(HOUSEHOLD, "tacos", db)).rejects.toBeInstanceOf(RecipeNotFoundError);
   });
 
   it("refuses a group split by another group, writing nothing", async () => {
