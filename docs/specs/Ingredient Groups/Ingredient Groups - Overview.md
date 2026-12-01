@@ -12,7 +12,7 @@ A recipe's ingredients can carry an optional group label ("Sauce", "Slaw"), and 
 
 **API.** `Ingredient` and `IngredientInput` in `server/api/schemas.ts` gain `group: string | null`. On input the field is required but can be `null`, the same way `scaling` is: `plan-week` rewrites a recipe's whole list with `PATCH ?updateMask=ingredients`, and an optional field left out of that write would erase every group. Values are trimmed, single-spaced and lowercased, so `Sauce` and `sauce` are one group; an empty string becomes `null`, and the limit is 40 characters. The `:scale` response returns `group` per ingredient.
 
-**Service.** `server/services/recipes.ts` gains `assertContiguousGroups`, run on every write that carries ingredients (create, update, `POST /plans/{plan}:commit`). It refuses, with a 400, a group whose ingredients are not adjacent in `position` order. `listIngredients` and `scaleRecipe` return the group.
+**Service.** `server/services/recipes.ts` gains `assertContiguousGroups`, run on every write that carries ingredients (create, update, `POST /plans/{plan}:commit`). It refuses, with a 400, a group whose ingredients are not adjacent in `position` order, and an ungrouped ingredient after any group. `listIngredients` and `scaleRecipe` return the group.
 
 **Views.** The ingredient lists in `src/components/recipes/cook-view.tsx` and `src/components/recipes/shared-recipe.tsx` (used by `/r` and `/d`) split the ordered list into runs: ungrouped ingredients first with no heading, then each group under its name in title case. Groups appear in the order of their first ingredient. Crossing off in the cook view stays per ingredient id.
 

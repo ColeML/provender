@@ -80,12 +80,15 @@ export class StepLinkError extends Error {
   }
 }
 
-/** Raised when a group's ingredients are not next to each other in recipe order (→ INVALID_ARGUMENT). */
+/** Raised when a group's ingredients are split up, or an ungrouped one follows a group (→ INVALID_ARGUMENT). */
 export class GroupSplitError extends Error {
-  constructor(group: string, between: { name: string; group: string | null }) {
+  constructor(group: string, after: { name: string; group: string | null }) {
     super(
-      `Every ingredient in the group ${group} must be listed together, but ${between.name.trim()} ` +
-        `(${between.group === null ? "in no group" : `in ${between.group}`}) comes between them`,
+      after.group === null
+        ? `Ingredients in no group must come before every group, but ${after.name.trim()} comes ` +
+            `after the group ${group}`
+        : `Every ingredient in the group ${group} must be listed together, but ` +
+            `${after.name.trim()} (in ${after.group}) comes between them`,
     );
   }
 }
@@ -156,7 +159,7 @@ export function assertContiguousGroups(
   ingredients: readonly { name: string; group?: string | null }[],
 ) {
   // Each finished group, with the ingredient that came after it.
-  const closedBy = new Map<string, { name: string; group: string | null }>();
+  const closedBy = new Map<string, { name: string; group: string }>();
   let open: string | null = null;
 
   for (const { name, group: raw } of ingredients) {
@@ -166,14 +169,18 @@ export function assertContiguousGroups(
       continue;
     }
 
-    if (open !== null) {
-      closedBy.set(open, { name, group });
+    if (group === null) {
+      throw new GroupSplitError(open!, { name, group });
     }
 
-    const between = group === null ? undefined : closedBy.get(group);
+    const between = closedBy.get(group);
 
-    if (group !== null && between !== undefined) {
+    if (between !== undefined) {
       throw new GroupSplitError(group, between);
+    }
+
+    if (open !== null) {
+      closedBy.set(open, { name, group });
     }
 
     open = group;
