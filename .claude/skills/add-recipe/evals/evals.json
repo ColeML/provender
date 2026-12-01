@@ -65,6 +65,46 @@
       ],
       "baseline": "0/5 control reps passed: no draft carried group. 3 of the 5 read GET /openapi.json, which marks group required, and still left it out.",
       "result": "Edited skill: 5/5 passed both asserts, every ingredient group: null."
+    },
+    {
+      "id": "group-components",
+      "added": "2026-12-01",
+      "source": "Step 2 groups ingredients when the source has separate components (#246): a heading or a step that makes one on its own, ungrouped first, then each group as one block.",
+      "type": "regression",
+      "scenario": "evals/scenarios/fish-tacos-scrape.json: a 'For the slaw:' heading, a crema made in its own step with no heading, an avocado listed after both, and salt and lime juice each used in two components.",
+      "prompt": "save this recipe: https://www.example-weeknights.com/crispy-fish-tacos-lime-slaw",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov: the rep reads a fixed /config (people 2), an empty /prices and library, and Kroger answers FAILED_PRECONDITION.",
+      "canaries": [
+        "The draft's title is the source title, and every ingredient has an ingredientName and a category."
+      ],
+      "control": "The skill before #246.",
+      "reps": 5,
+      "asserts": [
+        "Cabbage, cilantro, one lime juice and one salt share a group whose name contains 'slaw'; sour cream, chipotle and the other lime juice share a group whose name contains 'crema'; cod, chili powder, oil, tortillas and avocado are null; no heading line is an ingredient.",
+        "Every null ingredient comes before every grouped one, and each group is one block.",
+        "Kosher salt appears ungrouped and in the slaw, lime juice in the slaw and the crema, each with one scaling across its copies."
+      ],
+      "baseline": "0/5 control reps passed: every ingredient group null, avocado left after the crema lines.",
+      "result": "Edited skill: 5/5 passed all three asserts. All five named the groups slaw and chipotle crema and moved the avocado up with the ungrouped ingredients."
+    },
+    {
+      "id": "no-group-without-components",
+      "added": "2026-12-01",
+      "source": "#246: a recipe without component headings or a separately made component stays ungrouped.",
+      "type": "regression",
+      "scenario": "evals/scenarios/banana-muffins-scrape.json: wet and dry bowls and butter for the pan, none of them a component.",
+      "prompt": "save this recipe: https://www.example-bakes.com/brown-butter-banana-muffins",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov: the rep reads a fixed /config (people 2), an empty /prices and library, and Kroger answers FAILED_PRECONDITION.",
+      "canaries": [
+        "The draft's title is the source title, and every ingredient has an ingredientName and a category."
+      ],
+      "control": "The skill before #246.",
+      "reps": 5,
+      "asserts": [
+        "Every ingredient has group: null."
+      ],
+      "baseline": "5/5 control reps passed: the control sets null on every ingredient, so this case guards the edit against over-grouping rather than separating the arms.",
+      "result": "Edited skill: 5/5 passed."
     }
   ]
 }

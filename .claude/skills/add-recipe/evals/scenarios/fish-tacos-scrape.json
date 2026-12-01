@@ -1,0 +1,32 @@
+{
+  "title": "Crispy Fish Tacos with Lime Slaw",
+  "sourceUrl": "https://www.example-weeknights.com/crispy-fish-tacos-lime-slaw",
+  "imageUrl": "https://www.example-weeknights.com/img/fish-tacos.jpg",
+  "baseServings": 4,
+  "yieldText": "4 servings",
+  "prepMin": 20,
+  "cookMin": 10,
+  "totalMin": 30,
+  "ingredients": [
+    "1 1/2 pounds cod fillets, cut into strips",
+    "1 teaspoon chili powder",
+    "1/2 teaspoon kosher salt",
+    "2 tablespoons olive oil",
+    "12 corn tortillas, warmed",
+    "For the slaw:",
+    "3 cups shredded green cabbage",
+    "1/4 cup chopped fresh cilantro",
+    "2 tablespoons fresh lime juice",
+    "1/4 teaspoon kosher salt",
+    "1/2 cup sour cream",
+    "1 chipotle pepper in adobo, minced",
+    "1 tablespoon fresh lime juice",
+    "1 avocado, sliced, for serving"
+  ],
+  "instructions": [
+    "Toss the cabbage, cilantro, 2 tablespoons lime juice and 1/4 teaspoon salt in a bowl and set the slaw aside.",
+    "Make the chipotle crema: stir the sour cream, chipotle and 1 tablespoon lime juice together in a small bowl.",
+    "Season the cod with the chili powder and 1/2 teaspoon salt. Heat the oil in a large skillet over medium-high heat and cook the cod 2 to 3 minutes per side, until it flakes.",
+    "Fill the warm tortillas with the cod, top with slaw, crema and avocado, and serve."
+  ]
+}
