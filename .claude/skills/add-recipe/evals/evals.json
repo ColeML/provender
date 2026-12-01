@@ -65,6 +65,109 @@
       ],
       "baseline": "0/5 control reps passed: no draft carried group. 3 of the 5 read GET /openapi.json, which marks group required, and still left it out.",
       "result": "Edited skill: 5/5 passed both asserts, every ingredient group: null."
+    },
+    {
+      "id": "group-components",
+      "added": "2026-12-01",
+      "source": "Step 2 groups ingredients when the source has separate components (#246): a heading or a step that makes one on its own, ungrouped first, then each group as one block.",
+      "type": "regression",
+      "scenario": "evals/scenarios/fish-tacos-scrape.json: a 'For the slaw:' heading, a crema made in its own step with no heading, an avocado listed after both, and salt and lime juice each used in two components.",
+      "prompt": "save this recipe: https://www.example-weeknights.com/crispy-fish-tacos-lime-slaw",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns {\"people\": 2, \"preferences\": {\"mains_cover_next_day_lunch\": true}, \"pantry_staples\": [\"kosher salt\", \"olive oil\", \"black pepper\"]}; GET /prices returns {\"prices\": []}; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
+      "canaries": [
+        "The draft's title is the source title, and every ingredient has an ingredientName and a category."
+      ],
+      "control": "The skill before #246.",
+      "reps": 5,
+      "asserts": [
+        "Cabbage, cilantro, the 2 tbsp lime juice and the 1/4 tsp salt share a group whose name contains 'slaw'; sour cream, chipotle and the 1 tbsp lime juice share a group whose name contains 'crema'; cod, chili powder, the 1/2 tsp salt, oil, tortillas and avocado are null; no heading line is an ingredient.",
+        "Every null ingredient comes before every grouped one, and each group is one block.",
+        "Kosher salt appears ungrouped and in the slaw, lime juice in the slaw and the crema, each with one scaling across its copies."
+      ],
+      "baseline": "0/5 control reps passed: every ingredient group null, avocado left after the crema lines.",
+      "result": "Edited skill: 5/5 passed all three asserts. All five named the groups slaw and chipotle crema and moved the avocado up with the ungrouped ingredients."
+    },
+    {
+      "id": "no-group-without-components",
+      "added": "2026-12-01",
+      "source": "#246: a recipe without component headings or a separately made component stays ungrouped.",
+      "type": "regression",
+      "scenario": "evals/scenarios/banana-muffins-scrape.json: wet and dry bowls and butter for the pan, none of them a component.",
+      "prompt": "save this recipe: https://www.example-bakes.com/brown-butter-banana-muffins",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns {\"people\": 2, \"preferences\": {\"mains_cover_next_day_lunch\": true}, \"pantry_staples\": [\"kosher salt\", \"olive oil\", \"black pepper\"]}; GET /prices returns {\"prices\": []}; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
+      "canaries": [
+        "The draft's title is the source title, and every ingredient has an ingredientName and a category."
+      ],
+      "control": "The skill before #246.",
+      "reps": 5,
+      "asserts": [
+        "Every ingredient has group: null."
+      ],
+      "baseline": "5/5 control reps passed: the control sets null on every ingredient, so this case guards the edit against over-grouping rather than separating the arms.",
+      "result": "Edited skill: 5/5 passed."
+    },
+    {
+      "id": "serving-heading-stays-ungrouped",
+      "added": "2026-12-01",
+      "source": "A 'To serve:' heading lists what goes on at the table, not a component, so its lines stay ungrouped (#246 review).",
+      "type": "regression",
+      "scenario": "evals/scenarios/pesto-gnocchi-scrape.json: a 'For the pesto:' heading, then a 'To serve:' heading with parmesan, basil and lemon, parmesan and basil each also used in the pesto.",
+      "prompt": "save this recipe: https://www.example-weeknights.com/sheet-pan-gnocchi-basil-pesto",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns {\"people\": 2, \"preferences\": {\"mains_cover_next_day_lunch\": true}, \"pantry_staples\": [\"kosher salt\", \"olive oil\", \"black pepper\"]}; GET /prices returns {\"prices\": []}; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
+      "canaries": [
+        "The draft's title is the source title, and every ingredient has an ingredientName and a category."
+      ],
+      "control": "The skill as of #246, with no rule for serving headings.",
+      "reps": 5,
+      "asserts": [
+        "The only group is one whose name contains 'pesto'.",
+        "The to-serve parmesan, basil and lemon are null; the pesto's basil, pine nuts, garlic and parmesan are in the pesto group; gnocchi and tomatoes are null.",
+        "Every null ingredient comes before every grouped one, and the pesto is one block.",
+        "No heading line is an ingredient."
+      ],
+      "baseline": "5/5 control reps passed all four asserts, so the skill needs no serving-heading rule. The case stays to catch a later edit that starts grouping serving lines.",
+      "result": "No skill change. Not run on an edited arm."
+    },
+    {
+      "id": "step-only-group-order",
+      "added": "2026-12-01",
+      "source": "Step 2 orders groups 'in the order the source gives the groups', which does not say where a group made only in a step, with no heading, goes (#246 review).",
+      "type": "regression",
+      "scenario": "evals/scenarios/caesar-chicken-scrape.json: dressing lines listed with no heading before a 'For the croutons:' heading, while the steps make the croutons first and the dressing in its own step.",
+      "prompt": "save this recipe: https://www.example-weeknights.com/grilled-chicken-caesar-garlic-croutons",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns {\"people\": 2, \"preferences\": {\"mains_cover_next_day_lunch\": true}, \"pantry_staples\": [\"kosher salt\", \"olive oil\", \"black pepper\"]}; GET /prices returns {\"prices\": []}; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
+      "canaries": [
+        "The draft's title is the source title, and every ingredient has an ingredientName and a category."
+      ],
+      "control": "The skill as of #246.",
+      "reps": 5,
+      "asserts": [
+        "Mayonnaise, mustard and anchovies share a group whose name contains 'dressing'; the bread is in a group whose name contains 'crouton'; chicken and romaine are null.",
+        "Every null ingredient comes before every grouped one, and each group is one block.",
+        "The dressing group comes before the croutons group, following the ingredient list rather than the step order."
+      ],
+      "baseline": "5/5 control reps passed all three asserts, so the skill needs no ordering rule for step-only groups. All five also split the parmesan into 1/4 cup in the dressing and 1/4 cup ungrouped for the topping.",
+      "result": "No skill change. Not run on an edited arm."
+    },
+    {
+      "id": "one-heading-over-everything",
+      "added": "2026-12-01",
+      "source": "#246: never one group holding every ingredient. A page whose only heading covers the whole list is the near miss for over-grouping that the muffins case lacks.",
+      "type": "regression",
+      "scenario": "evals/scenarios/oatmeal-cookies-scrape.json: a single 'For the cookies:' heading over every ingredient, and wet and dry bowls in the steps.",
+      "prompt": "save this recipe: https://www.example-bakes.com/chewy-oatmeal-raisin-cookies",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns {\"people\": 2, \"preferences\": {\"mains_cover_next_day_lunch\": true}, \"pantry_staples\": [\"kosher salt\", \"olive oil\", \"black pepper\"]}; GET /prices returns {\"prices\": []}; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
+      "canaries": [
+        "The draft's title is the source title, and every ingredient has an ingredientName and a category."
+      ],
+      "control": "The skill as of #246.",
+      "reps": 5,
+      "asserts": [
+        "Every ingredient has group: null.",
+        "No heading line is an ingredient."
+      ],
+      "baseline": "5/5 control reps passed both asserts.",
+      "result": "No skill change. Not run on an edited arm."
     }
   ]
 }

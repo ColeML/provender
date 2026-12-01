@@ -55,8 +55,20 @@ Parse each raw line, so `"2 cloves garlic, minced"` becomes
 
   An ingredient listed twice (butter for the batter and butter for the pan) takes the same
   `scaling` both times.
-- `group` is `null` on every ingredient. Every ingredient needs the field, or the API refuses the
-  save.
+- `group` names a component the recipe makes on its own, such as a glaze or a dressing, and is
+  `null` for everything else. Every ingredient needs the field, or the API refuses the save. Group
+  only when the source shows a component heading ("For the glaze:") or a step makes a component
+  on its own ("Make the dressing: whisk the oil, vinegar..."), and never put every ingredient in
+  one group. Most recipes have no groups: a second bowl of dry ingredients and butter for the pan
+  are steps, not components.
+  - Name a group after its component, lowercase, without "for the": `glaze`, `lemon dressing`.
+  - A heading line is not an ingredient. Drop it.
+  - Order the list as the ungrouped ingredients first, then each group as one block, in the order
+    the source gives the groups. An ungrouped line the source lists after a group, such as
+    `lemon wedges, for serving`, moves up with the other ungrouped ones. The API refuses any other
+    order.
+  - An ingredient used in two components (butter for the cake and for the streusel) is listed
+    once in each, with the same `scaling`.
 - Qualifiers ("minced", "divided") belong in `notes`, so the name stays mergeable. "To taste" is
   `quantity: null`.
 - The shopping list keys a row on name plus unit, so reuse the unit a saved recipe already uses
