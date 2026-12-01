@@ -39,7 +39,12 @@ export function proxy(request: NextRequest) {
   const ungated = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
   if ([...PUBLIC_PATHS, ...JSON_PATHS].some(ungated)) {
-    return NextResponse.next();
+    // Only this proxy may set the requested path, so a client's copy never reaches a route.
+    const headers = new Headers(request.headers);
+
+    headers.delete(REQUESTED_PATH_HEADER);
+
+    return NextResponse.next({ request: { headers } });
   }
 
   const hasSession = SESSION_COOKIES.some((name) => request.cookies.has(name));
