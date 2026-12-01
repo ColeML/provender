@@ -22,7 +22,10 @@ vi.mock("@server/services/shares", () => ({
       instructions: ["Slice the peppers."],
       notes: ["Kids want the cilantro on the side"],
     },
-    ingredients: [],
+    ingredients: [
+      { id: "a", name: "chicken", quantity: "2", unit: "lb", notes: null, ingredientGroup: null },
+      { id: "b", name: "lime", quantity: "1", unit: "ea", notes: null, ingredientGroup: "crema" },
+    ],
   }),
 }));
 
@@ -61,5 +64,13 @@ describe("the shared recipe page", () => {
     const { container } = render(await Shared({ params: Promise.resolve({ share_token: "t" }) }));
 
     expect(container).not.toHaveTextContent(/prep ahead/i);
+  });
+
+  it("shows the recipe's ingredient groups", async () => {
+    render(await Shared({ params: Promise.resolve({ share_token: "t" }) }));
+
+    expect(screen.getByRole("list", { name: "Ingredients" })).toHaveTextContent("chicken");
+    expect(screen.getByRole("heading", { level: 3, name: "Crema" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Crema" })).toHaveTextContent("lime");
   });
 });

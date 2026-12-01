@@ -59,7 +59,24 @@ describe("the shared day page", () => {
           totalMin: 40,
           costEstimate: "14.50",
           instructions: [],
-          ingredients: [{ id: "a", name: "bell pepper", quantity: "3", unit: "ea", notes: null }],
+          ingredients: [
+            {
+              id: "a",
+              name: "bell pepper",
+              quantity: "3",
+              unit: "ea",
+              notes: null,
+              ingredientGroup: null,
+            },
+            {
+              id: "b",
+              name: "lime",
+              quantity: "1",
+              unit: "ea",
+              notes: null,
+              ingredientGroup: "crema",
+            },
+          ],
         },
         cookies: {
           title: "Cookies",
@@ -79,5 +96,7 @@ describe("the shared day page", () => {
     expect(screen.getByRole("heading", { level: 3, name: /Extra\s*Cookies/ })).toBeVisible();
     expect(container).toHaveTextContent("3 ea");
     expect(container).not.toHaveTextContent("14.5");
+    expect(screen.getByRole("heading", { level: 5, name: "Crema" })).toBeInTheDocument();
+    expect(screen.getByRole("list", { name: "Crema" })).toHaveTextContent("lime");
   });
 });

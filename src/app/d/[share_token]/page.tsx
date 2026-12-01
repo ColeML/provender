@@ -47,6 +47,7 @@ export default async function Shared({ params }: { params: Promise<{ share_token
           quantity: ingredient.quantity === null ? null : Number(ingredient.quantity),
           unit: ingredient.unit,
           notes: ingredient.notes,
+          group: ingredient.ingredientGroup,
         })),
       },
     ];

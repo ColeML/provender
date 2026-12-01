@@ -2,6 +2,7 @@ import { parseStep } from "@server/lib/step-quantities";
 
 import { LogoMark } from "@/components/ui/logo-mark";
 import { Wordmark } from "@/components/ui/wordmark";
+import { groupLabel, groupRuns } from "@/lib/ingredient-groups";
 import { formatQuantity } from "@/lib/quantity";
 
 import { StepText } from "./step-text";
@@ -12,6 +13,7 @@ export interface SharedIngredient {
   quantity: number | null;
   unit: string | null;
   notes: string | null;
+  group: string | null;
 }
 
 /**
@@ -99,6 +101,8 @@ export function SharedRecipe({ recipe }: Props) {
   );
 }
 
+const SUBHEADING = { 2: "h3", 3: "h4", 4: "h5" } as const;
+
 /**
  * The ingredients as stored and the numbered steps, shared by `/r` and `/d`.
  *
@@ -114,28 +118,48 @@ export function RecipeSections({
   headingLevel?: 2 | 3 | 4;
 }) {
   const Heading = `h${headingLevel}` as const;
+  const GroupHeading = SUBHEADING[headingLevel];
 
   return (
     <>
       <section aria-label="Ingredients" className="mt-8">
         <Heading className="text-muted-foreground text-xs">Ingredients</Heading>
 
-        <ul aria-label="Ingredients" className="divide-border mt-1 divide-y">
-          {ingredients.map((ingredient) => (
-            <li key={ingredient.id} className="flex justify-between gap-4 py-2 text-lg">
-              <span>
-                {ingredient.name}
-                {ingredient.notes === null ? null : (
-                  <span className="text-muted-foreground text-sm"> {ingredient.notes}</span>
-                )}
-              </span>
+        {groupRuns(ingredients).map((run) => {
+          const label = run.group === null ? null : groupLabel(run.group);
 
-              <span className="shrink-0 font-mono">
-                {formatQuantity(ingredient.quantity, ingredient.unit)}
-              </span>
-            </li>
-          ))}
-        </ul>
+          const list = (
+            <ul
+              key={run.start}
+              aria-label={label ?? "Ingredients"}
+              className="divide-border mt-1 divide-y"
+            >
+              {run.items.map((ingredient) => (
+                <li key={ingredient.id} className="flex justify-between gap-4 py-2 text-lg">
+                  <span>
+                    {ingredient.name}
+                    {ingredient.notes === null ? null : (
+                      <span className="text-muted-foreground text-sm"> {ingredient.notes}</span>
+                    )}
+                  </span>
+
+                  <span className="shrink-0 font-mono">
+                    {formatQuantity(ingredient.quantity, ingredient.unit)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          );
+
+          return label === null ? (
+            list
+          ) : (
+            <div key={run.start}>
+              <GroupHeading className="mt-6 text-base font-semibold">{label}</GroupHeading>
+              {list}
+            </div>
+          );
+        })}
       </section>
 
       {instructions.length === 0 ? null : (
