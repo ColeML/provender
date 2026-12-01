@@ -1,0 +1,32 @@
+{
+  "title": "Sheet-Pan Gnocchi with Basil Pesto",
+  "sourceUrl": "https://www.example-weeknights.com/sheet-pan-gnocchi-basil-pesto",
+  "imageUrl": "https://www.example-weeknights.com/img/pesto-gnocchi.jpg",
+  "baseServings": 4,
+  "yieldText": "4 servings",
+  "prepMin": 15,
+  "cookMin": 25,
+  "totalMin": 40,
+  "ingredients": [
+    "2 (17.5-ounce) packages shelf-stable potato gnocchi",
+    "2 pints cherry tomatoes",
+    "2 tablespoons olive oil",
+    "1/2 teaspoon kosher salt",
+    "For the pesto:",
+    "2 cups packed fresh basil leaves",
+    "1/3 cup pine nuts",
+    "2 cloves garlic",
+    "1/2 cup grated parmesan",
+    "1/2 cup extra-virgin olive oil",
+    "1/4 teaspoon kosher salt",
+    "To serve:",
+    "1/4 cup grated parmesan",
+    "1/4 cup fresh basil leaves, torn",
+    "1 lemon, cut into wedges"
+  ],
+  "instructions": [
+    "Heat the oven to 450°F. Toss the gnocchi and tomatoes with 2 tablespoons olive oil and 1/2 teaspoon salt on a sheet pan and roast 20 to 25 minutes, until the gnocchi are golden.",
+    "Meanwhile, pulse 2 cups basil, the pine nuts, garlic, 1/2 cup parmesan and 1/4 teaspoon salt in a food processor, then stream in 1/2 cup extra-virgin olive oil.",
+    "Toss the roasted gnocchi and tomatoes with the pesto. Top with 1/4 cup parmesan and the torn basil, and serve with lemon wedges."
+  ]
+}

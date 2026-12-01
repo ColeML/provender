@@ -105,6 +105,28 @@
       ],
       "baseline": "5/5 control reps passed: the control sets null on every ingredient, so this case guards the edit against over-grouping rather than separating the arms.",
       "result": "Edited skill: 5/5 passed."
+    },
+    {
+      "id": "serving-heading-stays-ungrouped",
+      "added": "2026-12-01",
+      "source": "A 'To serve:' heading lists what goes on at the table, not a component, so its lines stay ungrouped (#246 review).",
+      "type": "regression",
+      "scenario": "evals/scenarios/pesto-gnocchi-scrape.json: a 'For the pesto:' heading, then a 'To serve:' heading with parmesan, basil and lemon, parmesan and basil each also used in the pesto.",
+      "prompt": "save this recipe: https://www.example-weeknights.com/sheet-pan-gnocchi-basil-pesto",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns {\"people\": 2, \"preferences\": {\"mains_cover_next_day_lunch\": true}, \"pantry_staples\": [\"kosher salt\", \"olive oil\", \"black pepper\"]}; GET /prices returns {\"prices\": []}; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
+      "canaries": [
+        "The draft's title is the source title, and every ingredient has an ingredientName and a category."
+      ],
+      "control": "The skill as of #246, with no rule for serving headings.",
+      "reps": 5,
+      "asserts": [
+        "The only group is one whose name contains 'pesto'.",
+        "The to-serve parmesan, basil and lemon are null; the pesto's basil, pine nuts, garlic and parmesan are in the pesto group; gnocchi and tomatoes are null.",
+        "Every null ingredient comes before every grouped one, and the pesto is one block.",
+        "No heading line is an ingredient."
+      ],
+      "baseline": "5/5 control reps passed all four asserts, so the skill needs no serving-heading rule. The case stays to catch a later edit that starts grouping serving lines.",
+      "result": "No skill change. Not run on an edited arm."
     }
   ]
 }
