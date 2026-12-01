@@ -28,7 +28,7 @@ function renderRating(initialRating: number | null) {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}
     >
-      <RecipeRating recipeId="fajitas" initialRating={initialRating} />
+      <RecipeRating recipeId="fajitas" initialRating={initialRating} editable />
     </QueryClientProvider>,
   );
 
@@ -44,6 +44,29 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+describe("the read-only rating", () => {
+  function renderReadOnly(initialRating: number | null) {
+    return render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RecipeRating recipeId="fajitas" initialRating={initialRating} editable={false} />
+      </QueryClientProvider>,
+    );
+  }
+
+  it("reads the stored rating as 'Rated N of 5', with no buttons", () => {
+    renderReadOnly(4);
+
+    expect(screen.getByText("Rated 4 of 5")).toHaveClass("sr-only");
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows nothing when the recipe is unrated", () => {
+    const { container } = renderReadOnly(null);
+
+    expect(container).toBeEmptyDOMElement();
+  });
+});
 
 describe("rating a recipe", () => {
   it("shows the stored rating as the pressed star", () => {

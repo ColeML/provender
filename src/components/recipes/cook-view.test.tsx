@@ -10,6 +10,7 @@ import { CookView, type CookIngredient, type CookRecipe } from "./cook-view";
 const scale = vi.fn();
 const request = vi.fn();
 const release = vi.fn();
+const setNotes = vi.fn();
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -23,7 +24,7 @@ vi.mock("@/lib/trpc/client", () => ({
         }),
       },
       setRating: { mutationOptions: () => ({ mutationFn: vi.fn() }) },
-      setNotes: { mutationOptions: () => ({ mutationFn: vi.fn() }) },
+      setNotes: { mutationOptions: () => ({ mutationFn: setNotes }) },
       setPrepAhead: { mutationOptions: () => ({ mutationFn: vi.fn() }) },
     },
   }),
@@ -110,6 +111,7 @@ beforeEach(() => {
   scale.mockReset();
   request.mockReset().mockResolvedValue({ release });
   release.mockReset().mockResolvedValue(undefined);
+  setNotes.mockReset().mockResolvedValue({});
 
   Object.defineProperty(navigator, "wakeLock", {
     value: { request },
@@ -150,6 +152,137 @@ describe("the cook view meta line", () => {
     renderCook({ totalMin: null, sourceUrl: null });
 
     expect(metaLine()).toBeNull();
+  });
+});
+
+function follows(earlier: HTMLElement, later: HTMLElement) {
+  return Boolean(earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING);
+}
+
+describe("view mode", () => {
+  it("opens with no rating, notes or prep-ahead controls, and no empty sections", () => {
+    renderCook();
+
+    expect(screen.queryByRole("button", { name: /star/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Prep ahead" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Rating" })).toBeNull();
+  });
+
+  it("shows the rating as read-only stars between the time and the source", () => {
+    renderCook({ rating: 4 });
+
+    const meta = screen.getByRole("heading", { level: 1 }).nextElementSibling as HTMLElement;
+
+    expect(meta.textContent).toBe("30 min · Rated 4 of 5 · source");
+  });
+
+  it("puts the prep-ahead tasks above the ingredients and the notes after the method", () => {
+    renderCook({ prepAhead: ["Marinate overnight."], notes: ["Double the sauce"] });
+
+    const prep = screen.getByRole("list", { name: "Prep ahead" });
+    const ingredients = screen.getByRole("heading", { name: "Ingredients" });
+    const method = screen.getByRole("list", { name: "Method" });
+    const notes = screen.getByRole("list", { name: "Notes" });
+
+    expect(follows(prep, ingredients)).toBe(true);
+    expect(follows(method, notes)).toBe(true);
+    expect(within(notes).queryByRole("button")).toBeNull();
+  });
+});
+
+describe("the edit toggle", () => {
+  it("switches to edit mode and becomes Done", async () => {
+    const user = renderCook();
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+
+    expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+  });
+
+  it("shows Rating, Prep ahead and Notes, in that order, above the ingredients", async () => {
+    const user = renderCook({ prepAhead: ["Marinate overnight."] });
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+
+    const rating = screen.getByRole("heading", { name: "Rating" });
+    const prep = screen.getByRole("heading", { name: "Prep ahead" });
+    const notes = screen.getByRole("heading", { name: "Notes" });
+    const ingredients = screen.getByRole("heading", { name: "Ingredients" });
+
+    expect(follows(rating, prep)).toBe(true);
+    expect(follows(prep, notes)).toBe(true);
+    expect(follows(notes, ingredients)).toBe(true);
+    expect(screen.getAllByRole("button", { name: /star/ })).toHaveLength(5);
+    expect(screen.getByRole("button", { name: "Add a note" })).toBeInTheDocument();
+  });
+
+  it("hides the read-only stars from the meta line while editing", async () => {
+    const user = renderCook({ rating: 4 });
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+
+    expect(screen.queryByText("Rated 4 of 5")).toBeNull();
+  });
+
+  it("goes back to view mode on Done", async () => {
+    const user = renderCook();
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Rating" })).toBeNull();
+    expect(setNotes).not.toHaveBeenCalled();
+  });
+
+  it("saves a draft left open when Done is tapped", async () => {
+    const user = renderCook({ notes: ["Double the sauce"] });
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Add a note" }));
+    await user.type(screen.getByRole("textbox", { name: "New note" }), "Warm the tortillas");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("button", { name: "Edit" })).toBeInTheDocument();
+    expect(setNotes.mock.calls[0][0]).toEqual({
+      recipeId: "fajitas",
+      notes: ["Double the sauce", "Warm the tortillas"],
+    });
+  });
+
+  it("stays in edit mode, with the error and the draft, when that save fails", async () => {
+    setNotes.mockRejectedValue(new Error("offline"));
+    const user = renderCook();
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Add a note" }));
+    await user.type(screen.getByRole("textbox", { name: "New note" }), "Warm the tortillas");
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save that note.");
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "New note" })).toHaveValue("Warm the tortillas");
+  });
+
+  it("is a 44px target in both modes", async () => {
+    const user = renderCook();
+
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveClass("min-h-11", "min-w-11");
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("button", { name: "Done" })).toHaveClass("min-h-11", "min-w-11");
+  });
+
+  it("opens in view mode again on the next visit", async () => {
+    const user = renderCook();
+
+    await user.click(screen.getByRole("button", { name: "Edit" }));
+    cleanup();
+    renderCook();
+
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
   });
 });
 
