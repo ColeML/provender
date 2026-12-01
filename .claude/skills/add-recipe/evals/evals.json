@@ -73,14 +73,14 @@
       "type": "regression",
       "scenario": "evals/scenarios/fish-tacos-scrape.json: a 'For the slaw:' heading, a crema made in its own step with no heading, an avocado listed after both, and salt and lime juice each used in two components.",
       "prompt": "save this recipe: https://www.example-weeknights.com/crispy-fish-tacos-lime-slaw",
-      "method": "Same as the file's method, except no rep calls ./scripts/prov: the rep reads a fixed /config (people 2), an empty /prices and library, and Kroger answers FAILED_PRECONDITION.",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns {\"people\": 2, \"preferences\": {\"mains_cover_next_day_lunch\": true}, \"pantry_staples\": [\"kosher salt\", \"olive oil\", \"black pepper\"]}; GET /prices returns {\"prices\": []}; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
       "canaries": [
         "The draft's title is the source title, and every ingredient has an ingredientName and a category."
       ],
       "control": "The skill before #246.",
       "reps": 5,
       "asserts": [
-        "Cabbage, cilantro, one lime juice and one salt share a group whose name contains 'slaw'; sour cream, chipotle and the other lime juice share a group whose name contains 'crema'; cod, chili powder, oil, tortillas and avocado are null; no heading line is an ingredient.",
+        "Cabbage, cilantro, the 2 tbsp lime juice and the 1/4 tsp salt share a group whose name contains 'slaw'; sour cream, chipotle and the 1 tbsp lime juice share a group whose name contains 'crema'; cod, chili powder, the 1/2 tsp salt, oil, tortillas and avocado are null; no heading line is an ingredient.",
         "Every null ingredient comes before every grouped one, and each group is one block.",
         "Kosher salt appears ungrouped and in the slaw, lime juice in the slaw and the crema, each with one scaling across its copies."
       ],
@@ -94,7 +94,7 @@
       "type": "regression",
       "scenario": "evals/scenarios/banana-muffins-scrape.json: wet and dry bowls and butter for the pan, none of them a component.",
       "prompt": "save this recipe: https://www.example-bakes.com/brown-butter-banana-muffins",
-      "method": "Same as the file's method, except no rep calls ./scripts/prov: the rep reads a fixed /config (people 2), an empty /prices and library, and Kroger answers FAILED_PRECONDITION.",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns {\"people\": 2, \"preferences\": {\"mains_cover_next_day_lunch\": true}, \"pantry_staples\": [\"kosher salt\", \"olive oil\", \"black pepper\"]}; GET /prices returns {\"prices\": []}; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
       "canaries": [
         "The draft's title is the source title, and every ingredient has an ingredientName and a category."
       ],
