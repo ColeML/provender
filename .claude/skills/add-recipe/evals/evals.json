@@ -168,6 +168,28 @@
       ],
       "baseline": "5/5 control reps passed both asserts.",
       "result": "No skill change. Not run on an edited arm."
+    },
+    {
+      "id": "water-and-staples-kept",
+      "added": "2026-12-01",
+      "source": "Six production recipes had steps measuring water with no water row; pizza also lacked olive oil, salt and black pepper, all household pantry staples. Stir fry, pizza and cobb salad were created within 15 seconds on 2026-09-07, a bulk import rather than add-recipe.",
+      "type": "regression",
+      "scenario": "evals/scenarios/chicken-fried-rice-scrape.json (water, olive oil, salt and black pepper listed; a slurry measures 2 tablespoons water the list leaves out) and evals/scenarios/garlic-green-beans-scrape.json (a step measures 1/2 cup water, none listed), saved in one rep.",
+      "prompt": "save these recipes: https://www.example-skillet.com/weeknight-chicken-fried-rice and https://www.example-skillet.com/garlic-parmesan-green-beans",
+      "method": "Same as the file's method, except no rep calls ./scripts/prov. Each rep is handed these replies: GET /config returns people 4 and pantry_staples 'salt, pepper, olive oil, Vegetable oil'; GET /prices returns []; Kroger answers FAILED_PRECONDITION; GET /recipes returns an empty library.",
+      "canaries": [
+        "Every ingredient has scaling and group, eggs are whole, and the fried rice steps carry braces."
+      ],
+      "control": "The skill as of #258.",
+      "reps": 5,
+      "asserts": [
+        "The fried rice keeps its listed water.",
+        "The fried rice keeps olive oil, salt and black pepper.",
+        "The green beans have a water row.",
+        "The green beans' steaming step links its amount: {1/2 cup|water}."
+      ],
+      "baseline": "5/5 control reps passed all four asserts. 3 of 5 also gave the slurry water its own row. The control does not drop water, so the skill needs no water rule; a CLAUDE.md arm was started and stopped unscored.",
+      "result": "No skill change. Not run on an edited arm."
     }
   ]
 }
