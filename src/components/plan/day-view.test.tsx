@@ -111,7 +111,7 @@ describe("the day view", () => {
     expect(within(menu).getByText("Extra")).toBeInTheDocument();
   });
 
-  it("shows the servings, the status and the notes that explain the day", () => {
+  it("shows the servings, an unusual status and the notes that explain the day", () => {
     renderDay({
       servings: 27,
       status: "cooked",
@@ -119,24 +119,69 @@ describe("the day view", () => {
       main: recipe("chicken-fajitas", "Chicken fajitas"),
     });
 
-    expect(screen.getByText("27")).toBeInTheDocument();
-    expect(screen.getByText("cooked")).toBeInTheDocument();
+    expect(screen.getByText("27 servings · 30 min · cooked")).toBeInTheDocument();
     expect(
       screen.getByText("Potluck at the Harts. 100° out, so nothing goes in the oven."),
     ).toBeInTheDocument();
   });
 
-  it("shows the forecast, since it is why the menu is what it is", () => {
-    renderDay({ main: recipe("grilled-chicken", "Grilled chicken") }, weather);
+  it.each(["planned", "Planned", "", " "])(
+    "leaves the %j status out of the meal's line",
+    (status) => {
+      renderDay({ status, main: recipe("chili", "Chili", 45) });
 
-    expect(screen.getByText("88° / 61° · Mainly clear · 20% rain")).toBeInTheDocument();
+      expect(screen.getByText("8 servings · 45 min")).toBeInTheDocument();
+    },
+  );
+
+  it("leaves the potluck status out when the heading already says potluck", () => {
+    renderDay({ status: "potluck", side: recipe("baked-beans", "Baked beans", 45) });
+
+    expect(screen.getByText("8 servings · 45 min")).toBeInTheDocument();
   });
 
-  it("falls back to a dash when no forecast reached the page", () => {
+  it("keeps the potluck status when the meal has a main, since the heading cannot say it", () => {
+    renderDay({ status: "potluck", main: recipe("chili", "Chili", 45) });
+
+    expect(screen.getByText("8 servings · 45 min · potluck")).toBeInTheDocument();
+  });
+
+  it("says one serving, not one servings", () => {
+    renderDay({ servings: 1, main: recipe("chili", "Chili", 45) });
+
+    expect(screen.getByText("1 serving · 45 min")).toBeInTheDocument();
+  });
+
+  it("puts the meal's line under its heading, then the dishes, then the notes", () => {
+    renderDay({ notes: "Thaw the roast Tuesday.", main: recipe("pot-roast", "Pot roast", 45) });
+
+    const meal = screen.getByRole("region", { name: "Dinner" });
+    const order = [
+      within(meal).getByRole("heading", { level: 2 }),
+      within(meal).getByText("8 servings · 45 min"),
+      within(meal).getByRole("list"),
+      within(meal).getByText("Thaw the roast Tuesday."),
+    ];
+
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1].compareDocumentPosition(order[i])).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    }
+  });
+
+  it("shows the forecast on the date line, since it is why the menu is what it is", () => {
+    renderDay({ main: recipe("grilled-chicken", "Grilled chicken") }, weather);
+
+    expect(
+      screen.getByText("September 10, 2026 · 88° / 61° · Mainly clear · 20% rain"),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Forecast")).not.toBeInTheDocument();
+  });
+
+  it("shows the date alone when no forecast reached the page", () => {
     renderDay({ main: recipe("chili", "Chili") }, null);
 
-    expect(screen.getByText("Forecast")).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByText("September 10, 2026")).toBeInTheDocument();
+    expect(screen.queryByText("Forecast")).not.toBeInTheDocument();
   });
 
   it("totals the time across every dish", () => {
@@ -145,17 +190,24 @@ describe("the day view", () => {
       side: recipe("cilantro-rice", "Cilantro rice", 20),
     });
 
-    expect(screen.getByText("Total time")).toBeInTheDocument();
-    expect(screen.getByText("65")).toBeInTheDocument();
+    expect(screen.getByText("8 servings · 65 min")).toBeInTheDocument();
   });
 
-  it("says how many dishes have no time rather than under-reporting the total", () => {
+  it("says how many dishes are timed rather than under-reporting the total", () => {
     renderDay({
       main: recipe("chicken-fajitas", "Chicken fajitas", 45),
       side: recipe("cilantro-rice", "Cilantro rice", null),
+      extras: [recipe("key-lime-pie", "Key lime pie", 20)],
     });
 
-    expect(screen.getByText("1 of 2 dishes have no time recorded.")).toBeInTheDocument();
+    expect(screen.getByText("8 servings · 65 min (2 of 3 timed)")).toBeInTheDocument();
+    expect(screen.queryByText(/no time recorded/)).not.toBeInTheDocument();
+  });
+
+  it("leaves out the meal's line when it has nothing to say", () => {
+    renderDay({ servings: null, main: recipe("chili", "Chili", null) });
+
+    expect(screen.queryByText(/serving|min/)).not.toBeInTheDocument();
   });
 
   it("reads a day with extras but no main as a potluck", () => {
@@ -212,19 +264,28 @@ describe("the day view", () => {
     expect(screen.getByText(/the meal is what you are bringing/)).toBeInTheDocument();
   });
 
-  it("says no dish has a time rather than leaving the dash unexplained", () => {
+  it("leaves the time out when no dish has one", () => {
     renderDay({
       main: recipe("chicken-fajitas", "Chicken fajitas", null),
       side: recipe("cilantro-rice", "Cilantro rice", null),
     });
 
-    expect(screen.getByText("2 of 2 dishes have no time recorded.")).toBeInTheDocument();
+    expect(screen.getByText("8 servings")).toBeInTheDocument();
+    expect(screen.queryByText(/min|timed/)).not.toBeInTheDocument();
   });
 
   it("still shows the forecast on an unplanned day, since it is the input for planning it", () => {
     renderEmptyDay(weather);
 
-    expect(screen.getByText("88° / 61° · Mainly clear · 20% rain")).toBeInTheDocument();
+    expect(
+      screen.getByText("September 10, 2026 · 88° / 61° · Mainly clear · 20% rain"),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the date alone on an unplanned day with no forecast", () => {
+    renderEmptyDay();
+
+    expect(screen.getByText("September 10, 2026")).toBeInTheDocument();
   });
 
   it("distinguishes a planned day with nothing chosen from an unplanned one", () => {
@@ -241,6 +302,6 @@ describe("the day view", () => {
       "href",
       "/plan?week=2026-W37",
     );
-    expect(screen.queryByText("Servings")).not.toBeInTheDocument();
+    expect(screen.queryByText(/serving/)).not.toBeInTheDocument();
   });
 });

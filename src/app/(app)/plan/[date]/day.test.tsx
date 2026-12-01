@@ -78,7 +78,9 @@ describe("the day page", () => {
     await renderDay("2026-09-10");
 
     expect(screen.getByRole("link", { name: /Chili/ })).toHaveAttribute("href", "/recipes/chili");
-    expect(screen.getByText("88° / 61° · Mainly clear · 20% rain")).toBeInTheDocument();
+    expect(
+      screen.getByText("September 10, 2026 · 88° / 61° · Mainly clear · 20% rain"),
+    ).toBeInTheDocument();
   });
 
   it("asks both services for this household's data", async () => {
@@ -100,14 +102,16 @@ describe("the day page", () => {
     await renderDay("2026-09-09");
 
     expect(forecast).toHaveBeenCalled();
-    expect(screen.getByText("91° / 66° · Clear sky · 5% rain")).toBeInTheDocument();
+    expect(
+      screen.getByText("September 9, 2026 · 91° / 66° · Clear sky · 5% rain"),
+    ).toBeInTheDocument();
   });
 
   it("does not ask for a forecast of a date the forecast cannot cover", async () => {
     await renderDay("2026-09-08");
 
     expect(forecast).not.toHaveBeenCalled();
-    expect(screen.getByText("Forecast")).toBeInTheDocument();
+    expect(screen.getByText("September 8, 2026")).toBeInTheDocument();
   });
 
   it("does not ask for a forecast beyond the sixteen-day horizon", async () => {
@@ -128,7 +132,7 @@ describe("the day page", () => {
     await renderDay("2026-09-10");
 
     expect(screen.getByRole("link", { name: /Chili/ })).toBeInTheDocument();
-    expect(screen.getByText("—")).toBeInTheDocument();
+    expect(screen.getByText("September 10, 2026")).toBeInTheDocument();
   });
 
   it("reads a date whose week nobody has planned as an unplanned day", async () => {

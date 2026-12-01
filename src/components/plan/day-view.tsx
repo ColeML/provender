@@ -72,17 +72,36 @@ function summarizeWeather({ high, low, precipChance, conditions }: DayWeather) {
     .join(" · ");
 }
 
+/** "4 servings · 45 min (2 of 3 timed)", leaving out every part with no value. */
+function mealMeta(slot: WeekPlanDay, dishes: Dish[], potluck: boolean) {
+  const timed = dishes.filter((dish) => dish.recipe.totalMin !== null);
+  const totalMin = timed.reduce((total, dish) => total + (dish.recipe.totalMin ?? 0), 0);
+
+  const servings =
+    slot.servings === null ? null : `${slot.servings} serving${slot.servings === 1 ? "" : "s"}`;
+  let time: string | null = null;
+  if (timed.length === dishes.length && timed.length > 0) {
+    time = `${totalMin} min`;
+  } else if (timed.length > 0) {
+    time = `${totalMin} min (${timed.length} of ${dishes.length} timed)`;
+  }
+  // Planned is every meal's default, and a potluck heading already says potluck.
+  const status = slot.status.trim();
+  const shownStatus =
+    status === "" ||
+    status.toLowerCase() === "planned" ||
+    (potluck && status.toLowerCase() === "potluck")
+      ? null
+      : status;
+
+  return [servings, time, shownStatus].filter((part) => part !== null).join(" · ");
+}
+
 export function DayView({ planId, date, slots, weather, actions }: Props) {
   if (slots.length === 0) {
     return (
       <main className="mx-auto max-w-2xl p-4 pb-16">
-        <DayHeading planId={planId} date={date} actions={actions} />
-
-        {weather === null ? null : (
-          <dl className="mt-8">
-            <Fact label="Forecast">{summarizeWeather(weather)}</Fact>
-          </dl>
-        )}
+        <DayHeading planId={planId} date={date} weather={weather} actions={actions} />
 
         <p className="mt-8 text-base">
           Nothing is planned for this day.{" "}
@@ -97,11 +116,7 @@ export function DayView({ planId, date, slots, weather, actions }: Props) {
 
   return (
     <main className="mx-auto max-w-2xl p-4 pb-16">
-      <DayHeading planId={planId} date={date} actions={actions} />
-
-      <dl className="mt-8">
-        <Fact label="Forecast">{weather === null ? "—" : summarizeWeather(weather)}</Fact>
-      </dl>
+      <DayHeading planId={planId} date={date} weather={weather} actions={actions} />
 
       {slots.map((slot) => (
         <Meal key={slot.mealSlot} slot={slot} />
@@ -115,9 +130,8 @@ function Meal({ slot }: { slot: WeekPlanDay }) {
   const dishes = dishesOf(slot);
   // A single dish and no main is a potluck whether it was stored as the side or as an extra.
   const potluck = slot.main === null && dishes.length > 0;
-  const timed = dishes.filter((dish) => dish.recipe.totalMin !== null);
-  const totalMin = timed.reduce((total, dish) => total + (dish.recipe.totalMin ?? 0), 0);
   const label = SLOT_LABELS[slot.mealSlot] ?? slot.mealSlot;
+  const meta = mealMeta(slot, dishes, potluck);
 
   return (
     <section aria-label={label} className="border-border mt-8 border-t pt-6">
@@ -126,46 +140,16 @@ function Meal({ slot }: { slot: WeekPlanDay }) {
         {potluck ? <span className="text-muted-foreground font-normal">{" · potluck"}</span> : null}
       </h2>
 
+      {meta === "" ? null : <p className="text-muted-foreground mt-1 text-sm">{meta}</p>}
+
       {potluck ? (
         <p className="mt-1 text-sm">No main — the meal is what you are bringing.</p>
       ) : null}
 
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-6">
-        <Fact label="Servings">
-          <span className="font-mono">{slot.servings ?? "—"}</span>
-        </Fact>
-
-        <Fact label="Status">{slot.status}</Fact>
-
-        <Fact label="Total time">
-          {timed.length === 0 ? (
-            "—"
-          ) : (
-            <>
-              <span className="font-mono">{totalMin}</span> min
-            </>
-          )}
-        </Fact>
-      </dl>
-
-      {timed.length === dishes.length ? null : (
-        <p className="text-muted-foreground mt-2 text-xs">
-          {dishes.length - timed.length} of {dishes.length} dishes have no time recorded.
-        </p>
-      )}
-
-      {slot.notes === null || slot.notes.trim() === "" ? null : (
-        <section className="mt-6">
-          <h3 className="text-muted-foreground text-xs">Notes</h3>
-
-          <p className="mt-1 text-base whitespace-pre-line">{slot.notes}</p>
-        </section>
-      )}
-
       {dishes.length === 0 ? (
-        <p className="mt-6 text-base">This meal is planned, but no dishes are chosen yet.</p>
+        <p className="mt-4 text-base">This meal is planned, but no dishes are chosen yet.</p>
       ) : (
-        <ul className="divide-border mt-6 divide-y">
+        <ul className="divide-border mt-4 divide-y">
           {dishes.map((dish, position) => (
             // Keyed by position: nothing stops a meal from listing the same recipe as its side
             // and again as an extra, and the list is never reordered or edited in place.
@@ -190,6 +174,14 @@ function Meal({ slot }: { slot: WeekPlanDay }) {
           ))}
         </ul>
       )}
+
+      {slot.notes === null || slot.notes.trim() === "" ? null : (
+        <section className="mt-6">
+          <h3 className="text-muted-foreground text-xs">Notes</h3>
+
+          <p className="mt-1 text-base whitespace-pre-line">{slot.notes}</p>
+        </section>
+      )}
     </section>
   );
 }
@@ -197,10 +189,12 @@ function Meal({ slot }: { slot: WeekPlanDay }) {
 function DayHeading({
   planId,
   date,
+  weather,
   actions,
 }: {
   planId: string;
   date: string;
+  weather: DayWeather | null;
   actions: ReactNode;
 }) {
   return (
@@ -215,16 +209,11 @@ function DayHeading({
         {actions}
       </div>
 
-      <p className="text-muted-foreground mt-1 text-sm">{FULL_DATE.format(utc(date))}</p>
+      <p className="text-muted-foreground mt-1 text-sm">
+        {[FULL_DATE.format(utc(date)), weather === null ? "" : summarizeWeather(weather)]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
     </>
-  );
-}
-
-function Fact({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-muted-foreground text-xs">{label}</dt>
-      <dd className="mt-0.5 text-lg">{children}</dd>
-    </div>
   );
 }
