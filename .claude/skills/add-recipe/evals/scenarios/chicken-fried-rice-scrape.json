@@ -1,0 +1,34 @@
+{
+  "title": "Weeknight Chicken Fried Rice",
+  "sourceUrl": "https://www.example-skillet.com/weeknight-chicken-fried-rice",
+  "imageUrl": "https://www.example-skillet.com/img/chicken-fried-rice.jpg",
+  "baseServings": 8,
+  "yieldText": "8 servings",
+  "prepMin": 15,
+  "cookMin": 30,
+  "totalMin": 45,
+  "ingredients": [
+    "2 cups long grain white rice",
+    "3 cups water",
+    "1 1/2 lb boneless skinless chicken thighs, cut into bite-size pieces",
+    "3 tablespoons olive oil, divided",
+    "1 teaspoon salt",
+    "1/2 teaspoon black pepper",
+    "3 large eggs, beaten",
+    "2 cups frozen peas and carrots",
+    "4 green onions, sliced",
+    "3 cloves garlic, minced",
+    "1/3 cup low-sodium soy sauce",
+    "1 tablespoon toasted sesame oil",
+    "2 teaspoons cornstarch"
+  ],
+  "instructions": [
+    "Rinse the rice, then bring it and the 3 cups water to a boil in a saucepan. Cover, reduce to low and cook 18 minutes. Spread the rice on a sheet pan to cool.",
+    "Season the chicken with the salt and pepper. Heat 1 tablespoon of the olive oil in a large skillet over medium-high heat and cook the chicken until browned and cooked through, 6 to 8 minutes. Move it to a plate.",
+    "Add another 1 tablespoon of olive oil, pour in the eggs and scramble until just set. Move them to the plate.",
+    "Add the remaining 1 tablespoon olive oil, the peas and carrots, and the garlic. Cook 2 minutes.",
+    "Whisk the cornstarch with 2 tablespoons water until smooth, then whisk in the soy sauce and sesame oil.",
+    "Add the rice, chicken and eggs back to the skillet, pour the sauce over, and toss over high heat for 3 minutes until the rice is coated and glossy.",
+    "Top with the green onions and serve."
+  ]
+}
