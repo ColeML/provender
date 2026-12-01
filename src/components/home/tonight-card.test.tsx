@@ -39,7 +39,7 @@ describe("TonightCard", () => {
       />,
     );
 
-    expect(screen.getByText("breakfast")).toBeInTheDocument();
-    expect(screen.queryByText("dinner")).not.toBeInTheDocument();
+    expect(screen.getByText("Breakfast")).toBeInTheDocument();
+    expect(screen.queryByText(/dinner/i)).not.toBeInTheDocument();
   });
 });

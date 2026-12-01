@@ -3,6 +3,11 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
+const SLOT_LABELS: Record<string, string> = {
+  breakfast: "Breakfast",
+  lunch: "Lunch",
+};
+
 const FOCUS = "focus-visible:ring-ring rounded-sm focus-visible:ring-3 focus-visible:outline-none";
 
 interface Props {
@@ -33,7 +38,9 @@ export function TonightCard({ prep }: Props) {
                 {dish.title}
               </Link>
               {dish.slot === "dinner" ? null : (
-                <span className="text-muted-foreground text-sm">{dish.slot}</span>
+                <span className="text-muted-foreground text-sm">
+                  {SLOT_LABELS[dish.slot] ?? dish.slot}
+                </span>
               )}
             </div>
 

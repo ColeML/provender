@@ -82,7 +82,10 @@ export default async function Home() {
             paths={[
               "/",
               ...dates.map((date) => `/plan/${date}`),
-              ...recipeIds.map((id) => `/recipes/${id}`),
+              // Tomorrow can be in next week, so the card's recipes are saved too.
+              ...[...new Set([...recipeIds, ...prep.map((dish) => dish.recipeId)])].map(
+                (id) => `/recipes/${id}`,
+              ),
             ]}
           />
         </>
