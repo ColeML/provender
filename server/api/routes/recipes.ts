@@ -21,6 +21,7 @@ import {
   addIngredient,
   getIngredient,
   GroupSplitError,
+  IngredientExistsError,
   InvalidPageTokenError,
   scaleRecipe,
   RecipeExistsError,
@@ -396,6 +397,11 @@ recipesRoutes.openapi(
     method: "post",
     path: "/recipes/{recipe}/ingredients",
     summary: "Add one ingredient to a recipe",
+    description:
+      "Refuses, with ALREADY_EXISTS, an ingredient whose name (ignoring case) is already on the " +
+      "recipe in the same group, since a second row would be counted twice on the shopping list. " +
+      "The same name in a different group is allowed. To change an ingredient's quantity, " +
+      "replace the list with `PATCH /recipes/{recipe}?updateMask=ingredients`.",
     request: {
       params: RecipeIdParam,
       body: { content: { "application/json": { schema: IngredientInputSchema } } },
@@ -406,6 +412,7 @@ recipesRoutes.openapi(
         content: { "application/json": { schema: IngredientSchema } },
       },
       404: { description: "No such recipe" },
+      409: { description: "The ingredient is already in that group of the recipe" },
     },
   }),
   async (c) => {
@@ -419,6 +426,10 @@ recipesRoutes.openapi(
     } catch (error) {
       if (error instanceof RecipeNotFoundError) {
         return apiError(c, "NOT_FOUND", error.message);
+      }
+
+      if (error instanceof IngredientExistsError) {
+        return apiError(c, "ALREADY_EXISTS", error.message);
       }
 
       if (error instanceof ScalingConflictError || error instanceof GroupSplitError) {
