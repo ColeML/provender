@@ -18,7 +18,7 @@ know.
 
 Read the base list too — step 2 is you overriding this arithmetic, so you need the numbers it
 started from. Scaling writes nothing. Volumes snap to measurable amounts and may change unit —
-`4/9 cup` comes back as `7⅛ tbsp`.
+`4/9 cup` comes back as `7 tbsp`, and `¼ cup` halved as `2 tbsp`.
 
 For a recipe not in the library, scale it by hand with the same curves and corrections. Scaling
 up, `seasoning` grows by the factor to the 0.6 (1.5x at double), `leavening` by the factor to the

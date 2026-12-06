@@ -614,7 +614,7 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
 
     expect(body.factor).toBeCloseTo(4 / 3, 4);
     expect(body.ingredients).toEqual([
-      expect.objectContaining({ ingredientName: "soy sauce", quantity: 7.125, unit: "tbsp" }),
+      expect.objectContaining({ ingredientName: "soy sauce", quantity: 7, unit: "tbsp" }),
       expect.objectContaining({ ingredientName: "chicken", quantity: 2, unit: "lb" }),
     ]);
 
