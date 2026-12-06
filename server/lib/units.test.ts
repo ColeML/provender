@@ -60,9 +60,58 @@ describe("isKnownUnit", () => {
 
 describe("snapToKitchenUnit", () => {
   it("steps down to a unit where the amount is measurable", () => {
-    // 1/3 cup scaled by 4/3 is 4/9 cup — not a clean cup fraction, but 7.111 tbsp, which is
-    // within tolerance of 7⅛.
-    expect(snapToKitchenUnit(4 / 9, "cup")).toEqual({ quantity: 7.125, unit: "tbsp" });
+    // 1/3 cup scaled by 4/3 is 4/9 cup, or 7.111 tbsp: no measuring cup holds it, and 7 tbsp is
+    // under 2% off.
+    expect(snapToKitchenUnit(4 / 9, "cup")).toEqual({ quantity: 7, unit: "tbsp" });
+  });
+
+  it("turns an eighth of a cup, which no measuring cup holds, into tablespoons", () => {
+    expect(snapToKitchenUnit(0.125, "cup")).toEqual({ quantity: 2, unit: "tbsp" });
+  });
+
+  it.each([
+    [0.375, "cup", 6, "tbsp"],
+    [0.625, "cup", 10, "tbsp"],
+    [0.875, "cup", 14, "tbsp"],
+    [1.5, "tsp", 1.5, "tsp"],
+    [3, "tsp", 1, "tbsp"],
+    [4.5, "tsp", 1.5, "tbsp"],
+    [12, "tsp", 0.25, "cup"],
+    [4, "tbsp", 0.25, "cup"],
+    [16, "tbsp", 1, "cup"],
+    [0.125, "tsp", 0.125, "tsp"],
+    [2.5, "tbsp", 2.5, "tbsp"],
+  ])("measures %p %s as %p %s", (quantity, unit, expectedQuantity, expectedUnit) => {
+    expect(snapToKitchenUnit(quantity, unit)).toEqual({
+      quantity: expectedQuantity,
+      unit: expectedUnit,
+    });
+  });
+
+  it("rounds an amount nothing measures exactly in the largest unit that stays close", () => {
+    // 2.6 cups is 41.6 tbsp and 124.8 tsp, none of them measurable; 2⅔ cups is under 3% over.
+    expect(snapToKitchenUnit(2.6, "cup")).toEqual({ quantity: 2.6667, unit: "cup" });
+  });
+
+  it.each([
+    [1.1, 1],
+    [1.15, 1.25],
+    [3.05, 3],
+  ])("keeps %p cups, which no cup measures, in cups as %p", (quantity, expected) => {
+    expect(snapToKitchenUnit(quantity, "cup")).toEqual({ quantity: expected, unit: "cup" });
+  });
+
+  it("does not count ¼ cup or more out in teaspoons", () => {
+    // 0.27 cup is 4.32 tbsp and 12.96 tsp. 13 tsp would be closer, but nobody spoons that out.
+    expect(snapToKitchenUnit(0.27, "cup")).toEqual({ quantity: 4.5, unit: "tbsp" });
+  });
+
+  it("never goes below the smallest measuring spoon", () => {
+    expect(snapToKitchenUnit(1 / 16, "tsp")).toEqual({ quantity: 0.125, unit: "tsp" });
+  });
+
+  it("leaves zero in its own unit", () => {
+    expect(snapToKitchenUnit(0, "cup")).toEqual({ quantity: 0, unit: "cup" });
   });
 
   it("leaves a cup amount that is already clean", () => {
@@ -75,6 +124,8 @@ describe("snapToKitchenUnit", () => {
 
   it("snaps in place for a unit that is not on the ladder", () => {
     expect(snapToKitchenUnit(1.51, "lb")).toEqual({ quantity: 1.5, unit: "lb" });
+    expect(snapToKitchenUnit(2, "lb")).toEqual({ quantity: 2, unit: "lb" });
+    expect(snapToKitchenUnit(1.005, "lb")).toEqual({ quantity: 1, unit: "lb" });
   });
 
   it("normalises the unit's casing", () => {
@@ -84,7 +135,7 @@ describe("snapToKitchenUnit", () => {
   it.each([
     [0.5, "cup", 0.5, "cup"],
     [0.333, "cup", 1 / 3, "cup"],
-    [0.625, "cup", 0.625, "cup"],
+    [0.75, "cup", 0.75, "cup"],
   ])("keeps %p %s measurable", (quantity, unit, expectedQuantity, expectedUnit) => {
     const snapped = snapToKitchenUnit(quantity, unit);
 
@@ -116,13 +167,25 @@ describe("scaleQuantity", () => {
       scaleQuantity(1 / 3, "cup", 4 / 3, "linear"),
     );
     expect(scaleQuantity(1 / 3, "cups", 4 / 3, "linear")).toEqual({
-      quantity: 7.125,
+      quantity: 7,
       unit: "tbsp",
     });
+    // 2⅔ tbsp has no spoon, but it is exactly 8 tsp.
     expect(scaleQuantity(2, "Tablespoons", 4 / 3, "linear")).toEqual({
-      quantity: 2.6667,
-      unit: "tbsp",
+      quantity: 8,
+      unit: "tsp",
     });
+  });
+
+  it("leaves an amount unscaled at a factor of 1", () => {
+    expect(scaleQuantity(3, "tsp", 1, "linear")).toEqual({ quantity: 3, unit: "tsp" });
+    expect(scaleQuantity(0.625, "Cups", 1, "seasoning")).toEqual({ quantity: 0.625, unit: "cup" });
+    expect(scaleQuantity(3, "clove", 1, "whole")).toEqual({ quantity: 3, unit: "clove" });
+    expect(scaleQuantity(0.333, "cup", 1, "linear")).toEqual({ quantity: 0.3333, unit: "cup" });
+  });
+
+  it("halves a quarter cup into tablespoons", () => {
+    expect(scaleQuantity(0.25, "cup", 0.5, "linear")).toEqual({ quantity: 2, unit: "tbsp" });
   });
 
   it("scales a third stored as a decimal as it scales the exact third", () => {

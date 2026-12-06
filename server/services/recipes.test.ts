@@ -972,11 +972,11 @@ describe("scaleRecipe", () => {
   });
 
   it("snaps a volume to something measurable, changing the unit if needed", async () => {
-    // 1/3 cup at 6 servings becomes 4/9 cup at 8 — which is 7 1/8 tbsp.
+    // 1/3 cup at 6 servings becomes 4/9 cup at 8 — about 7 tbsp.
     const scaled = await scaleRecipe(HOUSEHOLD, "stirfry", 8, db);
     const soy = scaled.ingredients.find((row) => row.name === "soy sauce");
 
-    expect(soy).toMatchObject({ quantity: 7.125, unit: "tbsp" });
+    expect(soy).toMatchObject({ quantity: 7, unit: "tbsp" });
   });
 
   it("scales a mass linearly and leaves its unit alone", async () => {
@@ -1006,7 +1006,7 @@ describe("scaleRecipe", () => {
 
     expect(scaled.instructions[0]).toEqual([
       "Whisk ",
-      { quantity: 7.125, unit: "tbsp" },
+      { quantity: 7, unit: "tbsp" },
       " soy sauce with half the garlic.",
     ]);
     expect(scaled.instructions[1]).toEqual([

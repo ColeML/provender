@@ -102,75 +102,113 @@ export function convert(quantity: number, from: string, to: string): number {
   return (quantity * source.table[normalize(from)]) / target.table[normalize(to)];
 }
 
-/**
- * US volume units, largest to smallest, that scaling steps down through when a smaller unit gives
- * a cleaner fraction.
- */
+/** US volume units, largest to smallest, that scaling moves between to find a measurable amount. */
 export const VOLUME_LADDER = ["cup", "tbsp", "tsp"] as const;
 
+type LadderUnit = (typeof VOLUME_LADDER)[number];
+
 /**
- * Fractions a kitchen can actually measure.
+ * What a standard set of measuring cups and spoons can hold, per unit: the fractions on top of a
+ * whole number, and the least it can measure.
  *
- * Eighths, plus thirds — ⅓ and ⅔ cup are standard measuring-cup sizes, so a recipe asking for
- * them is measurable even though they are not eighths.
+ * No cup measures an eighth, so ⅛ cup is 2 tbsp. Half a tablespoon is a common spoon, but any
+ * less is teaspoons, and below ⅛ tsp there is no spoon at all. `below` is where a spoon stops
+ * making sense: a cup or more is never counted out in tablespoons, nor ¼ cup or more in teaspoons.
+ */
+const MEASURABLE: Record<
+  LadderUnit,
+  { fractions: readonly number[]; least: number; below?: number }
+> = {
+  cup: { fractions: [0, 0.25, 1 / 3, 0.5, 2 / 3, 0.75], least: 0.25 },
+  tbsp: { fractions: [0, 0.5], least: 1, below: 16 },
+  tsp: { fractions: [0, 0.125, 0.25, 0.5, 0.75], least: 0.125, below: 12 },
+};
+
+/** How far, in the unit itself, an amount may sit from a measurable one and still count as it. */
+const EXACT_TOLERANCE = 0.02;
+
+/** How far off, relative to the amount, rounding may go when nothing measures it exactly. */
+const ROUNDING_TOLERANCE = 0.05;
+
+/**
+ * The fractions a kitchen can measure in a unit off the ladder: eighths, plus thirds. Only for
+ * `snapToKitchenUnit`'s callers that pass such a unit; scaling keeps those amounts as computed.
  */
 const KITCHEN_FRACTIONS = [0.125, 0.25, 1 / 3, 0.375, 0.5, 0.625, 2 / 3, 0.75, 0.875, 1] as const;
 
-const FRACTION_TOLERANCE = 0.02;
-
-function nearestFraction(fraction: number) {
-  return KITCHEN_FRACTIONS.reduce((best, candidate) =>
+function nearestOf(fraction: number, fractions: readonly number[]) {
+  return fractions.reduce((best, candidate) =>
     Math.abs(fraction - candidate) < Math.abs(fraction - best) ? candidate : best,
   );
 }
 
-function isVolumeLadderUnit(unit: string): unit is (typeof VOLUME_LADDER)[number] {
+function isVolumeLadderUnit(unit: string): unit is LadderUnit {
   return (VOLUME_LADDER as readonly string[]).includes(normalize(unit));
 }
 
+/** The measurable amount in `unit` nearest to `quantity`, never under the unit's least. */
+function nearestMeasurable(quantity: number, unit: LadderUnit) {
+  const { fractions, least } = MEASURABLE[unit];
+  const whole = Math.floor(quantity);
+  // The next whole number up is a candidate too: 1.9 tbsp is nearer 2 than 1½.
+  const nearest = whole + nearestOf(quantity - whole, [...fractions, 1]);
+
+  return Math.max(nearest, least);
+}
+
 /**
- * Round a scaled volume to something measurable.
+ * Round a scaled volume to what a set of measuring cups and spoons can hold.
  *
- * Steps down cup → tbsp → tsp looking for a unit where the amount lands on a standard fraction,
- * so `4/9 cup` becomes `7⅛ tbsp` rather than a number nobody can measure. Ported from v1, where
- * this was a deliberate fix (f8a20b4) — raw arithmetic produced quantities like `0.444 cup`.
+ * Looks across cup, tbsp and tsp, largest first, for a unit that measures the amount exactly, so
+ * `¼ cup` halved is `2 tbsp` and `12 tsp` is `¼ cup`. Failing that, it takes the largest unit
+ * whose nearest measurable amount is within 5%, so `4/9 cup` is `7 tbsp`; failing that, the
+ * nearest amount in the smallest unit that suits its size, so `1.1 cup` is `1 cup`. Raw
+ * arithmetic would otherwise give quantities like `0.444 cup`.
+ *
+ * A unit off the ladder snaps in place to the nearest eighth or third.
  */
 export function snapToKitchenUnit(
   quantity: number,
   unit: string,
 ): { quantity: number; unit: string } {
   const normalized = normalize(unit);
-  const candidates: [number, string][] = [[quantity, normalized]];
 
-  if (isVolumeLadderUnit(normalized)) {
-    for (const smaller of VOLUME_LADDER.slice(VOLUME_LADDER.indexOf(normalized) + 1)) {
-      candidates.push([convert(quantity, normalized, smaller), smaller]);
-    }
+  if (!isVolumeLadderUnit(normalized)) {
+    const whole = Math.floor(quantity);
+
+    return {
+      quantity: Number((whole + nearestOf(quantity - whole, [0, ...KITCHEN_FRACTIONS])).toFixed(4)),
+      unit: normalized,
+    };
   }
 
-  for (const [candidateQuantity, candidateUnit] of candidates) {
-    const whole = Math.floor(candidateQuantity);
-    const fraction = candidateQuantity - whole;
-    const nearest = nearestFraction(fraction);
-
-    if (fraction < FRACTION_TOLERANCE || Math.abs(fraction - nearest) < FRACTION_TOLERANCE) {
-      const snapped = fraction < FRACTION_TOLERANCE ? 0 : nearest;
-
-      return { quantity: Number((whole + snapped).toFixed(4)), unit: candidateUnit };
-    }
+  if (quantity <= 0) {
+    return { quantity: 0, unit: normalized };
   }
 
-  // Nothing on the ladder landed cleanly, so snap where we started rather than inventing a unit.
-  const whole = Math.floor(quantity);
+  const candidates = VOLUME_LADDER.map((candidateUnit) => {
+    const amount = convert(quantity, normalized, candidateUnit);
+    const measurable = nearestMeasurable(amount, candidateUnit);
 
-  return {
-    quantity: Number((whole + nearestFraction(quantity - whole)).toFixed(4)),
-    unit: normalized,
-  };
+    return { amount, measurable, unit: candidateUnit };
+  }).filter(({ measurable, unit: candidateUnit }) => {
+    const { below } = MEASURABLE[candidateUnit];
+
+    return below === undefined || measurable < below;
+  });
+
+  const chosen =
+    candidates.find(({ amount, measurable }) => Math.abs(amount - measurable) < EXACT_TOLERANCE) ??
+    candidates.find(
+      ({ amount, measurable }) => Math.abs(amount - measurable) / amount < ROUNDING_TOLERANCE,
+    ) ??
+    candidates[candidates.length - 1];
+
+  return { quantity: Number(chosen.measurable.toFixed(4)), unit: chosen.unit };
 }
 
 // Without these, "2 tablespoons" would scale linearly beside a "2 tbsp" that snaps.
-const LADDER_SPELLINGS: Record<string, (typeof VOLUME_LADDER)[number]> = {
+const LADDER_SPELLINGS: Record<string, LadderUnit> = {
   cups: "cup",
   tablespoon: "tbsp",
   tablespoons: "tbsp",
@@ -231,13 +269,23 @@ export function scaleQuantity(
   factor: number,
   scaling: ScalingKind,
 ): { quantity: number; unit: string | null } {
-  const raw = curved(exactThirds(quantity), factor, scaling);
   const key = unit === null ? null : normalize(unit).replace(/\.$/, "");
   const ladderUnit = key === null ? null : (LADDER_SPELLINGS[key] ?? key);
+  const onLadder = ladderUnit !== null && isVolumeLadderUnit(ladderUnit);
+
+  // Nothing was scaled, so the amount stays as the recipe states it: snapping would turn a stored
+  // 3 tsp into 1 tbsp. Only the spelling is normalised, as at any other factor.
+  if (factor === 1) {
+    return onLadder
+      ? { quantity: Number(exactThirds(quantity).toFixed(4)), unit: ladderUnit }
+      : { quantity: Number(quantity.toFixed(3)), unit };
+  }
+
+  const raw = curved(exactThirds(quantity), factor, scaling);
 
   // A count like "3 cloves" has no fraction worth cleaning up, and snapping a mass would round
   // away a real difference.
-  if (ladderUnit === null || !isVolumeLadderUnit(ladderUnit)) {
+  if (!onLadder) {
     return { quantity: Number(raw.toFixed(3)), unit };
   }
 
