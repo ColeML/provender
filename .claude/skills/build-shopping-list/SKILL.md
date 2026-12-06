@@ -34,6 +34,21 @@ Quantities are already at the servings that will be cooked. Do not re-scale them
 - **Same name, different form** → separate. Fresh and canned tomatoes are not interchangeable.
 - **Round up to what a shop sells.** 1.3 onions is 2. 0.6 lb of beef is 1 lb.
 - **Convert to how it is bought.** 37 tbsp of butter is 5 sticks; 19 eggs is 2 dozen.
+- **A package unit carries its size.** When a line is bought by the box, can, package, jar, bag,
+  bottle, container, tub or carton, put the size in the unit:
+  `{"quantity": 1, "unit": "box (3.4 oz)"}`, read on `/shop` as `1 box (3.4 oz)`. Pudding,
+  gelatin, cheese and canned goods each come in more than one common size, and a bare `1 box`
+  leaves the shopper guessing. Keep it in the unit, not the name, so store rules still match the
+  name.
+  - **Where the size comes from.** Usually the ingredient's `notes` ("10.5 oz each"). An amount
+    that is a sum of packages counts as one too: `43.5 oz` diced tomatoes noted "three 14.5 oz
+    cans" is `3` of `can (14.5 oz)`.
+  - **No size in the recipe.** Pick the smallest common size that covers the amount — 0.5 cup of
+    grated parmesan is a `container (8 oz)` — and list the line among the estimates in the report,
+    so the household knows it was a guess.
+  - **Merging.** The same size from two recipes is summed. Two different sizes stay two lines,
+    since they are different products. A recipe that gives no size takes the size another recipe
+    gives for the same product, so one product does not split into a sized and an unsized line.
 
 Two lines that resolve to the same name and unit are rejected as a duplicate — merge them before
 writing.

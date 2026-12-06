@@ -71,6 +71,10 @@ Parse each raw line, so `"2 cloves garlic, minced"` becomes
     once in each, with the same `scaling`.
 - Qualifiers ("minced", "divided") belong in `notes`, so the name stays mergeable. "To taste" is
   `quantity: null`.
+- An ingredient counted in packages (box, can, package, jar, bag, bottle, container, tub, carton)
+  keeps the source's package size in `notes`: `{quantity: 1, unit: "box", notes: "3.4 oz"}` for
+  "1 (3.4 oz) box instant pudding". Pudding, gelatin and canned goods each come in more than one
+  common size, and the shopping list reads the size from here.
 - The shopping list keys a row on name plus unit, so reuse the unit a saved recipe already uses
   for that ingredient, or the two lines never merge.
 - Add `tags`: cuisine, "quick", equipment, "kid-friendly".
