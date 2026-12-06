@@ -112,12 +112,16 @@ type LadderUnit = (typeof VOLUME_LADDER)[number];
  * whole number, and the least it can measure.
  *
  * No cup measures an eighth, so ⅛ cup is 2 tbsp. Half a tablespoon is a common spoon, but any
- * less is teaspoons, and below ⅛ tsp there is no spoon at all.
+ * less is teaspoons, and below ⅛ tsp there is no spoon at all. `below` is where a spoon stops
+ * making sense: a cup or more is never counted out in tablespoons, nor ¼ cup or more in teaspoons.
  */
-const MEASURABLE: Record<LadderUnit, { fractions: readonly number[]; least: number }> = {
+const MEASURABLE: Record<
+  LadderUnit,
+  { fractions: readonly number[]; least: number; below?: number }
+> = {
   cup: { fractions: [0, 0.25, 1 / 3, 0.5, 2 / 3, 0.75], least: 0.25 },
-  tbsp: { fractions: [0, 0.5], least: 1 },
-  tsp: { fractions: [0, 0.125, 0.25, 0.5, 0.75], least: 0.125 },
+  tbsp: { fractions: [0, 0.5], least: 1, below: 16 },
+  tsp: { fractions: [0, 0.125, 0.25, 0.5, 0.75], least: 0.125, below: 12 },
 };
 
 /** How far, in the unit itself, an amount may sit from a measurable one and still count as it. */
@@ -158,7 +162,7 @@ function nearestMeasurable(quantity: number, unit: LadderUnit) {
  * Looks across cup, tbsp and tsp, largest first, for a unit that measures the amount exactly, so
  * `¼ cup` halved is `2 tbsp` and `12 tsp` is `¼ cup`. Failing that, it takes the largest unit
  * whose nearest measurable amount is within 5%, so `4/9 cup` is `7 tbsp`; failing that, the
- * nearest teaspoon amount. Raw arithmetic would otherwise give quantities like `0.444 cup`.
+ * nearest amount in the smallest unit that suits its size, so `1.1 cup` is `1 cup`. Raw arithmetic would otherwise give quantities like `0.444 cup`.
  *
  * A unit off the ladder snaps in place to the nearest eighth or third.
  */
@@ -172,7 +176,7 @@ export function snapToKitchenUnit(
     const whole = Math.floor(quantity);
 
     return {
-      quantity: Number((whole + nearestOf(quantity - whole, KITCHEN_FRACTIONS)).toFixed(4)),
+      quantity: Number((whole + nearestOf(quantity - whole, [0, ...KITCHEN_FRACTIONS])).toFixed(4)),
       unit: normalized,
     };
   }
@@ -186,6 +190,10 @@ export function snapToKitchenUnit(
     const measurable = nearestMeasurable(amount, candidateUnit);
 
     return { amount, measurable, unit: candidateUnit };
+  }).filter(({ measurable, unit: candidateUnit }) => {
+    const { below } = MEASURABLE[candidateUnit];
+
+    return below === undefined || measurable < below;
   });
 
   const chosen =
@@ -260,6 +268,12 @@ export function scaleQuantity(
   factor: number,
   scaling: ScalingKind,
 ): { quantity: number; unit: string | null } {
+  // Nothing was scaled, so the amount stays as the recipe states it: snapping would turn a stored
+  // 3 tsp into 1 tbsp.
+  if (factor === 1) {
+    return { quantity: Number(exactThirds(quantity).toFixed(4)), unit };
+  }
+
   const raw = curved(exactThirds(quantity), factor, scaling);
   const key = unit === null ? null : normalize(unit).replace(/\.$/, "");
   const ladderUnit = key === null ? null : (LADDER_SPELLINGS[key] ?? key);
