@@ -162,7 +162,8 @@ function nearestMeasurable(quantity: number, unit: LadderUnit) {
  * Looks across cup, tbsp and tsp, largest first, for a unit that measures the amount exactly, so
  * `¼ cup` halved is `2 tbsp` and `12 tsp` is `¼ cup`. Failing that, it takes the largest unit
  * whose nearest measurable amount is within 5%, so `4/9 cup` is `7 tbsp`; failing that, the
- * nearest amount in the smallest unit that suits its size, so `1.1 cup` is `1 cup`. Raw arithmetic would otherwise give quantities like `0.444 cup`.
+ * nearest amount in the smallest unit that suits its size, so `1.1 cup` is `1 cup`. Raw
+ * arithmetic would otherwise give quantities like `0.444 cup`.
  *
  * A unit off the ladder snaps in place to the nearest eighth or third.
  */
@@ -268,19 +269,23 @@ export function scaleQuantity(
   factor: number,
   scaling: ScalingKind,
 ): { quantity: number; unit: string | null } {
+  const key = unit === null ? null : normalize(unit).replace(/\.$/, "");
+  const ladderUnit = key === null ? null : (LADDER_SPELLINGS[key] ?? key);
+  const onLadder = ladderUnit !== null && isVolumeLadderUnit(ladderUnit);
+
   // Nothing was scaled, so the amount stays as the recipe states it: snapping would turn a stored
-  // 3 tsp into 1 tbsp.
+  // 3 tsp into 1 tbsp. Only the spelling is normalised, as at any other factor.
   if (factor === 1) {
-    return { quantity: Number(exactThirds(quantity).toFixed(4)), unit };
+    return onLadder
+      ? { quantity: Number(exactThirds(quantity).toFixed(4)), unit: ladderUnit }
+      : { quantity: Number(quantity.toFixed(3)), unit };
   }
 
   const raw = curved(exactThirds(quantity), factor, scaling);
-  const key = unit === null ? null : normalize(unit).replace(/\.$/, "");
-  const ladderUnit = key === null ? null : (LADDER_SPELLINGS[key] ?? key);
 
   // A count like "3 cloves" has no fraction worth cleaning up, and snapping a mass would round
   // away a real difference.
-  if (ladderUnit === null || !isVolumeLadderUnit(ladderUnit)) {
+  if (!onLadder) {
     return { quantity: Number(raw.toFixed(3)), unit };
   }
 

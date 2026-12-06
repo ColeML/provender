@@ -179,7 +179,8 @@ describe("scaleQuantity", () => {
 
   it("leaves an amount unscaled at a factor of 1", () => {
     expect(scaleQuantity(3, "tsp", 1, "linear")).toEqual({ quantity: 3, unit: "tsp" });
-    expect(scaleQuantity(0.625, "cups", 1, "seasoning")).toEqual({ quantity: 0.625, unit: "cups" });
+    expect(scaleQuantity(0.625, "Cups", 1, "seasoning")).toEqual({ quantity: 0.625, unit: "cup" });
+    expect(scaleQuantity(3, "clove", 1, "whole")).toEqual({ quantity: 3, unit: "clove" });
     expect(scaleQuantity(0.333, "cup", 1, "linear")).toEqual({ quantity: 0.3333, unit: "cup" });
   });
 
