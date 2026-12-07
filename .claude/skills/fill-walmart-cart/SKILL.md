@@ -20,8 +20,12 @@ Both change from order to order, so ask every run, in one question:
 
 ## 2. Read the list
 
-The plan is the one the user names, else the ISO week of the pickup date
-(`date -j -f %Y-%m-%d <date> +%G-W%V`), so a weekend run for a Monday pickup reads the coming week.
+The plan is the one the user names, else the ISO week of the pickup date, so a weekend run for a
+Monday pickup reads the coming week:
+
+```bash
+python3 -c 'import datetime, sys; y, w, _ = datetime.date.fromisoformat(sys.argv[1]).isocalendar(); print(f"{y}-W{w:02}")' <YYYY-MM-DD>
+```
 
 ```bash
 ./scripts/prov GET /stores
