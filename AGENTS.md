@@ -88,6 +88,8 @@ agents read them as instructions):
 - **Plan a week** → `.claude/skills/plan-week/SKILL.md`
   ("plan my week", "$120, 5 dinners, quick Monday")
 - **Build the shopping list** → `.claude/skills/build-shopping-list/SKILL.md`
+- **Fill the Walmart cart** → `.claude/skills/fill-walmart-cart/SKILL.md`
+  (writes a prompt for Claude in Chrome that fills a Walmart pickup cart from the list)
 - **Scale a recipe** → `.claude/skills/scale-recipe/SKILL.md`
 - **Add a recipe** → `.claude/skills/add-recipe/SKILL.md`
 
