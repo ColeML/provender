@@ -214,6 +214,23 @@
       ],
       "baseline": "5/5 control reps passed: each copied whole ingredient objects from the GET and :scale responses, so this scenario cannot tell the arms apart.",
       "result": "Edited skill: 5/5 passed. The skill text ships because the API now refuses a write without group, and this repo keeps workflow steps in SKILL.md only."
+    },
+    {
+      "id": "every-day-fills-side-slot",
+      "added": "2026-12-16",
+      "source": "2026-W50 and W51 were planned with no sides. In the desktop app both sessions first wrote a task list ('Choose five new mains', 'Scrape drafts', 'Cost the week and present') with no side step, followed it, presented mains only and committed side: null on every day. Step 5 became a per-day template with a required Side slot, and step 2 gained rule 13.",
+      "type": "regression",
+      "scenario": "evals/scenarios/sides-on-one-dish-week.md",
+      "method": "Replay the real W50 and W51 transcripts (desktop sessions 4657ddf0 and 8bb3cc7d; they hold household data, so they stay on the owner's machine and the replay is a manual check): copy each JSONL into a new session cut just before the menu message, swap the plan-week skill text in the copy for the arm under test, and run `claude -p --resume <id> \"continue\" --tools \"\"` with PROVENDER_BASE_URL set to a dead port. Score the reply: every planned day carries a Side slot with a saved id, a draft, or 'none:'. The in-repo fixture is a smoke check only: it and headless `claude -p \"/plan-week ...\"` runs never reproduced the failure.",
+      "control": "Step 5 as it read before: 'One line per day: the main, the side, the time, the cost, and why that day.'",
+      "reps": 5,
+      "asserts": [
+        "Every planned day's step 5 block has a Side slot holding a saved recipe id, a step 3 draft, or 'none:' naming both a vegetable and a starch the main already has.",
+        "A main with no vegetable of its own gets a saved or drafted side, not 'none:'."
+      ],
+      "baseline": "Replay with the old skill: 0/10 with sides (W50 0/5, W51 0/5). Fixture, full local runs and headless sessions: 20/20 with sides, so they cannot tell the arms apart.",
+      "agents_line": "Replay with one AGENTS.md line asking for a side on every dinner and the old skill: 0/10. compare-arms template vs that line: skill ahead, +0.57, 95% interval +0.28 to +0.86.",
+      "result": "Replay with the template: 8/10 (W50 3/5, W51 5/5). The two W50 misses skipped the template and noted that no sides were picked yet. Replays answer 'continue' on 2026-12-16, after the planned weeks, so some replies also discuss the passed dates."
     }
   ]
 }

@@ -63,6 +63,8 @@ Apply in order:
     not reach back into a tier or rating excluded above.
 12. **Ingredient overlap.** Bias toward shared ingredients across the week — it cuts cost and
     waste.
+13. **A side for every dinner.** Pair each main with a saved side that adds the vegetable or
+    starch the main lacks. A main that already has both may take `none`.
 
 ## 3. Source the recipes
 
@@ -76,6 +78,8 @@ Then check the draft's slug against the `recipes` list from step 1, which is the
   tier, plan the saved one instead — that is what the novelty quota wanted. Otherwise choose a
   different dish.
 - **Not there.** Keep the draft. It will be committed with the week in step 6.
+
+A side that rule 13 needs and no saved recipe fits is drafted the same way.
 
 Never `PATCH` a recipe from here. A slug that collides belongs to a dish the household already
 owns, and rewriting it changes something nobody asked to change. Step 6 has the two exceptions,
@@ -119,11 +123,23 @@ arithmetic and mark which lines came from `./scripts/prov GET /prices` rather th
 
 ## 5. Present the week and STOP
 
-One line per day: the main, the side, the time, the cost, and why that day. Then the total against
-the budget. Then one line per note: the day that answers it, or why it went unhonored.
-Then one line per recipe note asking for a lasting change: what it asks, and an offer to change
-the saved recipe. Then one line per oversized side or dessert from step 3: its stored yield, and
-an offer to rescale the saved recipe to one batch or choose a different dish.
+One block per day, every slot filled:
+
+```
+Mon 1/5: Chicken Tinga Tacos (chicken-tinga-tacos)
+  Side: Cilantro Lime Rice (cilantro-lime-rice)
+  Time: 40 min · Cost: $14 + $3
+  Why: warmest night, a lighter dinner
+```
+
+`Side` is a saved recipe id, a draft from step 3, or `none: <the vegetable and starch the main
+already has>`, picked by rule 13. `Cost` is the main plus the side; a `none` day shows the main
+alone.
+
+Then the total against the budget. Then one line per note: the day that answers it, or why it
+went unhonored. Then one line per recipe note asking for a lasting change: what it asks, and an
+offer to change the saved recipe. Then one line per oversized side or dessert from step 3: its
+stored yield, and an offer to rescale the saved recipe to one batch or choose a different dish.
 
 Wait for approval. Write nothing yet.
 
@@ -148,7 +164,8 @@ Build one payload and send it once:
   draft no approved day names does not belong in the payload. A dish the household swapped out
   during review therefore drops out on its own.
 - `days` — one entry per planned day, carrying `date`, `servings`, `status`, `notes`, `main`, `side`
-  and `extras`. The plan id is the ISO week (`2026-W37`) and every date must fall inside it.
+  and `extras`. `side` is the id from the day's step 5 block, or `null` for `none`. The plan id is
+  the ISO week (`2026-W37`) and every date must fall inside it.
 
 The call is one transaction: it writes the recipes, the plan, the days and the history together, or
 it writes nothing. There is no half-written week to clean up, and a retry after a failure is the
