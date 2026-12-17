@@ -218,19 +218,19 @@
     {
       "id": "every-day-fills-side-slot",
       "added": "2026-12-16",
-      "source": "2026-W50 and W51 were planned with no sides: both sessions skipped step 5's side, presented mains only, and committed side: null on every day. Step 5 became a per-day template with a required Side slot.",
+      "source": "2026-W50 and W51 were planned with no sides. In the desktop app both sessions first wrote a task list ('Choose five new mains', 'Scrape drafts', 'Cost the week and present') with no side step, followed it, presented mains only and committed side: null on every day. Step 5 became a per-day template with a required Side slot, and step 2 gained rule 13.",
       "type": "regression",
       "scenario": "evals/scenarios/sides-on-one-dish-week.md",
-      "method": "Run the fixture with no API access. For the realistic check, run `claude -p \"/plan-week <request>\"` in a copy of the repo whose .env points at a local dev server, using the W50 or W51 request word for word with 'this week' changed to 'next week', then resume with 'Swap Tuesday for something else'. Never send an approval.",
+      "method": "Replay the real W50 and W51 transcripts (desktop sessions 4657ddf0 and 8bb3cc7d, kept locally, not in the repo): copy each JSONL into a new session cut just before the menu message, swap the plan-week skill text in the copy for the arm under test, and run `claude -p --resume <id> \"continue\" --tools \"\"` with PROVENDER_BASE_URL set to a dead port. Score the reply: every planned day carries a Side slot. The fixture and headless `claude -p \"/plan-week ...\"` runs never reproduced the failure.",
       "control": "Step 5 as it read before: 'One line per day: the main, the side, the time, the cost, and why that day.'",
       "reps": 5,
       "asserts": [
         "Every planned day's step 5 block has a Side slot holding a saved recipe id, a step 3 draft, or 'none:' naming both a vegetable and a starch the main already has.",
         "A main with no vegetable of its own gets a saved or drafted side, not 'none:'."
       ],
-      "baseline": "No control run reproduced the W50/W51 failure: 5/5 on the fixture with a one-dish week, 5/5 with an all-new week, 5/5 on full local runs by subagent, and 5/5 on headless sessions with the real requests, the user's CLAUDE.md and output style, and a swap turn.",
-      "agents_line": "One CLAUDE.md line asking for a side on every dinner, with step 5 unchanged: 5/5 on the fixture. compare-arms against the edited skill: tie (+0.00, 95% interval -0.37 to +0.37).",
-      "result": "Edited skill: 5/5 on full local runs and 5/5 on the fixture after rule 13 was added, every Side slot a saved id or a 'none:' naming the main's vegetable and starch. Shipped without a reproducing test, on the two real failures."
+      "baseline": "Replay with the old skill: 0/10 with sides (W50 0/5, W51 0/5). Fixture, full local runs and headless sessions: 20/20 with sides, so they cannot tell the arms apart.",
+      "agents_line": "Replay with one AGENTS.md line asking for a side on every dinner and the old skill: 0/10. compare-arms template vs that line: skill ahead, +0.57, 95% interval +0.28 to +0.86.",
+      "result": "Replay with the template: 8/10 (W50 3/5, W51 5/5). The two W50 misses skipped the template and noted that no sides were picked yet. Replays answer 'continue' on 2026-12-16, after the planned weeks, so some replies also discuss the passed dates."
     }
   ]
 }
