@@ -5,6 +5,7 @@ import { Wordmark } from "@/components/ui/wordmark";
 import { groupLabel, groupRuns } from "@/lib/ingredient-groups";
 import { formatQuantity } from "@/lib/quantity";
 
+import { RecipePhoto } from "./recipe-photo";
 import { StepText } from "./step-text";
 
 export interface SharedIngredient {
@@ -28,6 +29,7 @@ export interface SharedRecipeView {
   baseServings: number;
   totalMin: number | null;
   sourceUrl: string | null;
+  imageUrl: string | null;
   /** Unlike the notes, the dish's own: what anyone cooking it has to start the night before. */
   prepAhead: string[];
   instructions: string[];
@@ -75,6 +77,8 @@ export function SharedRecipe({ recipe }: Props) {
           </span>
         )}
       </p>
+
+      <RecipePhoto src={recipe.imageUrl} title={recipe.title} />
 
       {recipe.prepAhead.length === 0 ? null : (
         <section aria-labelledby="prep-ahead" className="mt-6">

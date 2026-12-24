@@ -82,7 +82,8 @@ rules govern app code.
   prerenders it at build time, which both freezes the data and makes a reachable database a
   requirement for building.
 - **Navigation:** `next/link` for internal routes; plain `<a>` for external URLs.
-- **Images:** `next/image`, with `priority` on large above-the-fold images.
+- **Images:** `next/image`, with `priority` on large above-the-fold images. A recipe photo is the
+  exception: it can come from any host, so `RecipePhoto` uses a plain `<img>`.
 - **Dynamic segments are descriptive:** `[recipe_id]`, not `[id]`.
 - **Environment variables:** never commit secrets. `NEXT_PUBLIC_` only for values safe in the
   browser. New secrets must be added to Vercel _and_ to `.github/workflows/web.yml` where a job

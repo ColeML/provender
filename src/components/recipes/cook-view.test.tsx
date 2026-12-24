@@ -36,6 +36,7 @@ const RECIPE: CookRecipe = {
   baseServings: 8,
   totalMin: 30,
   sourceUrl: "https://example.com/fajitas",
+  imageUrl: null,
   rating: null,
   notes: [],
   prepAhead: [],
