@@ -36,6 +36,7 @@ const RECIPE: CookRecipe = {
   baseServings: 8,
   totalMin: 30,
   sourceUrl: "https://example.com/fajitas",
+  imageUrl: null,
   rating: null,
   notes: [],
   prepAhead: [],
@@ -130,6 +131,15 @@ function metaLine() {
 }
 
 describe("the cook view meta line", () => {
+  it("shows the recipe's photo", () => {
+    renderCook({ imageUrl: "https://example.test/fajitas.jpg" });
+
+    expect(screen.getByRole("img", { name: "Chicken Fajitas" })).toHaveAttribute(
+      "src",
+      "https://example.test/fajitas.jpg",
+    );
+  });
+
   it("separates the time from the source link when both are known", () => {
     renderCook();
 

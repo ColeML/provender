@@ -19,6 +19,7 @@ vi.mock("@server/services/shares", () => ({
       baseServings: 8,
       totalMin: 30,
       sourceUrl: null,
+      imageUrl: "https://example.test/fajitas.jpg",
       instructions: ["Slice the peppers."],
       notes: ["Kids want the cilantro on the side"],
     },
@@ -44,6 +45,15 @@ describe("the shared recipe page", () => {
     expect(container).toHaveTextContent("Chicken Fajitas");
     expect(container).not.toHaveTextContent("cilantro");
     expect(container).not.toHaveTextContent(/notes/i);
+  });
+
+  it("shows the recipe's photo", async () => {
+    render(await Shared({ params: Promise.resolve({ share_token: "t" }) }));
+
+    expect(screen.getByRole("img", { name: "Chicken Fajitas" })).toHaveAttribute(
+      "src",
+      "https://example.test/fajitas.jpg",
+    );
   });
 
   it("shows the prep-ahead tasks read-only, above the steps", async () => {

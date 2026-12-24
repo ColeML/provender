@@ -7,9 +7,12 @@ import { Star } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Verse } from "@/components/ui/verse";
 
+import { RecipeThumbnail } from "./recipe-photo";
+
 export interface LibraryRecipe {
   recipeId: string;
   title: string;
+  imageUrl: string | null;
   baseServings: number;
   totalMin: number | null;
   tags: string[];
@@ -77,9 +80,11 @@ export function RecipeLibrary({ recipes }: { recipes: LibraryRecipe[] }) {
             <li key={recipe.recipeId}>
               <Link
                 href={`/recipes/${recipe.recipeId}`}
-                className="hover:bg-muted flex min-h-14 items-center justify-between gap-3 py-3"
+                className="hover:bg-muted flex min-h-14 items-center gap-3 py-3"
               >
-                <span className="min-w-0">
+                <RecipeThumbnail src={recipe.imageUrl} />
+
+                <span className="min-w-0 flex-1">
                   <span className="block text-base">{recipe.title}</span>
 
                   {recipe.tags.length === 0 ? null : (

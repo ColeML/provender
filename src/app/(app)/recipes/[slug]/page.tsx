@@ -54,6 +54,7 @@ export default async function Recipe({ params }: { params: Promise<{ slug: strin
         baseServings: recipe.baseServings,
         totalMin: recipe.totalMin,
         sourceUrl: recipe.sourceUrl,
+        imageUrl: recipe.imageUrl,
         rating: recipe.rating,
         notes: recipe.notes,
         prepAhead: recipe.prepAhead,

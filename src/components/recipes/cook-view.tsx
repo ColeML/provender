@@ -14,6 +14,7 @@ import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 
 import { type DraftHandle, RecipeNotes, RecipePrepAhead } from "./recipe-notes";
+import { RecipePhoto } from "./recipe-photo";
 import { RecipeRating } from "./recipe-rating";
 import { StepText } from "./step-text";
 
@@ -42,6 +43,7 @@ export interface CookRecipe {
   baseServings: number;
   totalMin: number | null;
   sourceUrl: string | null;
+  imageUrl: string | null;
   rating: number | null;
   notes: string[];
   prepAhead: string[];
@@ -171,6 +173,8 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
 
         {actions}
       </div>
+
+      <RecipePhoto src={recipe.imageUrl} title={recipe.title} />
 
       {editing ? (
         <>
