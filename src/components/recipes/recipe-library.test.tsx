@@ -10,6 +10,7 @@ const LIBRARY: LibraryRecipe[] = [
   {
     recipeId: "fajitas",
     title: "Chicken Fajitas",
+    imageUrl: "https://example.test/fajitas.jpg",
     baseServings: 8,
     totalMin: 30,
     tags: ["mexican", "quick"],
@@ -18,6 +19,7 @@ const LIBRARY: LibraryRecipe[] = [
   {
     recipeId: "teriyaki",
     title: "Instant Pot Teriyaki Chicken",
+    imageUrl: null,
     baseServings: 8,
     totalMin: 45,
     tags: ["instant pot", "kid-friendly"],
@@ -26,6 +28,7 @@ const LIBRARY: LibraryRecipe[] = [
   {
     recipeId: "ziti",
     title: "Baked Ziti",
+    imageUrl: null,
     baseServings: 8,
     totalMin: null,
     tags: [],
@@ -52,6 +55,16 @@ describe("the recipe library", () => {
       "href",
       "/recipes/ziti",
     );
+  });
+
+  it("shows a thumbnail only for a recipe with a photo", () => {
+    renderLibrary();
+
+    const photos = screen
+      .getAllByRole("link")
+      .map((link) => link.querySelector("img")?.getAttribute("src"));
+
+    expect(photos).toEqual(["https://example.test/fajitas.jpg", undefined, undefined]);
   });
 
   it("searches the title", async () => {

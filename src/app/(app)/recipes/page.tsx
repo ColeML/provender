@@ -26,6 +26,7 @@ export default async function Recipes() {
       recipes={recipes.map((recipe) => ({
         recipeId: recipe.id,
         title: recipe.title,
+        imageUrl: recipe.imageUrl,
         baseServings: recipe.baseServings,
         totalMin: recipe.totalMin,
         tags: recipe.tags,

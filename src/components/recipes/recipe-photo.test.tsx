@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { RecipePhoto } from "./recipe-photo";
+import { RecipePhoto, RecipeThumbnail } from "./recipe-photo";
 
 const SRC = "https://example.test/fajitas.jpg";
 
@@ -45,5 +45,26 @@ describe("RecipePhoto", () => {
     const { container } = render(<RecipePhoto src={SRC} title="Chicken Fajitas" />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps a photo that had already loaded before hydration", () => {
+    vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(600);
+
+    render(<RecipePhoto src={SRC} title="Chicken Fajitas" />);
+
+    expect(screen.getByRole("img")).toBeInTheDocument();
+  });
+});
+
+describe("RecipeThumbnail", () => {
+  it("loads lazily, and leaves an empty tile when the photo fails", () => {
+    const { container } = render(<RecipeThumbnail src={SRC} />);
+    const photo = screen.getByRole("presentation");
+
+    expect(photo).toHaveAttribute("loading", "lazy");
+
+    fireEvent.error(photo);
+    expect(container.firstElementChild).toBeEmptyDOMElement();
   });
 });
