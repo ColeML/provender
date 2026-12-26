@@ -57,14 +57,18 @@ describe("the recipe library", () => {
     );
   });
 
-  it("shows a thumbnail only for a recipe with a photo", () => {
+  it("shows the default thumbnail for a recipe with no photo", () => {
     renderLibrary();
 
     const photos = screen
       .getAllByRole("link")
       .map((link) => link.querySelector("img")?.getAttribute("src"));
 
-    expect(photos).toEqual(["https://example.test/fajitas.jpg", undefined, undefined]);
+    expect(photos).toEqual([
+      "https://example.test/fajitas.jpg",
+      "/default-recipe.jpg",
+      "/default-recipe.jpg",
+    ]);
   });
 
   it("searches the title", async () => {

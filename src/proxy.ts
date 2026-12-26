@@ -72,5 +72,5 @@ export const config = {
   // them would keep the login page from rendering its own stylesheet. Chrome fetches the manifest
   // without cookies, so gating it and its icons would redirect them to `/login` and block install.
   // A browser refuses a service worker script that redirects, so `/sw.js` stays out as well.
-  matcher: ["/((?!_next/static|_next/image|sw\\.js$|.*\\.(?:ico|png|svg|webmanifest)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|sw\\.js$|.*\\.(?:ico|jpg|png|svg|webmanifest)$).*)"],
 };

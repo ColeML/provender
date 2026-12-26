@@ -107,6 +107,7 @@ describe("proxy", () => {
     "/icon-192.png",
     "/icon-512.png",
     "/apple-touch-icon.png",
+    "/default-recipe.jpg",
     "/favicon.ico",
     // An update check that redirects to /login fails, and the browser keeps the old worker.
     "/sw.js",
