@@ -174,7 +174,7 @@ describe("view mode", () => {
     renderCook();
 
     expect(screen.queryByRole("button", { name: /star/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add(?! timer)/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Prep ahead" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Rating" })).toBeNull();
@@ -860,5 +860,72 @@ describe("ingredient groups", () => {
     expect(screen.getByRole("list", { name: "Ingredients" })).toHaveTextContent("cod");
     expect(screen.getByRole("checkbox", { name: /^lime/ })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: /^cabbage/ })).not.toBeChecked();
+  });
+});
+
+describe("timers", () => {
+  afterEach(() => window.localStorage.clear());
+
+  function stored() {
+    return JSON.parse(window.localStorage.getItem("timers") ?? "[]");
+  }
+
+  it("starts a timer from a time in a step, named for the step and the recipe", async () => {
+    const user = renderCook({ instructions: ["Slice.", "Bake 20–25 minutes until golden."] });
+    const before = Date.now();
+
+    await user.click(screen.getByRole("button", { name: "Start timer: 20–25 minutes" }));
+
+    const [timer] = stored();
+
+    expect(timer.label).toBe("Step 2 · Chicken Fajitas");
+    expect(timer.endsAt).toBeGreaterThanOrEqual(before + 1_200_000);
+    expect(timer.endsAt).toBeLessThanOrEqual(Date.now() + 1_200_000);
+    expect(screen.getByRole("button", { name: "Timer running: 20–25 minutes" })).toBeVisible();
+  });
+
+  it("gives the same time in one step its own timer each", async () => {
+    const user = renderCook({ instructions: ["Sear 3 minutes, flip, sear 3 minutes."] });
+
+    await user.click(screen.getAllByRole("button", { name: "Start timer: 3 minutes" })[0]);
+    await user.click(screen.getByRole("button", { name: "Start timer: 3 minutes" }));
+
+    expect(stored()).toHaveLength(2);
+  });
+
+  it("keeps a step's timer running through a change of servings", async () => {
+    scale.mockResolvedValue({
+      ingredients: [],
+      instructions: [["Add ", { quantity: 3, unit: "lb" }, " beef and cook 5 minutes."]],
+    });
+    const user = renderCook({ instructions: ["Add {2 lb} beef and cook 5 minutes."] });
+
+    await user.click(screen.getByRole("button", { name: "Start timer: 5 minutes" }));
+    await user.click(screen.getByRole("button", { name: "Scale up" }));
+
+    expect(await screen.findByText("3 lb")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Timer running: 5 minutes" })).toBeVisible();
+    expect(stored()).toHaveLength(1);
+  });
+
+  it("adds a named timer by hand", async () => {
+    const user = renderCook();
+
+    await user.click(screen.getByRole("button", { name: "Add timer" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Minutes" }), "18");
+    await user.type(screen.getByRole("textbox", { name: "Name (optional)" }), "Rice");
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    expect(stored()).toMatchObject([{ label: "Rice" }]);
+    expect(screen.queryByRole("spinbutton", { name: "Minutes" })).toBeNull();
+  });
+
+  it("calls a timer added without a name Timer", async () => {
+    const user = renderCook();
+
+    await user.click(screen.getByRole("button", { name: "Add timer" }));
+    await user.type(screen.getByRole("spinbutton", { name: "Minutes" }), "5{Enter}");
+
+    expect(stored()).toMatchObject([{ label: "Timer" }]);
   });
 });

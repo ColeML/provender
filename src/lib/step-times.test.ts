@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+
+import { splitTimes } from "./step-times";
+
+function times(text: string) {
+  return splitTimes(text).filter((part) => typeof part !== "string");
+}
+
+describe("splitTimes", () => {
+  it("keeps the text around a time", () => {
+    expect(splitTimes("Bake 20 minutes until golden.")).toEqual([
+      "Bake ",
+      { text: "20 minutes", seconds: 1200 },
+      " until golden.",
+    ]);
+  });
+
+  it.each([
+    ["Bake 20–25 minutes.", "20–25 minutes", 1200],
+    ["Simmer 5-7 min.", "5-7 min", 300],
+    ["Bake 10 to 12 minutes.", "10 to 12 minutes", 600],
+    ["Rest 1 to 1 1/2 hours.", "1 to 1 1/2 hours", 3600],
+    ["Proof 45 minutes to 1 hour.", "45 minutes to 1 hour", 2700],
+  ])("starts a range at its low end: %s", (step, text, seconds) => {
+    expect(times(step)).toEqual([{ text, seconds }]);
+  });
+
+  it.each([
+    ["Cook 2 1/2 minutes.", "2 1/2 minutes", 150],
+    ["Cook 1.5 hours.", "1.5 hours", 5400],
+    ["Cook 2½ minutes.", "2½ minutes", 150],
+    ["Cook ½ hour.", "½ hour", 1800],
+    ["Roast 1 hour 30 minutes.", "1 hour 30 minutes", 5400],
+    ["Roast 1 hour and 15 minutes.", "1 hour and 15 minutes", 4500],
+    ["Cook about two minutes.", "two minutes", 120],
+    ["Cook 2 more minutes.", "2 more minutes", 120],
+    ["Marinate for a 30-minute soak.", "30-minute", 1800],
+    ["Saute 30 seconds.", "30 seconds", 30],
+    ["Slow cook 4-5 hours.", "4-5 hours", 14400],
+  ])("reads %s", (step, text, seconds) => {
+    expect(times(step)).toEqual([{ text, seconds }]);
+  });
+
+  it("finds each time in a step that has several", () => {
+    expect(times("Sear 3 minutes, flip, then 2 minutes.")).toEqual([
+      { text: "3 minutes", seconds: 180 },
+      { text: "2 minutes", seconds: 120 },
+    ]);
+  });
+
+  it.each([
+    "Marinate for 8–24 hours.",
+    "Pulse 5 seconds.",
+    "Rest a few minutes.",
+    "In a second bowl, whisk the eggs.",
+    "Layer one second sheet on top.",
+    "Heat to 375F in a 10 inch pan with 2 minced shallots.",
+  ])("leaves %s as plain text", (step) => {
+    expect(splitTimes(step)).toEqual([step]);
+  });
+});

@@ -44,6 +44,13 @@ describe("SharedRecipe", () => {
     expect(screen.getByText("Slice the peppers.")).toBeInTheDocument();
   });
 
+  it("leaves the times in a step as plain text, with no timers", () => {
+    render(<SharedRecipe recipe={{ ...fajitas, instructions: ["Bake 20 minutes."] }} />);
+
+    expect(screen.getByText("Bake 20 minutes.")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("shows a marked step amount at the stored servings, without its braces", () => {
     render(
       <SharedRecipe recipe={{ ...fajitas, instructions: ["Toss with {2 Tbsp} chili powder."] }} />,
