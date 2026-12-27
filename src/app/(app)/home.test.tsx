@@ -34,6 +34,9 @@ const day = (o: Partial<Day> & { date: string }): Day => ({
   status: "planned",
   mainRecipeId: null,
   mainTitle: null,
+  mainImageUrl: null,
+  mainTotalMin: null,
+  sides: [],
   ...o,
 });
 
@@ -98,7 +101,7 @@ describe("the home screen", () => {
       days: [day({ date: "2026-09-07", mainRecipeId: "ziti", mainTitle: "Ziti" })],
     });
 
-    const monday = dayRow("Monday");
+    const monday = dayRow("Monday, Sep 7");
 
     expect(within(monday).getByText("dinner")).toBeInTheDocument();
     expect(within(monday).queryByText("breakfast")).toBeNull();
@@ -114,7 +117,7 @@ describe("the home screen", () => {
       ],
     });
 
-    expect(screen.getByRole("link", { name: "Monday" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Monday, Sep 7" })).toHaveAttribute(
       "href",
       "/plan/2026-09-07",
     );
@@ -138,12 +141,39 @@ describe("the home screen", () => {
       ],
     });
 
-    expect(within(dayRow("Monday")).getByText("Sep 7")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Monday, Sep 7" })).toHaveTextContent("Mon7");
     expect(screen.getByRole("link", { name: "Chicken Fajitas" })).toHaveAttribute(
       "href",
       "/recipes/fajitas",
     );
     expect(screen.getByRole("link", { name: "Baked Ziti" })).toBeInTheDocument();
+  });
+
+  it("shows a meal's time, photo, and sides linked to their recipes", async () => {
+    await renderHome({
+      planId: "2026-W37",
+      isCurrentWeek: true,
+      days: [
+        day({
+          date: "2026-09-07",
+          mainRecipeId: "ziti",
+          mainTitle: "Baked Ziti",
+          mainImageUrl: "https://example.com/ziti.jpg",
+          mainTotalMin: 60,
+          sides: [{ recipeId: "bread", title: "Garlic Bread" }],
+        }),
+      ],
+    });
+
+    const monday = dayRow("Monday, Sep 7");
+
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(within(monday).getByText(/60 min/)).toBeInTheDocument();
+    expect(monday.querySelector("img")).toHaveAttribute("src", "https://example.com/ziti.jpg");
+    expect(within(monday).getByRole("link", { name: "Garlic Bread" })).toHaveAttribute(
+      "href",
+      "/recipes/bread",
+    );
   });
 
   it("counts what is left to buy, and links to the list", async () => {
@@ -174,10 +204,34 @@ describe("the home screen", () => {
     await renderHome({
       planId: "2026-W37",
       isCurrentWeek: true,
-      days: [day({ date: "2026-09-07", status: "potluck" })],
+      days: [
+        day({
+          date: "2026-09-07",
+          status: "potluck",
+          sides: [{ recipeId: "cake", title: "Cake" }],
+        }),
+      ],
     });
 
-    expect(screen.getByText("potluck")).toBeInTheDocument();
+    expect(screen.getAllByText(/potluck/)).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "Cake" })).toBeInTheDocument();
+  });
+
+  it("adds an unusual status to a meal that has a main", async () => {
+    await renderHome({
+      planId: "2026-W37",
+      isCurrentWeek: true,
+      days: [
+        day({
+          date: "2026-09-07",
+          status: "leftovers",
+          mainRecipeId: "ziti",
+          mainTitle: "Baked Ziti",
+        }),
+      ],
+    });
+
+    expect(within(dayRow("Monday, Sep 7")).getByText(/leftovers/)).toBeInTheDocument();
   });
 
   it("falls back to the recipe id when a title is missing", async () => {
@@ -225,7 +279,7 @@ describe("the home screen", () => {
 
     expect(empty).toHaveLength(6);
     expect(empty[0]).toHaveAttribute("href", "/plan/2026-09-08");
-    expect(screen.getByRole("link", { name: "Sunday" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sunday, Sep 13" })).toBeInTheDocument();
   });
 
   it("does not call a day with only a lunch unplanned", async () => {
@@ -237,7 +291,7 @@ describe("the home screen", () => {
       ],
     });
 
-    const monday = dayRow("Monday");
+    const monday = dayRow("Monday, Sep 7");
 
     expect(within(monday).getByRole("link", { name: "Soup" })).toBeInTheDocument();
     expect(within(monday).queryByText("Nothing planned")).toBeNull();
@@ -253,7 +307,7 @@ describe("the home screen", () => {
       ],
     });
 
-    const monday = dayRow("Monday");
+    const monday = dayRow("Monday, Sep 7");
 
     expect(within(monday).getByRole("link", { name: "Oats" })).toBeInTheDocument();
     expect(within(monday).getByRole("link", { name: "Ziti" })).toBeInTheDocument();
@@ -265,9 +319,9 @@ describe("the home screen", () => {
 
     await renderHome({ planId: "2026-W37", isCurrentWeek: true });
 
-    expect(dayRow("Wednesday")).toHaveAttribute("aria-current", "date");
-    expect(dayRow("Monday")).toHaveClass("text-muted-foreground");
-    expect(dayRow("Thursday")).not.toHaveClass("text-muted-foreground");
+    expect(dayRow("Wednesday, Sep 9")).toHaveAttribute("aria-current", "date");
+    expect(dayRow("Monday, Sep 7")).toHaveClass("text-muted-foreground");
+    expect(dayRow("Thursday, Sep 10")).not.toHaveClass("text-muted-foreground");
   });
 
   it("keeps today on the household's date after UTC has rolled over", async () => {
@@ -279,7 +333,7 @@ describe("the home screen", () => {
 
     await renderHome({ planId: "2026-W37", isCurrentWeek: true, timeZone: "America/Chicago" });
 
-    expect(dayRow("Wednesday")).toHaveAttribute("aria-current", "date");
+    expect(dayRow("Wednesday, Sep 9")).toHaveAttribute("aria-current", "date");
   });
 
   it("moves today with the household's zone", async () => {
@@ -289,8 +343,8 @@ describe("the home screen", () => {
 
     await renderHome({ planId: "2026-W37", isCurrentWeek: true, timeZone: "UTC" });
 
-    expect(dayRow("Thursday")).toHaveAttribute("aria-current", "date");
-    expect(dayRow("Wednesday")).toHaveClass("text-muted-foreground");
+    expect(dayRow("Thursday, Sep 10")).toHaveAttribute("aria-current", "date");
+    expect(dayRow("Wednesday, Sep 9")).toHaveClass("text-muted-foreground");
   });
 
   it("marks no day as today when the week shown is an earlier one", async () => {
@@ -300,7 +354,7 @@ describe("the home screen", () => {
     await renderHome({ planId: "2026-W37", isCurrentWeek: false });
 
     expect(document.querySelector('[aria-current="date"]')).toBeNull();
-    expect(screen.getByRole("link", { name: "Sunday" }).closest("li")).toHaveClass(
+    expect(screen.getByRole("link", { name: "Sunday, Sep 13" }).closest("li")).toHaveClass(
       "text-muted-foreground",
     );
   });

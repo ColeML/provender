@@ -832,10 +832,27 @@ describe("week overview", () => {
           status: "planned",
           mainRecipeId: null,
           mainTitle: null,
+          mainImageUrl: null,
+          mainTotalMin: null,
+          sides: [],
         },
       ],
       recipeIds: [],
       outstandingItems: 0,
+    });
+  });
+
+  // B plans its own `fajitas`, so a lost household filter on the join shows A's title and time.
+  it("describes each household's own recipe when both plan the same id", async () => {
+    await createRecipe(B, "fajitas", { ...recipe, title: "Their Fajitas", totalMin: 20 }, [], db);
+    await createPlan(B, WEEK, 200, db);
+    await setPlanDay(B, WEEK, MONDAY, "dinner", { servings: 4, main: "fajitas" }, db);
+
+    await expect(weekOverview(B, db)).resolves.toMatchObject({
+      days: [{ mainTitle: "Their Fajitas", mainTotalMin: 20 }],
+    });
+    await expect(weekOverview(A, db)).resolves.toMatchObject({
+      days: [{ mainTitle: "Fajitas", mainTotalMin: null }],
     });
   });
 });

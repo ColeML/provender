@@ -1,14 +1,10 @@
 import type { DishPrep } from "@server/services/prep";
 import Link from "next/link";
 
-import { cn } from "@/lib/utils";
-
 const SLOT_LABELS: Record<string, string> = {
   breakfast: "Breakfast",
   lunch: "Lunch",
 };
-
-const FOCUS = "focus-visible:ring-ring rounded-sm focus-visible:ring-3 focus-visible:outline-none";
 
 interface Props {
   /** Tomorrow's dishes that need prep, in the order the day reads. Never empty: no prep, no card. */
@@ -27,13 +23,14 @@ export function TonightCard({ prep }: Props) {
         Tonight, for tomorrow
       </h2>
 
-      <ul className="divide-border border-border mt-1 divide-y border-y">
+      <ul className="mt-2 space-y-3">
         {prep.map((dish) => (
-          <li key={`${dish.slot}\u0000${dish.recipeId}`} className="pb-2.5">
-            <div className="flex min-h-11 flex-wrap items-baseline gap-x-2 pt-2.5">
+          <li key={`${dish.slot}\u0000${dish.recipeId}`}>
+            {/* The overlay stretches the link's hit area over the whole row. */}
+            <div className="relative flex min-h-11 flex-col justify-end">
               <Link
                 href={`/recipes/${dish.recipeId}`}
-                className={cn("box-decoration-clone text-base font-semibold underline", FOCUS)}
+                className="focus-visible:after:ring-ring text-lg leading-snug font-semibold after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-3"
               >
                 {dish.title}
               </Link>
@@ -45,7 +42,7 @@ export function TonightCard({ prep }: Props) {
             </div>
 
             {/* Keyed on position: the list is never reordered, and two tasks may read the same. */}
-            <ul className="list-disc space-y-1 pl-5 text-base">
+            <ul className="mt-1 list-disc space-y-1 pl-5 text-base">
               {dish.tasks.map((task, index) => (
                 <li key={index} className="break-words whitespace-pre-line">
                   {task}

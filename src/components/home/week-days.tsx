@@ -5,12 +5,10 @@ import type { OverviewDay } from "@server/services/overview";
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
 
+import { DayLink } from "@/components/plan/day-link";
+import { RecipeThumbnail } from "@/components/recipes/recipe-photo";
+import { CHIP } from "@/components/ui/chip";
 import { cn } from "@/lib/utils";
-
-const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
-const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-
-const FOCUS = "focus-visible:ring-ring rounded-sm focus-visible:ring-3 focus-visible:outline-none";
 
 const subscribe = () => () => {};
 
@@ -27,46 +25,49 @@ function useToday(timeZone: string) {
   );
 }
 
-interface DayMealsProps {
-  date: string;
-  meals: OverviewDay[];
-}
-
-function DayMeals({ date, meals }: DayMealsProps) {
-  if (meals.length === 0) {
-    return (
-      <Link
-        href={`/plan/${date}`}
-        className={cn("text-muted-foreground inline-flex min-h-11 items-center text-sm", FOCUS)}
-      >
-        Nothing planned
-      </Link>
-    );
-  }
+function Meal({ meal }: { meal: OverviewDay }) {
+  const facts = [
+    // With no main, the status is already the row's title.
+    meal.mainRecipeId === null || meal.status === "planned" ? null : meal.status,
+    meal.mainTotalMin ? `${meal.mainTotalMin} min` : null,
+  ].filter((fact) => fact !== null);
 
   return (
-    <ul className="grid grid-cols-[5rem_1fr] gap-x-3 gap-y-1">
-      {meals.map((meal) => (
-        <li key={meal.mealSlot} className="contents">
-          <span className="text-muted-foreground pt-0.5 text-sm">{meal.mealSlot}</span>
-          <span className="min-w-0">
-            {meal.mainRecipeId === null ? (
-              <span className="text-muted-foreground text-sm">
-                {meal.status === "planned" ? "No main" : meal.status}
-              </span>
-            ) : (
-              /* `box-decoration-clone` keeps the ring closed around a title that wraps. */
-              <Link
-                href={`/recipes/${meal.mainRecipeId}`}
-                className={cn("box-decoration-clone text-base", FOCUS)}
-              >
-                {meal.mainTitle ?? meal.mainRecipeId}
-              </Link>
-            )}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <li>
+      <div className="relative flex min-h-14 items-center gap-3">
+        <div className="min-w-0 flex-1">
+          {meal.mainRecipeId === null ? (
+            <span className="text-muted-foreground block text-base first-letter:uppercase">
+              {meal.status === "planned" ? "No main" : meal.status}
+            </span>
+          ) : (
+            /* The overlay stretches the link's hit area over the whole row, photo included. */
+            <Link
+              href={`/recipes/${meal.mainRecipeId}`}
+              className="focus-visible:after:ring-ring block text-lg leading-snug font-semibold after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-3"
+            >
+              {meal.mainTitle ?? meal.mainRecipeId}
+            </Link>
+          )}
+          <p className="text-muted-foreground text-sm tabular-nums">
+            <span className="capitalize">{meal.mealSlot}</span>
+            {facts.map((fact) => ` · ${fact}`)}
+          </p>
+        </div>
+
+        {meal.mainImageUrl === null ? null : <RecipeThumbnail src={meal.mainImageUrl} />}
+      </div>
+
+      {meal.sides.length === 0 ? null : (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {meal.sides.map((side) => (
+            <Link key={side.recipeId} href={`/recipes/${side.recipeId}`} className={CHIP}>
+              {side.title}
+            </Link>
+          ))}
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -81,36 +82,34 @@ export function WeekDays({ dates, days, timeZone }: Props) {
   const today = useToday(timeZone);
 
   return (
-    <ul className="divide-border mt-6 divide-y">
+    <ul aria-label="Meals" className="mt-6 space-y-6">
       {dates.map((date) => {
-        const calendarDay = new Date(`${date}T00:00:00Z`);
         const isToday = date === today;
         const isPast = today !== null && date < today;
+        const meals = days.filter((day) => day.date === date);
 
         return (
           <li
             key={date}
             aria-current={isToday ? "date" : undefined}
-            className={cn(
-              "border-l-3 pb-3 pl-3",
-              isToday ? "border-l-accent" : "border-l-transparent",
-              isPast && "text-muted-foreground",
-            )}
+            className={cn("flex gap-3", isPast && "text-muted-foreground")}
           >
-            <div className="relative flex min-h-11 items-center justify-between gap-3">
-              {/* The overlay stretches the link's hit area over the whole header line. */}
+            <DayLink date={date} isToday={isToday} />
+
+            {meals.length === 0 ? (
               <Link
                 href={`/plan/${date}`}
-                className="focus-visible:after:ring-ring text-base font-semibold underline after:absolute after:inset-0 after:rounded-sm focus-visible:outline-none focus-visible:after:ring-3"
+                className="text-muted-foreground focus-visible:ring-ring flex min-h-14 flex-1 items-center rounded-sm text-base focus-visible:ring-3 focus-visible:outline-none"
               >
-                {WEEKDAY.format(calendarDay)}
+                Nothing planned
               </Link>
-              <span className="text-muted-foreground font-mono text-xs">
-                {DAY.format(calendarDay)}
-              </span>
-            </div>
-
-            <DayMeals date={date} meals={days.filter((day) => day.date === date)} />
+            ) : (
+              <ul className="min-w-0 flex-1 space-y-3">
+                {meals.map((meal) => (
+                  <Meal key={meal.mealSlot} meal={meal} />
+                ))}
+              </ul>
+            )}
           </li>
         );
       })}

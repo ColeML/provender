@@ -19,7 +19,9 @@ are phone screens first; on desktop they center in a single column rather than g
 layout to maintain.
 
 A `/plan` row leads with the date and the main dish, with sides and extras as chips below it. Rows are
-separated by space, not rules, and today is the one filled block.
+separated by space, not rules, and today is the one filled block. The home page (`/`) uses the same
+rows to show the week at a glance: its dishes link to their recipes, it lists breakfast and lunch too,
+and it has no edit controls.
 
 ## Priority order
 
@@ -59,7 +61,7 @@ Inverting the light ramp would give a flat grey that loses the teal.
   own `#AA8348` manages 3.07:1 on the cream, enough for a rule but not for text, so the token is
   the darker `#85642F`.
 - **Gold is for one thing per screen.** A page where three elements are gold has none. That is
-  also why the focus ring is teal: a gold ring would make a focused row look like today's.
+  also why the focus ring is teal: a gold ring would read as that one thing.
 - **The wordmark's copper stays in the logo.** At 2.91:1 on the cream it fails even as a rule.
 - Hairline `border` sits below 3:1 on purpose. It separates rows; it never carries meaning on its
   own, and a control that needs a visible boundary gets `ring` or `muted-foreground`, not `border`.

@@ -34,7 +34,7 @@
   --destructive: oklch(0.437 0.13 31.7); /* #8B2E1F vermilion, 7.39:1 */
   --destructive-foreground: oklch(0.957 0.026 84.6); /* #F9F0DE */
 
-  /** Teal, not gold, so a focused row never reads as today's. 6.51:1 on the page. */
+  /** Teal, not gold: gold is for one thing per screen. 6.51:1 on the page. */
   --ring: oklch(0.446 0.053 204.2); /* #2C5D62 */
 }
 

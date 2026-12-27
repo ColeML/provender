@@ -43,7 +43,7 @@ export default async function Home() {
   const tonight = prep.length === 0 ? null : <TonightCard prep={prep} />;
 
   return (
-    <main className="mx-auto max-w-2xl p-4">
+    <main className="mx-auto max-w-2xl p-4 pb-16">
       <h1 className="font-display text-2xl font-semibold">This week</h1>
 
       {planId === null ? (
