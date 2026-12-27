@@ -345,3 +345,23 @@ describe("a content-type the endpoint does not accept", () => {
     });
   });
 });
+
+describe("a failure that is not an Error", () => {
+  it("logs what was thrown, because the wrapper Hono puts around it has no message", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(testDb, "select").mockImplementation(() => {
+      throw { type: "error", message: "connection refused" };
+    });
+
+    const response = await api.request("/v1/config", authed);
+
+    expect(response.status).toBe(500);
+    expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toMatchObject({
+      event: "api.unhandled_error",
+      message: "",
+      cause: "connection refused",
+    });
+
+    error.mockRestore();
+  });
+});
