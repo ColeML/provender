@@ -42,7 +42,7 @@ interface Props {
   planId: string;
   /** True when `/shop` with no query string already shows this week. */
   atDefault: boolean;
-  /** False for a week with no plan row — a different state from a plan whose list is empty. */
+  /** False for a week with no plan row, whose list holds only what was added by hand. */
   planned: boolean;
   budgetTarget: number | null;
   initialItems: ShopItem[];
@@ -636,21 +636,8 @@ function StoreFilter({ stores, value, onChange }: StoreFilterProps) {
 }
 
 export function ShoppingList(props: Props) {
-  // Narrowed before the interactive component, so the tap handler acts on a week that exists.
-  if (!props.planned) {
-    return (
-      <main className="mx-auto max-w-2xl p-6">
-        <h1 className="font-display text-2xl font-semibold">Shopping list</h1>
-        <WeekNav basePath="/shop" planId={props.planId} atDefault={props.atDefault} />
-        <EmptyState footer={<Verse reference="Philippians 4:19" />}>
-          That week is not planned yet, so there is nothing to buy.
-        </EmptyState>
-      </main>
-    );
-  }
-
   // Keyed on the week: `List` seeds its state from props at mount, and a soft navigation between
-  // two planned weeks would otherwise reuse the instance and keep the previous week's rows.
+  // two weeks would otherwise reuse the instance and keep the previous week's rows.
   return <List key={props.planId} {...props} />;
 }
 
@@ -667,7 +654,7 @@ const STORE_FILTER_KEY = "provender.shop.store";
 /** Kept on this phone only: one shopper locking against stray taps should not lock the other. */
 const LOCKED_KEY = "provender.shop.locked";
 
-function List({ planId, atDefault, budgetTarget, initialItems, stores }: Props) {
+function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }: Props) {
   const trpc = useTRPC();
   const [items, setItems] = useState(initialItems);
   const [hideBought, setHideBought] = useStoredFlag(HIDE_BOUGHT_KEY);
@@ -756,7 +743,10 @@ function List({ planId, atDefault, budgetTarget, initialItems, stores }: Props) 
   }
 
   function onBumped(itemId: string, quantity: number) {
-    setItems((current) => current.map((row) => (row.id === itemId ? { ...row, quantity } : row)));
+    // Only a manual row is raised in place, and the server clears its recipes when it is.
+    setItems((current) =>
+      current.map((row) => (row.id === itemId ? { ...row, quantity, feedsRecipes: [] } : row)),
+    );
   }
 
   // Derived during render rather than memoised: the React Compiler handles this, and
@@ -837,6 +827,14 @@ function List({ planId, atDefault, budgetTarget, initialItems, stores }: Props) 
           {failed.size === 1 ? "One item did not save" : `${failed.size} items did not save`} —
           check your signal and tap {failed.size === 1 ? "it" : "them"} again.
         </p>
+      ) : null}
+
+      {!planned && items.length === 0 ? (
+        <div className="px-4">
+          <EmptyState footer={<Verse reference="Philippians 4:19" />}>
+            Not planned yet. Add anything you want to remember to buy.
+          </EmptyState>
+        </div>
       ) : null}
 
       <Aisles items={visible} rows={rows} />

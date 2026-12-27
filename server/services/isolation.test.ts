@@ -452,6 +452,22 @@ describe("shopping lists", () => {
     await expect(listItems(A, "2026-W36", db)).resolves.toHaveLength(2);
   });
 
+  it("keeps two households' items apart in a week neither has planned", async () => {
+    await addItem(A, "2026-W37", { name: "paprika", category: "pantry" }, db);
+    await addItem(B, "2026-W37", { name: "paprika", category: "pantry" }, db);
+
+    await deleteItem(B, "2026-W37", "paprika", db);
+
+    await expect(listItems(A, "2026-W37", db)).resolves.toMatchObject([{ name: "paprika" }]);
+    await expect(listItems(B, "2026-W37", db)).resolves.toEqual([]);
+  });
+
+  it("does not clear another household's list when deleting a plan of the same name", async () => {
+    await deletePlan(B, "2026-W36", db);
+
+    await expect(listItems(A, "2026-W36", db)).resolves.toMatchObject([{ name: "chicken breast" }]);
+  });
+
   it("keeps one household's hand-added item out of another's list", async () => {
     await addItem(A, "2026-W36", { name: "dish soap", category: "other" }, db);
 

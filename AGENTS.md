@@ -142,6 +142,9 @@ agents read them as instructions):
   from those; `routeToStore` in `server/services/stores.ts` applies the exact part on every
   write — an `only` rule for the item's exact name always wins, then the store the caller named,
   then a usual-store rule, then the primary store.
+- **A shopping item can be added by hand before its week is planned.** The list belongs to the ISO
+  week, so `POST /plans/{plan}/shoppingList/items` needs no plan. The item stays on that week's list
+  through the commit and every rebuild, and deleting the plan leaves it there.
 - **Deleting a shopping item is for manual items only.** A plan item comes back on the next
   rebuild, so set `haveAlready` instead.
 - **Ids are unique per household, not globally.** Two households can each have a

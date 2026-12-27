@@ -1,6 +1,5 @@
 import {
   boolean,
-  foreignKey,
   index,
   integer,
   numeric,
@@ -11,7 +10,7 @@ import {
   timestamp,
 } from "drizzle-orm/pg-core";
 
-import { plans } from "./plans";
+import { households } from "./households";
 import { ingredientCategory } from "./recipes";
 
 /**
@@ -26,13 +25,19 @@ export const shoppingItemSource = pgEnum("shopping_item_source", ["plan", "manua
 /**
  * The shopping list for a week.
  *
- * There is no separate `shopping_lists` table: the list *is* its items, scoped to a plan. A
+ * There is no separate `shopping_lists` table: the list *is* its items, scoped to a week. A
  * singleton row holding nothing but a foreign key would exist only to satisfy the URL shape.
  */
 export const shoppingListItems = pgTable(
   "shopping_list_items",
   {
-    householdId: text("household_id").notNull(),
+    householdId: text("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    /**
+     * The ISO week, e.g. `2026-W36`. Not a foreign key to `plans`: an item can be added by hand
+     * before its week is planned. `deletePlan` removes the `plan` items itself.
+     */
     planId: text("plan_id").notNull(),
     /**
      * Derived from the name and unit, e.g. `chicken-breast_lb`.
@@ -77,11 +82,6 @@ export const shoppingListItems = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.householdId, table.planId, table.id] }),
-    foreignKey({
-      columns: [table.householdId, table.planId],
-      foreignColumns: [plans.householdId, plans.id],
-      name: "shopping_list_items_plan_fk",
-    }).onDelete("cascade"),
     // The list is read aisle by aisle, which is this index.
     index("shopping_list_items_category_idx").on(
       table.householdId,

@@ -211,3 +211,39 @@ describe("the prep-ahead migration", () => {
     await client.close();
   }, 60_000);
 });
+
+describe("the unplanned week items migration", () => {
+  it("keeps the items already on a planned week, and lets a week without a plan hold one until its household goes", async () => {
+    const client = new PGlite();
+    const files = await migrationFiles();
+    const target = files.findIndex((file) => file.includes("unplanned_week_items"));
+
+    expect(target).toBeGreaterThan(0);
+
+    for (const file of files.slice(0, target)) {
+      await apply(client, file);
+    }
+
+    await client.exec(`
+      INSERT INTO plans (household_id, id) VALUES ('loewer', '2026-W36');
+      INSERT INTO shopping_list_items (household_id, plan_id, id, name, category)
+      VALUES ('loewer', '2026-W36', 'salt', 'salt', 'pantry');
+    `);
+
+    await apply(client, files[target]);
+    await client.exec(`
+      INSERT INTO shopping_list_items (household_id, plan_id, id, name, category)
+      VALUES ('loewer', '2026-W37', 'paprika', 'paprika', 'pantry');
+    `);
+
+    const items = await client.query("SELECT id FROM shopping_list_items ORDER BY id");
+
+    expect(items.rows).toEqual([{ id: "paprika" }, { id: "salt" }]);
+
+    await client.exec("DELETE FROM households WHERE id = 'loewer'");
+
+    expect((await client.query("SELECT id FROM shopping_list_items")).rows).toEqual([]);
+
+    await client.close();
+  }, 60_000);
+});

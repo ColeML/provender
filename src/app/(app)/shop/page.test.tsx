@@ -5,7 +5,7 @@ import { REQUESTED_PATH_HEADER } from "@/lib/login-url";
 
 const session = vi.fn<() => Promise<{ user: { name: string } } | null>>();
 const redirect = vi.fn<(url: string) => never>();
-const currentOrLatestPlan = vi.fn();
+const shoppingWeek = vi.fn();
 const findPlan = vi.fn();
 const listItems = vi.fn();
 const listStores = vi.fn();
@@ -15,11 +15,11 @@ vi.mock("next/headers", () => ({ headers: async () => requestHeaders }));
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
 vi.mock("../../../../auth", () => ({ auth: () => session() }));
 vi.mock("@server/services/plans", () => ({
-  currentOrLatestPlan: (...args: unknown[]) => currentOrLatestPlan(...args),
   findPlan: (...args: unknown[]) => findPlan(...args),
 }));
 vi.mock("@server/services/shopping", () => ({
   listItems: (...args: unknown[]) => listItems(...args),
+  shoppingWeek: (...args: unknown[]) => shoppingWeek(...args),
 }));
 vi.mock("@server/services/stores", () => ({
   listStores: (...args: unknown[]) => listStores(...args),
@@ -31,11 +31,11 @@ const noWeek = Promise.resolve({});
 
 beforeEach(() => {
   redirect.mockReset();
-  currentOrLatestPlan.mockReset();
+  shoppingWeek.mockReset();
   findPlan.mockReset();
   listItems.mockReset();
   session.mockResolvedValue(null);
-  currentOrLatestPlan.mockResolvedValue(null);
+  shoppingWeek.mockResolvedValue({ planId: "2026-W39", plan: undefined });
   findPlan.mockResolvedValue(undefined);
   listItems.mockResolvedValue([]);
   listStores.mockResolvedValue([]);
@@ -57,11 +57,11 @@ describe("shop", () => {
     });
 
     it("shows the current week when no week is asked for", async () => {
-      currentOrLatestPlan.mockResolvedValue({ id: "2026-W39", budgetTarget: "120" });
+      shoppingWeek.mockResolvedValue({ planId: "2026-W39", plan: { budgetTarget: "120" } });
 
       await Shop({ searchParams: noWeek });
 
-      expect(currentOrLatestPlan).toHaveBeenCalled();
+      expect(shoppingWeek).toHaveBeenCalled();
       expect(findPlan).not.toHaveBeenCalled();
       expect(listItems).toHaveBeenCalledWith(expect.anything(), "2026-W39");
     });
@@ -73,26 +73,23 @@ describe("shop", () => {
       await Shop({ searchParams: Promise.resolve({ week: "2026-W40" }) });
 
       expect(findPlan).toHaveBeenCalledWith(expect.anything(), "2026-W40");
-      expect(currentOrLatestPlan).not.toHaveBeenCalled();
+      expect(shoppingWeek).not.toHaveBeenCalled();
       expect(listItems).toHaveBeenCalledWith(expect.anything(), "2026-W40");
     });
 
-    it("reads no items for a week that has no plan, rather than failing", async () => {
-      findPlan.mockResolvedValue(undefined);
-
+    it("reads the items added ahead to a week that has no plan", async () => {
       const page = await Shop({ searchParams: Promise.resolve({ week: "2026-W44" }) });
 
-      expect(listItems).not.toHaveBeenCalled();
-      // Still names the week, so the nav can step back out of it.
-      expect(JSON.stringify(page)).toContain("2026-W44");
+      expect(listItems).toHaveBeenCalledWith(expect.anything(), "2026-W44");
+      expect(page.props).toMatchObject({ planId: "2026-W44", planned: false });
     });
 
     /**
-     * `currentOrLatestPlan` falls back to the most recent plan, so the default view can show a
+     * `shoppingWeek` falls back to the most recent plan, so the default view can show a
      * week that is not today's. The way back must still be hidden there, or it reloads this page.
      */
     it("marks the default view as default even when it fell back to an older week", async () => {
-      currentOrLatestPlan.mockResolvedValue({ id: "2026-W36", budgetTarget: "120" });
+      shoppingWeek.mockResolvedValue({ planId: "2026-W36", plan: { budgetTarget: "120" } });
 
       const page = await Shop({ searchParams: noWeek });
 
@@ -109,7 +106,7 @@ describe("shop", () => {
     });
 
     it("hands the list the household's stores, by id and name only", async () => {
-      currentOrLatestPlan.mockResolvedValue({ id: "2026-W39", budgetTarget: "120" });
+      shoppingWeek.mockResolvedValue({ planId: "2026-W39", plan: { budgetTarget: "120" } });
       listStores.mockResolvedValue([
         { id: "aldi", name: "Aldi", notes: "Cheapest produce", primary: true },
       ]);
@@ -121,12 +118,12 @@ describe("shop", () => {
 
     // `?week=` is user-editable, so a typo must not become a 500 or an unnavigable page.
     it("falls back to the current week when the parameter is not an ISO week", async () => {
-      currentOrLatestPlan.mockResolvedValue({ id: "2026-W39", budgetTarget: "120" });
+      shoppingWeek.mockResolvedValue({ planId: "2026-W39", plan: { budgetTarget: "120" } });
 
       await Shop({ searchParams: Promise.resolve({ week: "not-a-week" }) });
 
       expect(findPlan).not.toHaveBeenCalled();
-      expect(currentOrLatestPlan).toHaveBeenCalled();
+      expect(shoppingWeek).toHaveBeenCalled();
     });
   });
 });

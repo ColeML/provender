@@ -34,7 +34,7 @@ for (const path of ["/plan", "/shop"] as const) {
   test(`keeps the arrows on an unplanned week at ${path}`, async ({ page }) => {
     await page.goto(`${path}?week=2026-W44`);
 
-    await expect(page.getByText(/not planned yet/)).toBeVisible();
+    await expect(page.getByText(/not planned yet/i)).toBeVisible();
     await expect(page.getByRole("link", { name: "Previous week" })).toBeVisible();
   });
 
