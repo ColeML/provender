@@ -211,11 +211,15 @@ api.onError((error, c) => {
     return apiError(c, HTTP_EXCEPTION_STATUSES[error.status] ?? "INVALID_ARGUMENT", error.message);
   }
 
+  // Hono wraps a thrown non-Error in an Error with no message, so only `cause` says what failed.
+  const cause = error.cause as { message?: unknown; type?: unknown } | null | undefined;
+
   logError("api.unhandled_error", {
     method: c.req.method,
     path: c.req.path,
     message: error.message,
     stack: error.stack ?? "",
+    ...(cause === undefined ? {} : { cause: String(cause?.message || cause?.type || cause) }),
   });
 
   return apiError(c, "INTERNAL", "Something went wrong");
