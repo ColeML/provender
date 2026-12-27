@@ -380,6 +380,41 @@ export async function updateItem(
 }
 
 /**
+ * Put something the household thought it had back among the items to buy.
+ *
+ * Unticked only while the row is still marked as owned: a phone showing an old list must not untick
+ * what the other shopper has since moved and bought.
+ */
+export async function needItem(
+  householdId: string,
+  planId: string,
+  id: string,
+  db: Database = defaultDb,
+) {
+  const [item] = await db
+    .update(schema.shoppingListItems)
+    .set({
+      haveAlready: false,
+      purchased: sql`${schema.shoppingListItems.purchased} and not ${schema.shoppingListItems.haveAlready}`,
+      updateTime: sql`now()`,
+    })
+    .where(
+      and(
+        eq(schema.shoppingListItems.householdId, householdId),
+        eq(schema.shoppingListItems.planId, planId),
+        eq(schema.shoppingListItems.id, id),
+      ),
+    )
+    .returning();
+
+  if (!item) {
+    throw new ShoppingItemNotFoundError(id);
+  }
+
+  return item;
+}
+
+/**
  * Remove an item you added yourself.
  *
  * A plan item cannot be deleted: a rebuild would re-add anything a recipe still calls for, so the

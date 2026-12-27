@@ -5,6 +5,8 @@ import { slug } from "@server/lib/slug";
 import { Check, ChevronDown, Lock, LockOpen, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { SHEET, SheetHeader } from "@/components/plan/dish-picker";
+import { Dialog, DialogContent, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FIELD } from "@/components/ui/field";
 import { Verse } from "@/components/ui/verse";
@@ -468,6 +470,108 @@ function AlreadyListed({ match, amount, busy, onBuyMore }: AlreadyListedProps) {
   );
 }
 
+interface AlreadyHaveProps {
+  planId: string;
+  items: ShopItem[];
+  onSubmit: () => void;
+  onMoved: (item: ShopItem) => void;
+}
+
+/** What the household owns, folded into a sheet to pick from when some of it has run out. */
+function AlreadyHave({ planId, items, onSubmit, onMoved }: AlreadyHaveProps) {
+  const trpc = useTRPC();
+  const [open, setOpen] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [notMoved, setNotMoved] = useState(false);
+  // A moved row leaves `items`, so whatever is still picked after a failure is what did not save.
+  const selected = items.filter((item) => picked.has(item.id));
+
+  const move = useMutation(
+    trpc.shoppingList.needItem.mutationOptions({
+      onSuccess: (item) => onMoved(toShopItem(item)),
+    }),
+  );
+
+  function onPick(itemId: string, checked: boolean) {
+    setNotMoved(false);
+    setPicked((current) => {
+      const next = new Set(current);
+
+      if (checked) {
+        next.add(itemId);
+      } else {
+        next.delete(itemId);
+      }
+
+      return next;
+    });
+  }
+
+  async function onMove() {
+    setNotMoved(false);
+    onSubmit();
+
+    try {
+      await Promise.all(selected.map((item) => move.mutateAsync({ planId, itemId: item.id })));
+      setOpen(false);
+    } catch {
+      setNotMoved(true);
+      // The shopper may have closed the sheet while the write was on its way.
+      setOpen(true);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <div className="px-4 pb-4">
+        <DialogTrigger className="focus-visible:ring-ring text-muted-foreground flex min-h-11 items-center gap-1 text-sm focus-visible:ring-3 focus-visible:outline-none">
+          Already have ({items.length})
+          <ChevronDown aria-hidden className="size-4" />
+        </DialogTrigger>
+      </div>
+
+      <DialogContent showCloseButton={false} className={SHEET}>
+        <SheetHeader>Already have</SheetHeader>
+        <DialogDescription>Tick anything you need to buy.</DialogDescription>
+
+        <ul className="-mx-4 min-h-0 overflow-y-auto">
+          {items.map((item) => (
+            <li key={item.id}>
+              <label className="active:bg-muted flex min-h-12 items-center gap-3 px-4 py-2 text-base">
+                <TickBox
+                  size="lg"
+                  checked={picked.has(item.id)}
+                  onChange={(checked) => onPick(item.id, checked)}
+                  disabled={move.isPending}
+                />
+                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                <span className="text-muted-foreground shrink-0 font-mono text-sm">
+                  {formatQuantity(item.quantity, item.unit)}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+
+        {notMoved ? (
+          <p role="alert" className="text-destructive text-sm">
+            What is still ticked did not save — try again.
+          </p>
+        ) : null}
+
+        <button
+          type="button"
+          disabled={move.isPending || selected.length === 0}
+          onClick={onMove}
+          className="bg-primary text-primary-foreground focus-visible:ring-ring min-h-11 shrink-0 rounded-md px-4 text-sm font-semibold focus-visible:ring-3 focus-visible:outline-none disabled:opacity-50"
+        >
+          {move.isPending ? "Adding…" : `Add ${selected.length} to the list`}
+        </button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 interface RowsProps {
   /** Ids whose last tick did not save. */
   failed: Set<string>;
@@ -726,12 +830,12 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
     toggle.mutate({ planId, itemId: item.id, purchased });
   }
 
-  // The last item added by hand, so the screen can say where it went when that is not the store
-  // on screen — an `only` rule can send it elsewhere, and it would otherwise seem to vanish.
-  const [lastAddedId, setLastAddedId] = useState<string | null>(null);
+  // Just added, or moved from Already have, so the screen can name the store of any that landed
+  // outside the one shown.
+  const [lastAddedIds, setLastAddedIds] = useState<string[]>([]);
 
   function onAdded(item: ShopItem) {
-    setLastAddedId(item.id);
+    setLastAddedIds((current) => [...current, item.id]);
     // Replaced rather than appended. `addItem` is an upsert, and the form's name check reads a
     // local snapshot — a second phone in the same household can have added it since this one
     // loaded, in which case the server returns the row that is already on screen.
@@ -771,11 +875,13 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
     filter === null
       ? toBuy
       : toBuy.filter((item) => storeOf(item) === null || storeOf(item) === filter.id);
-  const lastAdded = items.find((item) => item.id === lastAddedId);
-  const lastAddedStore =
-    filter === null || lastAdded === undefined || storeOf(lastAdded) === filter.id
-      ? undefined
-      : stores.find((store) => store.id === storeOf(lastAdded));
+  const addedElsewhere = items.flatMap((item) => {
+    const store = stores.find((option) => option.id === storeOf(item));
+
+    return filter !== null && store && store.id !== filter.id && lastAddedIds.includes(item.id)
+      ? [{ item, store }]
+      : [];
+  });
   const outstanding = inView.filter((item) => !item.purchased);
   const bought = inView.filter((item) => item.purchased);
   const left = outstanding.length;
@@ -866,30 +972,31 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
         </section>
       ) : null}
 
-      {lastAdded === undefined || lastAddedStore === undefined ? null : (
-        <output className="text-muted-foreground block px-4 pt-4 text-sm">
-          {lastAdded.name} is on the list for {lastAddedStore.name}.
+      {addedElsewhere.map(({ item, store }) => (
+        <output key={item.id} className="text-muted-foreground block px-4 pt-4 text-sm">
+          {item.name} is on the list for {store.name}.
         </output>
-      )}
+      ))}
 
       <AddItem
         planId={planId}
         stores={stores}
         storeFilter={filter?.id ?? null}
         items={items}
-        onAdded={onAdded}
+        onAdded={(item) => {
+          setLastAddedIds([]);
+          onAdded(item);
+        }}
         onBumped={onBumped}
       />
 
       {alreadyHave.length > 0 ? (
-        <section className="px-4 py-5">
-          <h2 className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
-            Already have ({alreadyHave.length})
-          </h2>
-          <p className="text-muted-foreground mt-1.5 text-sm">
-            {alreadyHave.map((item) => item.name).join(", ")}
-          </p>
-        </section>
+        <AlreadyHave
+          planId={planId}
+          items={alreadyHave}
+          onSubmit={() => setLastAddedIds([])}
+          onMoved={onAdded}
+        />
       ) : null}
 
       {allBought ? (

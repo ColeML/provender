@@ -35,6 +35,7 @@ import {
   deleteItem,
   getItem,
   listItems,
+  needItem,
   replaceItems,
   ShoppingItemNotFoundError,
   updateItem,
@@ -438,6 +439,12 @@ describe("shopping lists", () => {
     ).rejects.toBeInstanceOf(ShoppingItemNotFoundError);
 
     await expect(listItems(A, "2026-W36", db)).resolves.toMatchObject([{ purchased: false }]);
+  });
+
+  it("will not let one household put another's item back to buy", async () => {
+    await expect(needItem(B, "2026-W36", "chicken-breast_lb", db)).rejects.toBeInstanceOf(
+      ShoppingItemNotFoundError,
+    );
   });
 
   it("will not let getItem resolve another household's item", async () => {
