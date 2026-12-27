@@ -11,21 +11,24 @@ const FRACTIONS: Record<string, number> = {
   "⅛": 1 / 8,
   "¼": 1 / 4,
   "⅓": 1 / 3,
+  "⅜": 3 / 8,
   "½": 1 / 2,
+  "⅝": 5 / 8,
   "⅔": 2 / 3,
   "¾": 3 / 4,
+  "⅞": 7 / 8,
 };
 
 const GLYPH = `[${Object.keys(FRACTIONS).join("")}]`;
-const NUMBER = String.raw`(?:(?:\d+(?: and |[ -]))?\d+\/\d+|(?:\d+ ?)?${GLYPH}|\d+(?:\.\d+)?|(?:${WORDS.join("|")})\b)`;
+const NUMBER = String.raw`(?:(?:\d+(?: and |[ -]))?\d+\/\d+|(?:\d+(?: and |[ -])?)?${GLYPH}|\d+(?:\.\d+)?|(?:${WORDS.join("|")})\b)`;
 const GAP = String.raw`(?:\s*-\s*|\s*)(?:(?:more|additional|extra|full)\s+)?`;
 const SECONDS = String.raw`(?:seconds?|secs?)\b`;
 const MINUTES = String.raw`(?:minutes?|mins?)\b`;
 const HOURS = String.raw`(?:hours?|hrs?)\b`;
 const UNIT = `(?:${SECONDS}|${MINUTES}|${HOURS})`;
 const JOIN = String.raw`(?:,|(?<=hrs?|mins?)\.)?\s+(?:and\s+)?`;
-const TO = String.raw`\s*(?:-|–|—|(?:-\s*)?to\b)\s*`;
-const OR = String.raw`\s*(?:or\b|(?<=between\s+\S+\s+)and\b)\s*`;
+const TO = String.raw`\s*(?:-|–|—|(?:-\s*)?to\b(?:\s*-)?)\s*`;
+const BETWEEN = String.raw`\s*(?<=between\s+\S+(?:\s+\S+)?\s+)and\b\s*`;
 
 const DURATION =
   `${NUMBER}${GAP}(?:${HOURS}${JOIN}${NUMBER}${GAP}${MINUTES}|` +
@@ -40,10 +43,10 @@ const TIME = new RegExp(
       // 1 minute 30 seconds
       `${GAP}(?<wholeMinutes>${MINUTES})${JOIN}(?<seconds>${NUMBER})${GAP}${SECONDS}`,
       // 20 minutes, 20–25 minutes
-      `(?:(?:${TO}|${OR})${NUMBER})?${GAP}(?<unit>${UNIT})`,
+      `(?:(?:${TO}|${BETWEEN}|\\s*or\\b\\s*)${NUMBER})?${GAP}(?<unit>${UNIT})`,
     ].join("|") +
     // 45 minutes to 1 hour
-    `)(?:${TO}${DURATION})?`,
+    `)(?:(?:${TO}|${BETWEEN})${DURATION})?`,
   "gi",
 );
 

@@ -5,12 +5,16 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { unlockChime } from "@/lib/chime";
+
 import { CookView, type CookIngredient, type CookRecipe } from "./cook-view";
 
 const scale = vi.fn();
 const request = vi.fn();
 const release = vi.fn();
 const setNotes = vi.fn();
+
+vi.mock("@/lib/chime", () => ({ unlockChime: vi.fn() }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -882,6 +886,15 @@ describe("timers", () => {
     expect(timer.endsAt).toBeGreaterThanOrEqual(before + 1_200_000);
     expect(timer.endsAt).toBeLessThanOrEqual(Date.now() + 1_200_000);
     expect(screen.getByRole("button", { name: "Timer running: 20–25 minutes" })).toBeVisible();
+  });
+
+  it("unlocks sound on the tap that starts a timer", async () => {
+    vi.mocked(unlockChime).mockClear();
+    const user = renderCook({ instructions: ["Bake 20 minutes."] });
+
+    await user.click(screen.getByRole("button", { name: "Start timer: 20 minutes" }));
+
+    expect(unlockChime).toHaveBeenCalledOnce();
   });
 
   it("gives the same time in one step its own timer each", async () => {
