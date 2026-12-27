@@ -228,7 +228,7 @@ function DayRow({
   const isToday = day.date === today;
   const dishes = dishesOf(day);
   const cost = dishes.reduce((total, dish) => total + (dish.costEstimate ?? 0), 0);
-  const photo = recipes.find((recipe) => recipe.recipeId === day.main?.recipeId)?.imageUrl ?? null;
+  const photo = day.main?.imageUrl ?? null;
   // A recipe can hold only one role on a day, so the ones already on it are not offered again.
   const choices = recipes.filter(
     (recipe) => !dishes.some((dish) => dish.recipeId === recipe.recipeId),

@@ -13,7 +13,6 @@ import { FIELD } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 
 export interface RecipeChoice extends RecipeSummary {
-  imageUrl: string | null;
   tags: string[];
   /** The latest date in the household's meal history, as `YYYY-MM-DD`. */
   lastPlanned: string | null;

@@ -23,6 +23,10 @@ separated by space, not rules, and today is the one filled block. The home page 
 rows to show the week at a glance: its dishes link to their recipes, it lists breakfast and lunch too,
 and it has no edit controls.
 
+The day page (`/plan/[date]`), the recipe library and `/notes` use the same row spacing and title
+weight. The day page and the library put each dish's facts on a muted sans line, with its photo on the
+right. `/notes` leads with the date block, and a note for no particular day says "Any day" there.
+
 ## Priority order
 
 When a rule below conflicts with something else:

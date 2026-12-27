@@ -25,7 +25,12 @@ beforeEach(async () => {
   await createRecipe(
     H,
     "fajitas",
-    { title: "Chicken Fajitas", baseServings: 8, costEstimate: 12.5 },
+    {
+      title: "Chicken Fajitas",
+      imageUrl: "https://example.test/fajitas.jpg",
+      baseServings: 8,
+      costEstimate: 12.5,
+    },
     [],
     db,
   );
@@ -77,6 +82,7 @@ describe("weekPlan", () => {
     expect(monday.main).toMatchObject({
       recipeId: "fajitas",
       title: "Chicken Fajitas",
+      imageUrl: "https://example.test/fajitas.jpg",
       costEstimate: 12.5,
     });
     expect(monday.side).toMatchObject({ recipeId: "rice", title: "Cilantro Lime Rice" });

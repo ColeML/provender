@@ -9,6 +9,7 @@ import { DayView, type DayWeather } from "./day-view";
 const recipe = (recipeId: string, title: string, totalMin: number | null = 30) => ({
   recipeId,
   title,
+  imageUrl: null,
   costEstimate: 10,
   totalMin,
 });
@@ -106,9 +107,25 @@ describe("the day view", () => {
       "href",
       "/recipes/key-lime-pie",
     );
-    expect(within(menu).getByText("Main")).toBeInTheDocument();
+    expect(within(menu).getByRole("link", { name: /Chicken fajitas/ })).toHaveTextContent(
+      "Main · 30 min",
+    );
     expect(within(menu).getByText("Side")).toBeInTheDocument();
     expect(within(menu).getByText("Extra")).toBeInTheDocument();
+  });
+
+  it("shows a photo only for a dish that has one", () => {
+    renderDay({
+      main: {
+        ...recipe("chicken-fajitas", "Chicken fajitas"),
+        imageUrl: "https://example.test/fajitas.jpg",
+      },
+      side: recipe("cilantro-rice", "Cilantro rice"),
+    });
+
+    expect(
+      screen.getAllByRole("listitem").map((dish) => dish.querySelector("img")?.getAttribute("src")),
+    ).toEqual(["https://example.test/fajitas.jpg", undefined]);
   });
 
   it("shows the servings, an unusual status and the notes that explain the day", () => {

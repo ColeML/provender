@@ -274,6 +274,7 @@ function decodeToken(token: string | undefined) {
 export interface RecipeSummary {
   recipeId: string;
   title: string;
+  imageUrl: string | null;
   costEstimate: number | null;
   totalMin: number | null;
 }
@@ -379,6 +380,7 @@ export async function recipesByIds(
     .select({
       id: schema.recipes.id,
       title: schema.recipes.title,
+      imageUrl: schema.recipes.imageUrl,
       costEstimate: schema.recipes.costEstimate,
       totalMin: schema.recipes.totalMin,
     })
@@ -391,6 +393,7 @@ export async function recipesByIds(
       {
         recipeId: row.id,
         title: row.title,
+        imageUrl: row.imageUrl,
         costEstimate: row.costEstimate === null ? null : Number(row.costEstimate),
         totalMin: row.totalMin,
       },

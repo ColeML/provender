@@ -170,7 +170,7 @@ export function NoteItem({ id, body, date, dates, onSave, onDelete }: NoteItemPr
 
   return (
     <div className={pending ? "opacity-60" : undefined}>
-      <div className="flex items-start gap-2">
+      <div className="flex items-center gap-2">
         <button
           ref={(button) => {
             if (button !== null && focusOnMount === id) {
@@ -185,7 +185,7 @@ export function NoteItem({ id, body, date, dates, onSave, onDelete }: NoteItemPr
             setDraft({ body, date: date ?? "" });
           }}
           disabled={pending}
-          className="focus-visible:ring-ring min-h-11 min-w-0 flex-1 rounded-lg py-3 text-left text-base break-words focus-visible:ring-3 focus-visible:outline-none"
+          className="focus-visible:ring-ring min-h-14 min-w-0 flex-1 rounded-sm py-1 text-left text-lg leading-snug font-semibold break-words focus-visible:ring-3 focus-visible:outline-none"
         >
           {body}
         </button>
@@ -194,7 +194,7 @@ export function NoteItem({ id, body, date, dates, onSave, onDelete }: NoteItemPr
           aria-label={`Delete note: ${body}`}
           onClick={remove}
           disabled={pending}
-          className="text-muted-foreground hover:text-destructive focus-visible:ring-ring grid size-11 shrink-0 place-items-center rounded-lg focus-visible:ring-3 focus-visible:outline-none"
+          className="text-muted-foreground hover:text-destructive focus-visible:ring-ring -mr-3 grid size-11 shrink-0 place-items-center rounded-sm focus-visible:ring-3 focus-visible:outline-none"
         >
           <Trash2 aria-hidden className="size-4" />
         </button>

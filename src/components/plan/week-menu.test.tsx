@@ -28,11 +28,12 @@ vi.mock("@/lib/trpc/client", () => ({
 const recipe = (recipeId: string, title: string, costEstimate = 10) => ({
   recipeId,
   title,
+  imageUrl: null,
   costEstimate,
   totalMin: 30,
 });
 
-const choice = { imageUrl: null, tags: [], lastPlanned: null };
+const choice = { tags: [], lastPlanned: null };
 
 function day(date: string, overrides: Partial<WeekPlanDay> = {}): WeekPlanDay {
   return {

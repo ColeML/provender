@@ -4,6 +4,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const listWeekNotes = vi.fn<(householdId: string, weekId: string) => Promise<WeekNote[]>>();
+const householdToday = vi.fn<(householdId: string) => Promise<string>>();
 const session = vi.fn<() => Promise<{ user: { name: string } } | null>>();
 const redirect = vi.fn<(url: string) => never>();
 
@@ -11,6 +12,9 @@ vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }))
 vi.mock("@/lib/login-url", () => ({ loginUrl: async () => "/login?from=%2Fnotes" }));
 vi.mock("../../../../auth", () => ({ auth: () => session() }));
 vi.mock("@server/auth/household", () => ({ householdForSession: () => "loewer" }));
+vi.mock("@server/services/today", () => ({
+  householdToday: (householdId: string) => householdToday(householdId),
+}));
 vi.mock("@server/services/week-notes", () => ({
   listWeekNotes: (householdId: string, weekId: string) => listWeekNotes(householdId, weekId),
 }));
@@ -44,6 +48,7 @@ async function renderNotes(week?: string) {
 beforeEach(() => {
   session.mockResolvedValue({ user: { name: "loewer" } });
   listWeekNotes.mockResolvedValue([]);
+  householdToday.mockResolvedValue("2026-10-05");
   // Monday of 2026-W41, so next week is 2026-W42: Oct 12–18.
   vi.useFakeTimers({ now: new Date("2026-10-05T15:00:00Z"), toFake: ["Date"] });
 });
@@ -137,6 +142,20 @@ describe("notes", () => {
     expect(screen.getByText("Psalm 23:1 · CSB")).toBeInTheDocument();
   });
 
+  // 02:00 UTC on the 6th is still the evening of the 5th in Chicago.
+  it("marks today's notes by the household's date, not the server's", async () => {
+    vi.setSystemTime(new Date("2026-10-06T02:00:00Z"));
+    listWeekNotes.mockResolvedValue([
+      note({ date: "2026-10-05", body: "Late meeting" }),
+      note({ date: "2026-10-06", body: "Soccer until 7" }),
+    ]);
+
+    await renderNotes("2026-W41");
+
+    expect(screen.getByRole("region", { current: "date" })).toHaveAccessibleName("Monday, Oct 5");
+    expect(householdToday).toHaveBeenCalledWith("loewer");
+  });
+
   it("groups notes under any day first, then each day in the order listed", async () => {
     listWeekNotes.mockResolvedValue([
       note({ body: "Mom asked for pot roast" }),
@@ -148,10 +167,13 @@ describe("notes", () => {
 
     const groups = screen.getAllByRole("region");
 
-    expect(groups.map((group) => within(group).getByRole("heading").textContent)).toEqual([
-      "Any day",
-      "Thursday, Oct 15",
-    ]);
+    expect(groups).toHaveLength(2);
+    expect(
+      within(groups[0] ?? document.body).getByRole("heading", { name: "Any day" }),
+    ).toBeInTheDocument();
+    expect(
+      within(groups[1] ?? document.body).getByRole("link", { name: "Thursday, Oct 15" }),
+    ).toHaveAttribute("href", "/plan/2026-10-15");
     expect(
       within(groups[1] ?? document.body)
         .getAllByRole("listitem")

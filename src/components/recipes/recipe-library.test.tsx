@@ -123,13 +123,19 @@ describe("the recipe library", () => {
   it("shows a rated recipe's rating and leaves an unrated one bare", () => {
     renderLibrary();
 
-    expect(screen.getByRole("link", { name: /of 5,.*8 sv/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /of 5,.*8 servings/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Baked Ziti/ })).not.toHaveTextContent(/rated/);
+  });
+
+  it("says one serving, not one servings", () => {
+    render(<RecipeLibrary recipes={[{ ...LIBRARY[0], baseServings: 1 }]} />);
+
+    expect(screen.getByRole("link")).toHaveTextContent(/1 serving · 30 min/);
   });
 
   it("omits the time for a recipe that has none", () => {
     renderLibrary();
 
-    expect(screen.getByRole("link", { name: /Baked Ziti/ })).toHaveTextContent(/8 sv$/);
+    expect(screen.getByRole("link", { name: /Baked Ziti/ })).toHaveTextContent(/8 servings$/);
   });
 });
