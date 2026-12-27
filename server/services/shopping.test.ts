@@ -202,6 +202,39 @@ describe("an item added by hand", () => {
   });
 });
 
+describe("an amount changed after a build", () => {
+  const paprika: ShoppingItemInput = { name: "paprika", quantity: 1, category: "pantry" };
+
+  beforeEach(async () => {
+    await addItem(H, WEEK, paprika, db);
+    await replaceItems(H, WEEK, [chicken, { ...paprika, feedsRecipes: ["fajitas"] }], db);
+  });
+
+  it.each([
+    ["raised in place", () => updateItem(H, WEEK, "paprika", { quantity: 3 }, ["quantity"], db)],
+    ["added again", () => addItem(H, WEEK, { ...paprika, quantity: 3 }, db)],
+  ])("stops a hand-added row reading as the build's when %s", async (_name, change) => {
+    await change();
+
+    await expect(getItem(H, WEEK, "paprika", db)).resolves.toMatchObject({
+      quantity: "3",
+      feedsRecipes: [],
+    });
+  });
+
+  it("keeps the recipes on a hand-added row that is only ticked, and on a plan row", async () => {
+    await updateItem(H, WEEK, "paprika", { purchased: true }, ["purchased"], db);
+    await updateItem(H, WEEK, "chicken-breast_lb", { quantity: 5 }, ["quantity"], db);
+
+    await expect(getItem(H, WEEK, "paprika", db)).resolves.toMatchObject({
+      feedsRecipes: ["fajitas"],
+    });
+    await expect(getItem(H, WEEK, "chicken-breast_lb", db)).resolves.toMatchObject({
+      feedsRecipes: ["fajitas"],
+    });
+  });
+});
+
 describe("a week nobody has planned", () => {
   const UNPLANNED = "2026-W37";
   const paprika: ShoppingItemInput = { name: "paprika", category: "pantry" };

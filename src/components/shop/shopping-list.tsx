@@ -743,7 +743,10 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
   }
 
   function onBumped(itemId: string, quantity: number) {
-    setItems((current) => current.map((row) => (row.id === itemId ? { ...row, quantity } : row)));
+    // Only a manual row is raised in place, and the server clears its recipes when it is.
+    setItems((current) =>
+      current.map((row) => (row.id === itemId ? { ...row, quantity, feedsRecipes: [] } : row)),
+    );
   }
 
   // Derived during render rather than memoised: the React Compiler handles this, and

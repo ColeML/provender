@@ -97,6 +97,12 @@ function toRow(
   };
 }
 
+/**
+ * An amount a person sets on a hand-added row is theirs, not the last build's. Clearing the
+ * recipes a build named on it is what tells the next build to leave that amount alone.
+ */
+const feedsRecipesOnceEdited = sql`case when ${schema.shoppingListItems.source} = 'manual' then '{}'::text[] else ${schema.shoppingListItems.feedsRecipes} end`;
+
 /** Locks the plan row, so the plan cannot be deleted while its items are being written. */
 async function requirePlan(householdId: string, planId: string, db: Queryable) {
   const [plan] = await db
@@ -289,6 +295,7 @@ export async function addItem(
         quantity: row.quantity,
         unit: row.unit,
         category: row.category,
+        feedsRecipes: feedsRecipesOnceEdited,
         estCost: sql`coalesce(excluded.est_cost, ${schema.shoppingListItems.estCost})`,
         updateTime: sql`now()`,
       },
@@ -350,6 +357,7 @@ export async function updateItem(
   if (named.has("quantity")) {
     patch.quantity =
       fields.quantity === null || fields.quantity === undefined ? null : String(fields.quantity);
+    patch.feedsRecipes = feedsRecipesOnceEdited;
   }
 
   const [item] = await db
