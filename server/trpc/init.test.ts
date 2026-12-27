@@ -9,7 +9,7 @@ import { logTrpcError, protectedProcedure, publicProcedure, router } from "./ini
 const testRouter = router({
   prices: router({
     refresh: publicProcedure.query(() => {
-      throw new Error("prices lookup failed");
+      throw new Error("prices lookup failed", { cause: new Error("connection refused") });
     }),
   }),
   savePlan: publicProcedure.input(z.object({ note: z.string() })).mutation(() => {
@@ -61,8 +61,9 @@ describe("tRPC error logging", () => {
 
     const line = loggedLine(error);
 
-    // `api.unhandled_error` carries method, path, message and stack. Same fields, same meaning.
+    // `api.unhandled_error` carries method, path, message, stack and cause. Same fields, same meaning.
     expect(Object.keys(line).sort()).toEqual([
+      "cause",
       "code",
       "event",
       "message",
@@ -78,6 +79,7 @@ describe("tRPC error logging", () => {
       path: "prices.refresh",
       code: "INTERNAL_SERVER_ERROR",
       message: "prices lookup failed",
+      cause: "connection refused",
       stack: expect.stringContaining("prices lookup failed"),
     });
   });

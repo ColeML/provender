@@ -11,7 +11,7 @@ import { weekNotesRoutes } from "@server/api/routes/week-notes";
 import { weatherRoutes } from "@server/api/routes/weather";
 import { recipesRoutes } from "@server/api/routes/recipes";
 import { sharesRoutes } from "@server/api/routes/shares";
-import { logError } from "@server/lib/log";
+import { causeField, logError } from "@server/lib/log";
 import {
   deleteConfigValue,
   getConfig,
@@ -211,15 +211,13 @@ api.onError((error, c) => {
     return apiError(c, HTTP_EXCEPTION_STATUSES[error.status] ?? "INVALID_ARGUMENT", error.message);
   }
 
-  // Hono wraps a thrown non-Error in an Error with no message, so only `cause` says what failed.
-  const cause = error.cause as { message?: unknown; type?: unknown } | null | undefined;
-
   logError("api.unhandled_error", {
     method: c.req.method,
     path: c.req.path,
     message: error.message,
     stack: error.stack ?? "",
-    ...(cause === undefined ? {} : { cause: String(cause?.message || cause?.type || cause) }),
+    // Hono wraps a thrown non-Error in an Error with no message, so only `cause` says what failed.
+    ...causeField(error.cause),
   });
 
   return apiError(c, "INTERNAL", "Something went wrong");

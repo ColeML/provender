@@ -30,6 +30,17 @@ function emit(severity: "warn" | "error", event: string, fields: LogFields) {
   }
 }
 
+/** The `cause` field for an error log line, or no field when nothing caused the error. */
+export function causeField(cause: unknown): LogFields {
+  if (cause === undefined) {
+    return {};
+  }
+
+  const { message, type } = (cause ?? {}) as { message?: unknown; type?: unknown };
+
+  return { cause: String(message || type || cause) };
+}
+
 export function logWarn(event: string, fields: LogFields = {}) {
   emit("warn", event, fields);
 }
