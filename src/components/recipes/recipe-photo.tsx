@@ -11,7 +11,7 @@ interface SourceImageProps extends Omit<ComponentProps<"img">, "src"> {
 const DEFAULT_PHOTO = "/default-recipe.jpg";
 
 /**
- * An image loaded from the site the recipe came from, or a default when it is missing or broken.
+ * The recipe's photo, or a default when it is missing or broken.
  *
  * A plain `<img>`: allowing every host in `next/image` would open this app's optimizer to any image
  * on the web. No referrer is sent, as a shared page's address holds its token.
@@ -51,7 +51,6 @@ export function RecipePhoto({ src, title }: { src: string | null; title: string 
   );
 }
 
-/** Decorative beside the recipe's title. */
 export function RecipeThumbnail({ src }: { src: string | null }) {
   return (
     <span className="bg-muted size-12 shrink-0 overflow-hidden rounded-lg">

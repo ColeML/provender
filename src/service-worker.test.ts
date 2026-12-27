@@ -341,6 +341,15 @@ describe("sw.js", () => {
     );
   });
 
+  it("saves the default photo with the week, since recipe sites' photos never load offline", async () => {
+    network.mockImplementation(async (request) => page(keyOf(request)));
+
+    await saveWeek(["/recipes/rice"]);
+    network.mockImplementation(offline);
+
+    expect((await request("/default-recipe.jpg", { mode: "no-cors" }))?.ok).toBe(true);
+  });
+
   it("drops saved pages and assets the new week no longer links to", async () => {
     network.mockImplementation(async (request) => page(`<script src="${chunkFor(request)}">`));
 

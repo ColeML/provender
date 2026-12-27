@@ -4,6 +4,8 @@
 
 const PAGES = "provender-pages";
 const ASSETS = "provender-assets";
+/** Never fetched again once saved, so a new image needs a new file name. */
+const DEFAULT_PHOTO = "/default-recipe.jpg";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -120,7 +122,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/_next/static/")) {
+  if (url.pathname.startsWith("/_next/static/") || url.pathname === DEFAULT_PHOTO) {
     event.respondWith(cacheFirst(event));
   } else if (!isSavedPage(url)) {
     return;
@@ -161,6 +163,7 @@ async function saveWeek(paths) {
       }
 
       if (signOuts === signOutsAtStart) {
+        assetKeys.add(new URL(DEFAULT_PHOTO, self.location.origin).href);
         await pages.put(keys[index], response);
       }
     }),
