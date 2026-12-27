@@ -1,14 +1,17 @@
 import { householdForSession } from "@server/auth/household";
 import { isoWeekFor, parseIsoWeek, shiftIsoWeek, weekDates } from "@server/lib/iso-week";
+import { householdToday } from "@server/services/today";
 import { listWeekNotes, type WeekNote } from "@server/services/week-notes";
 import { redirect } from "next/navigation";
 
 import { AddNote } from "@/components/notes/add-note";
 import { WeekNoteItem } from "@/components/notes/note-item";
+import { DayLink, dayName } from "@/components/plan/day-link";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Verse } from "@/components/ui/verse";
 import { WeekNav } from "@/components/ui/week-nav";
 import { loginUrl } from "@/lib/login-url";
+import { cn } from "@/lib/utils";
 import { weekRange } from "@/lib/week-range";
 
 import { auth } from "../../../../auth";
@@ -17,17 +20,6 @@ import { auth } from "../../../../auth";
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Notes — Provender" };
-
-const MONTH_DAY = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-  timeZone: "UTC",
-});
-const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
-
-function utcDate(date: string) {
-  return new Date(`${date}T00:00:00Z`);
-}
 
 export default async function Notes({
   searchParams,
@@ -52,13 +44,16 @@ export default async function Notes({
   const dates = parsedWeek === undefined ? [] : weekDates(parsedWeek);
   const isNextWeek = weekId === nextWeek;
 
-  const notes = await listWeekNotes(householdId, weekId);
+  const [notes, householdDate] = await Promise.all([
+    listWeekNotes(householdId, weekId),
+    householdToday(householdId),
+  ]);
 
   return (
-    <main className="mx-auto max-w-2xl p-4">
+    <main className="mx-auto max-w-2xl p-4 pb-16">
       {isNextWeek ? <p className="text-accent text-sm font-medium">Next week</p> : null}
 
-      <div className="flex flex-wrap items-baseline gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3">
         <h1 className="font-display text-2xl font-semibold">
           Notes for {weekRange(dates, today.getUTCFullYear())}
         </h1>
@@ -79,7 +74,7 @@ export default async function Notes({
           Nothing noted for this week.
         </EmptyState>
       ) : (
-        <NoteGroups weekId={weekId} notes={notes} dates={dates} />
+        <NoteGroups weekId={weekId} notes={notes} dates={dates} today={householdDate} />
       )}
     </main>
   );
@@ -89,10 +84,13 @@ function NoteGroups({
   weekId,
   notes,
   dates,
+  today,
 }: {
   weekId: string;
   notes: WeekNote[];
   dates: string[];
+  /** Today in the household's time zone, as `YYYY-MM-DD`. */
+  today: string;
 }) {
   const groups = [null, ...dates]
     .map((date) => ({ date, notes: notes.filter((note) => note.date === date) }))
@@ -100,27 +98,33 @@ function NoteGroups({
 
   return (
     <div className="mt-6 space-y-6">
-      {groups.map((group) => {
-        const headingId = `notes-${group.date ?? "any"}`;
-
-        return (
-          <section key={headingId} aria-labelledby={headingId}>
-            <h2 id={headingId} className="text-muted-foreground text-xs">
-              {group.date === null
-                ? "Any day"
-                : `${WEEKDAY.format(utcDate(group.date))}, ${MONTH_DAY.format(utcDate(group.date))}`}
+      {groups.map((group) => (
+        <section
+          key={group.date ?? "any"}
+          aria-current={group.date === today ? "date" : undefined}
+          aria-label={group.date === null ? "Any day" : dayName(group.date)}
+          className={cn(
+            "flex gap-3",
+            group.date !== null && group.date < today && "text-muted-foreground",
+          )}
+        >
+          {group.date === null ? (
+            <h2 className="flex h-14 w-12 shrink-0 items-center justify-center text-center text-xs">
+              Any day
             </h2>
+          ) : (
+            <DayLink date={group.date} isToday={group.date === today} />
+          )}
 
-            <ul className="divide-border border-border mt-1 divide-y border-t">
-              {group.notes.map((note) => (
-                <li key={note.id}>
-                  <WeekNoteItem weekId={weekId} dates={dates} note={note} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+          <ul className="min-w-0 flex-1 space-y-3">
+            {group.notes.map((note) => (
+              <li key={note.id}>
+                <WeekNoteItem weekId={weekId} dates={dates} note={note} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

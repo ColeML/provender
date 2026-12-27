@@ -51,7 +51,7 @@ export function RecipeLibrary({ recipes }: { recipes: LibraryRecipe[] }) {
   const found = useMemo(() => recipes.filter((recipe) => matches(recipe, query)), [recipes, query]);
 
   return (
-    <main className="mx-auto max-w-2xl p-4">
+    <main className="mx-auto max-w-2xl p-4 pb-16">
       <h1 className="font-display text-2xl font-semibold">Recipes</h1>
 
       <label className="mt-4 block">
@@ -75,38 +75,36 @@ export function RecipeLibrary({ recipes }: { recipes: LibraryRecipe[] }) {
       {found.length === 0 ? (
         <NothingToList query={recipes.length === 0 ? undefined : query} />
       ) : (
-        <ul className="divide-border mt-4 divide-y">
+        <ul className="mt-6 space-y-6">
           {found.map((recipe) => (
             <li key={recipe.recipeId}>
               <Link
                 href={`/recipes/${recipe.recipeId}`}
-                className="hover:bg-muted flex min-h-14 items-center gap-3 py-3"
+                className="focus-visible:ring-ring flex min-h-14 items-center gap-3 rounded-sm focus-visible:ring-3 focus-visible:outline-none"
               >
-                <RecipeThumbnail src={recipe.imageUrl} />
-
                 <span className="min-w-0 flex-1">
-                  <span className="block text-base">{recipe.title}</span>
-
+                  <span className="block text-lg leading-snug font-semibold">{recipe.title}</span>{" "}
+                  <span className="text-muted-foreground block text-sm tabular-nums">
+                    {recipe.rating === null ? null : (
+                      <>
+                        <Star aria-hidden className="mr-0.5 inline size-3.5 align-[-0.125em]" />
+                        <span className="sr-only">rated </span>
+                        {recipe.rating}
+                        <span className="sr-only"> of 5, </span>
+                        <span aria-hidden> · </span>
+                      </>
+                    )}
+                    {recipe.baseServings} {recipe.baseServings === 1 ? "serving" : "servings"}
+                    {recipe.totalMin === null ? null : ` · ${recipe.totalMin} min`}
+                  </span>
                   {recipe.tags.length === 0 ? null : (
-                    <span className="text-muted-foreground block truncate text-xs">
+                    <span className="text-muted-foreground block truncate text-sm">
                       {recipe.tags.join(" · ")}
                     </span>
                   )}
                 </span>
 
-                <span className="text-muted-foreground flex shrink-0 items-center font-mono text-xs">
-                  {recipe.rating === null ? null : (
-                    <>
-                      <Star aria-hidden className="size-3" />
-                      <span className="sr-only">rated </span>
-                      {recipe.rating}
-                      <span className="sr-only"> of 5, </span>
-                      <span aria-hidden>&nbsp;·&nbsp;</span>
-                    </>
-                  )}
-                  {recipe.baseServings} sv
-                  {recipe.totalMin === null ? "" : ` · ${recipe.totalMin}m`}
-                </span>
+                <RecipeThumbnail src={recipe.imageUrl} />
               </Link>
             </li>
           ))}

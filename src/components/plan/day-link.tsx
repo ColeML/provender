@@ -14,7 +14,7 @@ export function dayName(date: string) {
   return `${WEEKDAY.format(utc(date))}, ${DATE.format(utc(date))}`;
 }
 
-/** The date beside a day's meals, linking to that day. Today's is the one filled block. */
+/** The date beside a day's row, linking to that day. Today's is the one filled block. */
 export function DayLink({ date, isToday }: { date: string; isToday: boolean }) {
   return (
     <h2 className="shrink-0">

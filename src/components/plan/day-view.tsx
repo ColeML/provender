@@ -3,6 +3,8 @@ import type { WeekPlanDay } from "@server/services/week-plan";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { RecipeThumbnail } from "@/components/recipes/recipe-photo";
+
 export interface DayWeather {
   high: number | null;
   low: number | null;
@@ -134,13 +136,15 @@ function Meal({ slot }: { slot: WeekPlanDay }) {
   const meta = mealMeta(slot, dishes, potluck);
 
   return (
-    <section aria-label={label} className="border-border mt-8 border-t pt-6">
+    <section aria-label={label} className="mt-10">
       <h2 className="text-xl font-semibold">
         {label}
         {potluck ? <span className="text-muted-foreground font-normal">{" · potluck"}</span> : null}
       </h2>
 
-      {meta === "" ? null : <p className="text-muted-foreground mt-1 text-sm">{meta}</p>}
+      {meta === "" ? null : (
+        <p className="text-muted-foreground mt-1 text-sm tabular-nums">{meta}</p>
+      )}
 
       {potluck ? (
         <p className="mt-1 text-sm">No main — the meal is what you are bringing.</p>
@@ -149,26 +153,29 @@ function Meal({ slot }: { slot: WeekPlanDay }) {
       {dishes.length === 0 ? (
         <p className="mt-4 text-base">This meal is planned, but no dishes are chosen yet.</p>
       ) : (
-        <ul className="divide-border mt-4 divide-y">
+        <ul className="mt-4 space-y-6">
           {dishes.map((dish, position) => (
             // Keyed by position: nothing stops a meal from listing the same recipe as its side
             // and again as an extra, and the list is never reordered or edited in place.
             <li key={`${position}-${dish.recipe.recipeId}`}>
               <Link
                 href={`/recipes/${dish.recipe.recipeId}`}
-                className="flex min-h-11 items-center justify-between gap-3 py-3"
+                className="focus-visible:ring-ring flex min-h-14 items-center gap-3 rounded-sm focus-visible:ring-3 focus-visible:outline-none"
               >
-                <span className="min-w-0">
-                  <span className="text-muted-foreground block text-xs">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-lg leading-snug font-semibold">
+                    {dish.recipe.title}
+                  </span>{" "}
+                  <span className="text-muted-foreground block text-sm tabular-nums">
                     {/* "Side" on a potluck contradicts the heading saying there is no main. */}
-                    {potluck ? "Bringing" : dish.role}
+                    <span>{potluck ? "Bringing" : dish.role}</span>
+                    {dish.recipe.totalMin === null ? null : ` · ${dish.recipe.totalMin} min`}
                   </span>
-                  <span className="text-lg">{dish.recipe.title}</span>
                 </span>
 
-                <span className="text-muted-foreground shrink-0 font-mono text-xs">
-                  {dish.recipe.totalMin === null ? "" : `${dish.recipe.totalMin} min`}
-                </span>
+                {dish.recipe.imageUrl === null ? null : (
+                  <RecipeThumbnail src={dish.recipe.imageUrl} />
+                )}
               </Link>
             </li>
           ))}
