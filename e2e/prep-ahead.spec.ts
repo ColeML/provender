@@ -67,6 +67,8 @@ test("adds, edits and removes a prep-ahead task, and shows it read-only on the s
 }) => {
   await page.goto(`/recipes/${RECIPE}`);
 
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+
   // No tasks: an add control and no empty heading.
   await expect(page.getByRole("heading", { name: "Prep ahead" })).toHaveCount(0);
   await page.getByRole("button", { name: "Add prep ahead" }).click();
@@ -98,6 +100,7 @@ test("adds, edits and removes a prep-ahead task, and shows it read-only on the s
   await expect(visitor.getByRole("main").getByRole("button")).toHaveCount(0);
   await stranger.close();
 
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("button", { name: "Remove task: Marinate the chicken overnight." }).click();
   await expect(page.getByRole("heading", { name: "Prep ahead" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Add prep ahead" })).toBeFocused();
