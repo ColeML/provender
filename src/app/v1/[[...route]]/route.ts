@@ -1,5 +1,5 @@
 import { api } from "@server/api/app";
-import { handle } from "hono/vercel";
+import { handle } from "@hono/vercel";
 
 export const GET = handle(api);
 export const POST = handle(api);

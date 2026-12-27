@@ -11,7 +11,7 @@ import { weekNotesRoutes } from "@server/api/routes/week-notes";
 import { weatherRoutes } from "@server/api/routes/weather";
 import { recipesRoutes } from "@server/api/routes/recipes";
 import { sharesRoutes } from "@server/api/routes/shares";
-import { logError } from "@server/lib/log";
+import { causeField, logError } from "@server/lib/log";
 import {
   deleteConfigValue,
   getConfig,
@@ -216,6 +216,8 @@ api.onError((error, c) => {
     path: c.req.path,
     message: error.message,
     stack: error.stack ?? "",
+    // Hono wraps a thrown non-Error in an Error with no message, so only `cause` says what failed.
+    ...causeField(error.cause),
   });
 
   return apiError(c, "INTERNAL", "Something went wrong");

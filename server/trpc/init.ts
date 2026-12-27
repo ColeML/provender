@@ -1,6 +1,6 @@
 import "server-only";
 
-import { logError, logWarn } from "@server/lib/log";
+import { causeField, logError, logWarn } from "@server/lib/log";
 import { initTRPC, TRPCError } from "@trpc/server";
 import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import superjson from "superjson";
@@ -65,8 +65,8 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
  * severity split is the one `/v1` already makes: a refused caller is a `warn`, a request that
  * threw is the deployment's fault and an `error`.
  *
- * Only the error's own code, message and stack reach the log. The input never does, because it is
- * whatever the caller sent.
+ * Only the error's own code, message, stack and cause reach the log. The input never does, because
+ * it is whatever the caller sent.
  */
 export function logTrpcError({
   error,
@@ -98,5 +98,7 @@ export function logTrpcError({
     ...where,
     message: error.message,
     stack: error.stack ?? "",
+    // `error.cause` is what the procedure threw, and its message is already `error.message`.
+    ...causeField(error.cause?.cause),
   });
 }
