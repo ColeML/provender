@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestDb } from "@server/db/testing";
 import type { Database } from "@server/db";
 
 let testDb: Database;
+let close: () => Promise<void>;
 
 vi.mock("@server/db", async () => {
   const actual = await vi.importActual<typeof import("@server/db")>("@server/db");
@@ -33,12 +34,16 @@ function send(method: string, path: string, body?: unknown) {
 }
 
 beforeEach(async () => {
-  ({ db: testDb } = await createTestDb());
+  ({ db: testDb, close } = await createTestDb());
   await setConfigValue("loewer", "default_budget", "120", testDb);
 
   for (const id of ["fajitas", "pico"]) {
     await createRecipe("loewer", id, { title: id, baseServings: 8 }, [], testDb);
   }
+});
+
+afterEach(async () => {
+  await close();
 });
 
 describe("POST /v1/plans", () => {

@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestDb } from "@server/db/testing";
 import type { Database } from "@server/db";
 
 let testDb: Database;
+let close: () => Promise<void>;
 
 vi.mock("@server/db", async () => {
   const actual = await vi.importActual<typeof import("@server/db")>("@server/db");
@@ -36,9 +37,13 @@ const householdId = "loewer";
 const session = { user: { name: "Household" }, expires: "2099-01-01" };
 
 beforeEach(async () => {
-  ({ db: testDb } = await createTestDb());
+  ({ db: testDb, close } = await createTestDb());
   await setConfigValue(householdId, "people", "4", testDb);
   await setConfigValue(householdId, "default_budget", "120", testDb);
+});
+
+afterEach(async () => {
+  await close();
 });
 
 describe("GET /v1/config", () => {

@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestDb } from "@server/db/testing";
 import type { Database } from "@server/db";
 
 let testDb: Database;
+let close: () => Promise<void>;
 
 // A getter, not a value: the module is imported once but each service call reads `db` again, so
 // every test gets the database created in its own beforeEach.
@@ -62,7 +63,11 @@ function post(path: string, body: unknown) {
 }
 
 beforeEach(async () => {
-  ({ db: testDb } = await createTestDb());
+  ({ db: testDb, close } = await createTestDb());
+});
+
+afterEach(async () => {
+  await close();
 });
 
 describe("POST /v1/recipes", () => {

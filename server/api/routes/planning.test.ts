@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestDb } from "@server/db/testing";
 import type { Database } from "@server/db";
 
 let testDb: Database;
+let close: () => Promise<void>;
 
 vi.mock("@server/db", async () => {
   const actual = await vi.importActual<typeof import("@server/db")>("@server/db");
@@ -33,7 +34,11 @@ function post(path: string, body: unknown) {
 }
 
 beforeEach(async () => {
-  ({ db: testDb } = await createTestDb());
+  ({ db: testDb, close } = await createTestDb());
+});
+
+afterEach(async () => {
+  await close();
 });
 
 describe("GET /v1/planning/rotation", () => {

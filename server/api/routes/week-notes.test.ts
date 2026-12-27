@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestDb } from "@server/db/testing";
 import { schema, type Database } from "@server/db";
 
 let testDb: Database;
+let close: () => Promise<void>;
 
 // A getter, not a value — see the note in `recipes.test.ts`.
 vi.mock("@server/db", async () => {
@@ -47,7 +48,11 @@ async function addNote(body: unknown, week = "2026-W42") {
 }
 
 beforeEach(async () => {
-  ({ db: testDb } = await createTestDb());
+  ({ db: testDb, close } = await createTestDb());
+});
+
+afterEach(async () => {
+  await close();
 });
 
 describe("POST /v1/weeks/{week}/notes", () => {

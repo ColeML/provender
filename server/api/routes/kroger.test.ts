@@ -4,6 +4,7 @@ import { createTestDb } from "@server/db/testing";
 import type { Database } from "@server/db";
 
 let testDb: Database;
+let close: () => Promise<void>;
 
 vi.mock("@server/db", async () => {
   const actual = await vi.importActual<typeof import("@server/db")>("@server/db");
@@ -47,14 +48,15 @@ function mockFetch(...responses: unknown[]) {
 }
 
 beforeEach(async () => {
-  ({ db: testDb } = await createTestDb());
+  ({ db: testDb, close } = await createTestDb());
   clearTokenCache();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   clearTokenCache();
+  await close();
 });
 
 describe("GET /v1/kroger/prices", () => {
