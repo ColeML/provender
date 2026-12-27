@@ -1,11 +1,13 @@
 import "server-only";
 
 import { db as defaultDb, schema, type Database, type Queryable } from "@server/db";
+import { isoWeekFor, parseIsoWeek } from "@server/lib/iso-week";
 import { slug } from "@server/lib/slug";
 import { and, asc, eq, notInArray, sql } from "drizzle-orm";
 
-import { PlanNotFoundError } from "./plans";
+import { currentOrLatestPlan, InvalidPlanIdError, PlanNotFoundError, type Plan } from "./plans";
 import { routeToStore, storeRouting } from "./stores";
+import { householdToday } from "./today";
 
 /**
  * The shopping list for a week.
@@ -95,11 +97,13 @@ function toRow(
   };
 }
 
-async function requirePlan(householdId: string, planId: string, db: Database) {
+/** Locks the plan row, so the plan cannot be deleted while its items are being written. */
+async function requirePlan(householdId: string, planId: string, db: Queryable) {
   const [plan] = await db
     .select({ id: schema.plans.id })
     .from(schema.plans)
-    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)));
+    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
+    .for("share");
 
   if (!plan) {
     throw new PlanNotFoundError(planId);
@@ -124,6 +128,29 @@ export async function listItems(householdId: string, planId: string, db: Queryab
 }
 
 /**
+ * The week `/shop` opens on, and its plan when it has one.
+ *
+ * This week wins over the latest plan as soon as it has items, planned or not. Otherwise what was
+ * added ahead of planning would sit behind last week's list until the week is planned.
+ */
+export async function shoppingWeek(
+  householdId: string,
+  db: Database = defaultDb,
+): Promise<{ planId: string; plan: Plan | undefined }> {
+  const today = await householdToday(householdId, db);
+  const thisWeek = isoWeekFor(today);
+  const plan = await currentOrLatestPlan(householdId, db, today);
+
+  if (plan === undefined || plan.id === thisWeek) {
+    return { planId: thisWeek, plan };
+  }
+
+  const items = await listItems(householdId, thisWeek, db);
+
+  return items.length > 0 ? { planId: thisWeek, plan: undefined } : { planId: plan.id, plan };
+}
+
+/**
  * Replace the plan's items, keeping what the shopper has done and what they added.
  *
  * Two things survive: `purchased` and `haveAlready` on any item still called for — because the row
@@ -137,8 +164,6 @@ export async function replaceItems(
   inputs: ShoppingItemInput[],
   db: Database = defaultDb,
 ) {
-  await requirePlan(householdId, planId, db);
-
   const routing = await storeRouting(householdId, db);
   const rows = inputs.map((input, index) =>
     toRow(householdId, planId, input, index, routeToStore(routing, input.name, input.storeId)),
@@ -159,6 +184,8 @@ export async function replaceItems(
   }
 
   return db.transaction(async (tx) => {
+    await requirePlan(householdId, planId, tx);
+
     const planScope = and(
       eq(schema.shoppingListItems.householdId, householdId),
       eq(schema.shoppingListItems.planId, planId),
@@ -208,14 +235,20 @@ export async function replaceItems(
   });
 }
 
-/** Add one item by hand. It survives every rebuild — that is what `manual` means. */
+/**
+ * Add one item by hand. It survives every rebuild — that is what `manual` means.
+ *
+ * The week does not have to be planned yet.
+ */
 export async function addItem(
   householdId: string,
   planId: string,
   input: ShoppingItemInput,
   db: Database = defaultDb,
 ) {
-  await requirePlan(householdId, planId, db);
+  if (!parseIsoWeek(planId)) {
+    throw new InvalidPlanIdError(planId);
+  }
 
   const [existing, routing] = await Promise.all([
     listItems(householdId, planId, db),

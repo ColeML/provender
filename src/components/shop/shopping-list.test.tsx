@@ -476,6 +476,18 @@ describe("the shopping list", () => {
     expect(screen.getByText(/not planned yet/i)).toBeInTheDocument();
     expect(screen.getByText("Philippians 4:19 · CSB")).toBeInTheDocument();
   });
+
+  it("takes an item for a week that is not planned", async () => {
+    addItemFn.mockResolvedValue(row({ id: "paprika", name: "paprika", category: "pantry" }));
+    const user = renderList([], null, { planId: "2026-W44", planned: false });
+
+    await user.click(screen.getByRole("button", { name: "+ Add item" }));
+    await user.type(screen.getByLabelText("Item"), "paprika{Enter}");
+
+    expect(await screen.findByRole("checkbox", { name: /paprika/ })).toBeInTheDocument();
+    expect(screen.queryByText(/not planned yet/i)).toBeNull();
+    expect(addItemFn.mock.calls[0]?.[0]).toMatchObject({ planId: "2026-W44" });
+  });
 });
 
 describe("the verse at the foot of a finished list", () => {
@@ -593,9 +605,8 @@ describe("switching weeks", () => {
   }
 
   /**
-   * A soft navigation between two planned weeks re-renders the same `List` instance, so state
-   * seeded from props at mount goes stale. Only reproducible between two *planned* weeks: an
-   * unplanned week renders the other branch and remounts the list on the way back.
+   * A soft navigation between two weeks re-renders the same `List` instance, so state seeded from
+   * props at mount goes stale.
    */
   it("replaces the items when the week changes", () => {
     const { rerender } = renderWeek("2026-W39", [item({ id: "a", name: "Tuna" })]);
@@ -887,12 +898,6 @@ describe("adding something the plan did not call for", () => {
       { planId: "2026-W36", itemId: "dish-soap" },
       expect.anything(),
     );
-  });
-
-  it("is not offered on a week nobody has planned", () => {
-    renderList([], 120, { planned: false });
-
-    expect(screen.queryByRole("button", { name: "+ Add item" })).toBeNull();
   });
 });
 

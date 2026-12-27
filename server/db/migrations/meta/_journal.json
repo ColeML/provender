@@ -155,6 +155,13 @@
       "when": 1796105934005,
       "tag": "0021_add_ingredient_group",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798336163456,
+      "tag": "0022_unplanned_week_items",
+      "breakpoints": true
     }
   ]
 }

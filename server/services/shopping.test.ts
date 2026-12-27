@@ -1,9 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestDb } from "@server/db/testing";
 import type { Database } from "@server/db";
 import { setConfigValue } from "@server/services/config";
-import { createPlan, PlanNotFoundError } from "@server/services/plans";
+import {
+  createPlan,
+  deletePlan,
+  InvalidPlanIdError,
+  PlanNotFoundError,
+} from "@server/services/plans";
 
 import {
   addItem,
@@ -15,6 +20,7 @@ import {
   ManualItemOnlyError,
   replaceItems,
   ShoppingItemNotFoundError,
+  shoppingWeek,
   updateItem,
   type ShoppingItemInput,
 } from "./shopping";
@@ -193,6 +199,71 @@ describe("an item added by hand", () => {
 
     expect(items.filter((item) => item.name === "brown sugar")).toHaveLength(1);
     expect((await getItem(H, WEEK, "brown-sugar_bag", db)).quantity).toBe("2");
+  });
+});
+
+describe("a week nobody has planned", () => {
+  const UNPLANNED = "2026-W37";
+  const paprika: ShoppingItemInput = { name: "paprika", category: "pantry" };
+
+  it("keeps an item added ahead through planning and the first build, in that week only", async () => {
+    await addItem(H, UNPLANNED, paprika, db);
+    await createPlan(H, UNPLANNED, 120, db);
+
+    const built = await replaceItems(H, UNPLANNED, [chicken], db);
+
+    expect(built.map((item) => item.name).sort()).toEqual(["chicken breast", "paprika"]);
+    await expect(listItems(H, WEEK, db)).resolves.toEqual([]);
+  });
+
+  it("refuses an id that is not an ISO week", async () => {
+    await expect(addItem(H, "2026-W99", paprika, db)).rejects.toBeInstanceOf(InvalidPlanIdError);
+  });
+
+  it("keeps only the items added by hand when its plan is deleted", async () => {
+    await createPlan(H, UNPLANNED, 120, db);
+    await replaceItems(H, UNPLANNED, [peppers], db);
+    await addItem(H, WEEK, paprika, db);
+    // The build names a recipe on the hand-added row, which must not outlive the plan.
+    await replaceItems(H, WEEK, [chicken, { ...paprika, feedsRecipes: ["fajitas"] }], db);
+
+    await deletePlan(H, WEEK, db);
+
+    await expect(listItems(H, WEEK, db)).resolves.toMatchObject([
+      { name: "paprika", feedsRecipes: [] },
+    ]);
+    await expect(listItems(H, UNPLANNED, db)).resolves.toMatchObject([{ name: "bell peppers" }]);
+  });
+});
+
+describe("shoppingWeek", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // Tuesday of W37, the week after the one planned above.
+    vi.setSystemTime(new Date("2026-09-08T17:00:00Z"));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("falls back to the latest plan while this week has neither a plan nor items", async () => {
+    await expect(shoppingWeek(H, db)).resolves.toMatchObject({
+      planId: WEEK,
+      plan: { id: WEEK },
+    });
+  });
+
+  it("opens on this week once it has items, though it is not planned", async () => {
+    await addItem(H, "2026-W37", { name: "paprika", category: "pantry" }, db);
+
+    await expect(shoppingWeek(H, db)).resolves.toEqual({ planId: "2026-W37", plan: undefined });
+  });
+
+  it("names this week for a household that has planned nothing", async () => {
+    await deletePlan(H, WEEK, db);
+
+    await expect(shoppingWeek(H, db)).resolves.toEqual({ planId: "2026-W37", plan: undefined });
   });
 });
 

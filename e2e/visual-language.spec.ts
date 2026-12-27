@@ -44,10 +44,10 @@ test("draws an unplanned week as a blank page, not an error", async ({ page }) =
   await expect(page.getByText(/Ask Claude Code to plan it/)).toBeVisible();
 });
 
-test("says there is nothing to buy when no week is planned", async ({ page }) => {
+test("invites items on the shopping list when no week is planned", async ({ page }) => {
   await page.goto("/shop");
 
-  await expect(page.getByText(/That week is not planned yet/)).toBeVisible();
+  await expect(page.getByText(/Not planned yet\. Add anything/)).toBeVisible();
 });
 
 /**

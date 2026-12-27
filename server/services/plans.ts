@@ -364,15 +364,42 @@ export async function updatePlan(
   return plan;
 }
 
+/**
+ * Delete the week and the shopping items it called for. Items added by hand stay on the list, but
+ * a rebuild may have named recipes on them, and those are cleared.
+ */
 export async function deletePlan(householdId: string, planId: string, db: Database = defaultDb) {
-  const deleted = await db
-    .delete(schema.plans)
-    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
-    .returning({ id: schema.plans.id });
+  await db.transaction(async (tx) => {
+    // The plan goes first: a rebuild holds a lock on its row, so this waits for one in progress
+    // and the second delete sees the items it wrote.
+    const deleted = await tx
+      .delete(schema.plans)
+      .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
+      .returning({ id: schema.plans.id });
 
-  if (deleted.length === 0) {
-    throw new PlanNotFoundError(planId);
-  }
+    if (deleted.length === 0) {
+      throw new PlanNotFoundError(planId);
+    }
+
+    await tx
+      .delete(schema.shoppingListItems)
+      .where(
+        and(
+          eq(schema.shoppingListItems.householdId, householdId),
+          eq(schema.shoppingListItems.planId, planId),
+          eq(schema.shoppingListItems.source, "plan"),
+        ),
+      );
+    await tx
+      .update(schema.shoppingListItems)
+      .set({ feedsRecipes: [], updateTime: sql`now()` })
+      .where(
+        and(
+          eq(schema.shoppingListItems.householdId, householdId),
+          eq(schema.shoppingListItems.planId, planId),
+        ),
+      );
+  });
 }
 
 /** A validated day and the recipe rows it will write. */

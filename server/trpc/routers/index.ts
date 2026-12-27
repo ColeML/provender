@@ -17,7 +17,7 @@ import {
   KrogerUnavailableError,
 } from "@server/services/kroger";
 import { listHistory } from "@server/services/history";
-import { currentOrLatestPlan, deletePlanDay, getPlan, setPlanDay } from "@server/services/plans";
+import { deletePlanDay, getPlan, InvalidPlanIdError, setPlanDay } from "@server/services/plans";
 import { weekPlan } from "@server/services/week-plan";
 import { listPrices } from "@server/services/prices";
 import {
@@ -34,6 +34,7 @@ import {
   deleteItem,
   estimatedTotal,
   listItems,
+  shoppingWeek,
   updateItem,
 } from "@server/services/shopping";
 import {
@@ -89,6 +90,15 @@ function rejectBadNote(error: unknown): never {
   }
 
   throw error;
+}
+
+/** The same mapping for a shopping item: a week that is not one, or a bad store. */
+function rejectBadItem(error: unknown): never {
+  if (error instanceof InvalidPlanIdError) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: error.message, cause: error });
+  }
+
+  return rejectBadStore(error);
 }
 
 /** The same mapping for stores: a name taken, or a store that is not there. */
@@ -231,17 +241,12 @@ export const appRouter = router({
       }),
     /** What the /shop screen loads: the week to shop for, and its list. */
     current: protectedProcedure.query(async ({ ctx }) => {
-      const plan = await currentOrLatestPlan(ctx.householdId, ctx.db);
-
-      if (!plan) {
-        return { planId: null, budgetTarget: null, items: [], estimatedTotal: 0 };
-      }
-
-      const items = await listItems(ctx.householdId, plan.id, ctx.db);
+      const { planId, plan } = await shoppingWeek(ctx.householdId, ctx.db);
+      const items = await listItems(ctx.householdId, planId, ctx.db);
 
       return {
-        planId: plan.id,
-        budgetTarget: plan.budgetTarget === null ? null : Number(plan.budgetTarget),
+        planId,
+        budgetTarget: plan?.budgetTarget ? Number(plan.budgetTarget) : null,
         items,
         estimatedTotal: estimatedTotal(items),
       };
@@ -272,7 +277,7 @@ export const appRouter = router({
             storeId: input.storeId,
           },
           ctx.db,
-        ).catch(rejectBadStore),
+        ).catch(rejectBadItem),
       ),
     /** Only a manual item — the service refuses a plan item, which a rebuild would re-add. */
     deleteItem: protectedProcedure

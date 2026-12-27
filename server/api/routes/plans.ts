@@ -231,7 +231,8 @@ plansRoutes.openapi(
   createRoute({
     method: "delete",
     path: "/plans/{plan}",
-    summary: "Delete a plan and its days",
+    summary: "Delete a plan, its days, and the shopping items it called for",
+    description: "Shopping items added by hand stay on the week's list.",
     request: { params: PlanParam },
     responses: {
       200: { description: "Deleted", content: { "application/json": { schema: z.object({}) } } },

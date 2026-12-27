@@ -1,7 +1,7 @@
 import { apiError } from "@server/api/errors";
 import type { ApiEnv } from "@server/api/middleware/bearer";
 import { CategorySchema } from "@server/api/schemas";
-import { PlanNotFoundError } from "@server/services/plans";
+import { InvalidPlanIdError, PlanNotFoundError } from "@server/services/plans";
 import { UnknownStoreError } from "@server/services/stores";
 import {
   addItem,
@@ -119,7 +119,11 @@ function shoppingError(c: Parameters<typeof apiError>[0], error: unknown) {
     return apiError(c, "FAILED_PRECONDITION", error.message);
   }
 
-  if (error instanceof DuplicateItemError || error instanceof UnknownStoreError) {
+  if (
+    error instanceof DuplicateItemError ||
+    error instanceof UnknownStoreError ||
+    error instanceof InvalidPlanIdError
+  ) {
     return apiError(c, "INVALID_ARGUMENT", error.message);
   }
 
@@ -207,7 +211,8 @@ shoppingRoutes.openapi(
     path: "/plans/{plan}/shoppingList/items",
     summary: "Add something no recipe calls for",
     description:
-      "A new item is marked `manual` and survives every rebuild. A name and unit already on the " +
+      "The week does not have to be planned yet. A new item is marked `manual` and survives " +
+      "every rebuild. A name and unit already on the " +
       "list adjusts that row rather than failing, and a row the plan owns stays the plan's — " +
       "otherwise it would outlive the recipe that called for it.",
     request: {
@@ -216,7 +221,7 @@ shoppingRoutes.openapi(
     },
     responses: {
       200: { description: "The item", content: { "application/json": { schema: ItemSchema } } },
-      ...ERRORS,
+      400: { description: "The week is not an ISO week, or the item names an unknown store" },
     },
   }),
   async (c) => {

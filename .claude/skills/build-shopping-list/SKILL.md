@@ -11,6 +11,7 @@ The API stores the list. You do the merging, the aisles, and the prices.
 
 ```bash
 ./scripts/prov GET /plans/<plan>          # e.g. 2026-W37
+./scripts/prov GET /plans/<plan>/shoppingList   # `source: manual` items were added by hand
 ./scripts/prov GET /config                # pantry_staples
 ./scripts/prov GET /stores                # where the household shops, and what each is for
 ./scripts/prov GET /ingredientStores      # ingredients the household buys at a particular store
@@ -49,6 +50,18 @@ Quantities are already at the servings that will be cooked. Do not re-scale them
   - **Merging.** The same size from two recipes is summed. Two different sizes stay two lines,
     since they are different products. A recipe that gives no size takes the size another recipe
     gives for the same product, so one product does not split into a sized and an unsized line.
+
+**Check each line against the `manual` items already on the list.** The household can add these
+before the week is planned, usually because they ran out. One with `feedsRecipes` set was updated by
+an earlier build and holds that build's amount: write its line again with the current amount. For
+the rest:
+
+- **The hand-added item covers it** → leave the line out. A hand-added `paprika` with no quantity
+  covers the 2 tsp a recipe needs, and a `jar (2 oz)` line would put paprika on the list twice.
+- **The recipes need more than it covers** → write the line with the recipes' amount. Under the
+  same name and unit it updates the hand-added row; otherwise it is a second row. A `purchased` item
+  keeps its tick, so say in the report how much more to buy.
+- **An item named `<ingredient>, extra`** is bought on top of the recipes, so it covers nothing.
 
 Two lines that resolve to the same name and unit are rejected as a duplicate — merge them before
 writing.
@@ -101,5 +114,6 @@ id; an unknown one is refused, so use ids from `/stores`.
 
 Item count, estimated total against the plan's `budgetTarget`, and — when it is over — which lines
 are driving it. When the list spans stores, give each store's item count and subtotal, and say
-why any store got lines its notes or rules did not call for. Say the list is at `/shop`, where it
-can be narrowed to one store.
+why any store got lines its notes or rules did not call for. Name each hand-added item that
+overlaps a recipe and what you did about it, and any that has no price and so is missing from the
+total. Say the list is at `/shop`, where it can be narrowed to one store.

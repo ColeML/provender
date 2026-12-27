@@ -1,7 +1,7 @@
 import { householdForSession } from "@server/auth/household";
-import { isoWeekFor, parseIsoWeek } from "@server/lib/iso-week";
-import { currentOrLatestPlan, findPlan } from "@server/services/plans";
-import { listItems } from "@server/services/shopping";
+import { parseIsoWeek } from "@server/lib/iso-week";
+import { findPlan } from "@server/services/plans";
+import { listItems, shoppingWeek } from "@server/services/shopping";
 import { listStores } from "@server/services/stores";
 import { redirect } from "next/navigation";
 
@@ -24,20 +24,16 @@ export default async function Shop({ searchParams }: { searchParams: Promise<{ w
 
   const householdId = householdForSession(session);
   const { week } = await searchParams;
-  const currentPlanId = isoWeekFor(new Date().toISOString().slice(0, 10));
 
   // `?week=` is user-editable, so a typo falls back to the default view rather than stranding the
   // reader on a week the nav cannot step out of.
   const asked = week !== undefined && parseIsoWeek(week) !== undefined ? week : undefined;
-  const plan =
+  const { planId, plan } =
     asked === undefined
-      ? await currentOrLatestPlan(householdId)
-      : await findPlan(householdId, asked);
-
-  // A week nobody has planned still names itself, so the nav can step back out of it.
-  const planId = asked ?? plan?.id ?? currentPlanId;
+      ? await shoppingWeek(householdId)
+      : { planId: asked, plan: await findPlan(householdId, asked) };
   const [items, stores] = await Promise.all([
-    plan ? listItems(householdId, plan.id) : [],
+    listItems(householdId, planId),
     listStores(householdId),
   ]);
 
@@ -45,7 +41,7 @@ export default async function Shop({ searchParams }: { searchParams: Promise<{ w
     <ShoppingList
       planId={planId}
       atDefault={asked === undefined}
-      planned={plan !== undefined && plan !== null}
+      planned={plan !== undefined}
       budgetTarget={
         plan?.budgetTarget === undefined || plan?.budgetTarget === null
           ? null

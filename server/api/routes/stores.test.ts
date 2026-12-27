@@ -74,6 +74,20 @@ describe("/v1/stores", () => {
   });
 });
 
+describe("POST /v1/plans/{plan}/shoppingList/items", () => {
+  it.each([
+    ["takes an item for a week that is not planned", "2026-W37", 200],
+    ["answers a week that does not exist with 400", "2026-W99", 400],
+  ])("%s", async (_name, week, status) => {
+    const response = await request("POST", `/v1/plans/${week}/shoppingList/items`, {
+      itemName: "paprika",
+      category: "pantry",
+    });
+
+    expect(response.status).toBe(status);
+  });
+});
+
 describe("/v1/ingredientStores", () => {
   it("sets a rule and routes the shopping list by it", async () => {
     await request("PUT", "/v1/ingredientStores", {
