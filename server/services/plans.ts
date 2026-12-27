@@ -3,10 +3,10 @@ import "server-only";
 import { db as defaultDb, schema, type Database, type Queryable } from "@server/db";
 import { isCalendarDate, isoWeekFor, parseIsoWeek, weekDates } from "@server/lib/iso-week";
 import { householdToday } from "@server/services/today";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getConfig } from "./config";
-import { detachHistoryFromDay } from "./history";
+import { detachHistoryFromDay, historyId } from "./history";
 
 /**
  * The week calendar.
@@ -89,7 +89,7 @@ export class PlanDayNotFoundError extends Error {
  * Reject a date that is not in the plan's own week.
  *
  * `plans/2026-W36/days/2026-09-07` is a caller mistake — that date is the Monday of W37. Accepting
- * it would store a day the week grid never renders, so the plan would look wrong with no error
+ * it would store a day the week page never renders, so the plan would look wrong with no error
  * anywhere to explain why.
  */
 function assertDateInPlan(planId: string, date: string) {
@@ -180,7 +180,7 @@ export async function getPlan(householdId: string, planId: string, db: Database 
     throw new PlanNotFoundError(planId);
   }
 
-  // Days and their recipes in two queries rather than seven round trips: the week grid needs all
+  // Days and their recipes in two queries rather than seven round trips: the week page needs all
   // of them at once, and a per-day fetch is the shape that makes a screen feel slow.
   const [days, recipes] = await Promise.all([
     db
@@ -460,7 +460,9 @@ export async function writePlanDay(
   const [plan] = await db
     .select({ id: schema.plans.id })
     .from(schema.plans)
-    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)));
+    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
+    // Day writes to one week take turns, so a move cannot land on a dinner saved while it ran.
+    .for("update");
 
   if (!plan) {
     throw new PlanNotFoundError(planId);
@@ -517,7 +519,7 @@ export async function getPlanDay(
   planId: string,
   date: string,
   mealSlot: MealSlot,
-  db: Database = defaultDb,
+  db: Queryable = defaultDb,
 ): Promise<PlanDayWithRecipes> {
   const match = and(
     eq(schema.planDays.householdId, householdId),
@@ -587,6 +589,98 @@ export async function deletePlanDay(
 
     if (deleted.length === 0) {
       throw new PlanDayNotFoundError(date, mealSlot);
+    }
+  });
+}
+
+/** Move a meal and its history within the week, trading places with any meal already there. */
+export async function movePlanDay(
+  householdId: string,
+  planId: string,
+  from: string,
+  to: string,
+  mealSlot: MealSlot,
+  db: Database = defaultDb,
+) {
+  assertDateInPlan(planId, from);
+  assertDateInPlan(planId, to);
+
+  await db.transaction(async (tx) => {
+    const slot = and(
+      eq(schema.planDays.householdId, householdId),
+      eq(schema.planDays.planId, planId),
+      eq(schema.planDays.mealSlot, mealSlot),
+    );
+    // The same lock `writePlanDay` takes, held from before the days are read.
+    await tx
+      .select({ id: schema.plans.id })
+      .from(schema.plans)
+      .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
+      .for("update");
+
+    // The days too, because clearing one does not lock the week.
+    const planned = await tx
+      .select({ date: schema.planDays.date })
+      .from(schema.planDays)
+      .where(and(slot, inArray(schema.planDays.date, [from, to])))
+      .orderBy(asc(schema.planDays.date))
+      .for("update");
+
+    const moving = await getPlanDay(householdId, planId, from, mealSlot, tx);
+    const displaced = planned.some((day) => day.date === to)
+      ? await getPlanDay(householdId, planId, to, mealSlot, tx)
+      : null;
+
+    // Taken out before the days change: clearing a day deletes its history, and an entry's id holds
+    // its date, so two days with the same dish would collide if re-dated in place.
+    const history = await tx
+      .delete(schema.mealHistory)
+      .where(
+        and(
+          eq(schema.mealHistory.householdId, householdId),
+          eq(schema.mealHistory.planId, planId),
+          inArray(schema.mealHistory.planDate, [from, to]),
+          eq(schema.mealHistory.planMealSlot, mealSlot),
+        ),
+      )
+      .returning();
+
+    await writePlanDay(
+      householdId,
+      planId,
+      prepareDay(householdId, planId, to, mealSlot, moving),
+      tx,
+    );
+
+    if (displaced === null) {
+      await tx.delete(schema.planDays).where(and(slot, eq(schema.planDays.date, from)));
+    } else {
+      await writePlanDay(
+        householdId,
+        planId,
+        prepareDay(householdId, planId, from, mealSlot, displaced),
+        tx,
+      );
+    }
+
+    if (history.length > 0) {
+      await tx
+        .insert(schema.mealHistory)
+        .values(
+          history.map((entry) => {
+            const date = entry.planDate === from ? to : from;
+
+            return {
+              ...entry,
+              id: entry.recipeId === null ? entry.id : historyId(date, entry.recipeId),
+              date,
+              planDate: date,
+              updateTime: sql`now()`,
+            };
+          }),
+        )
+        // An entry already there was kept on purpose when its day was cleared, so it stays as it is.
+        .onConflictDoNothing();
     }
   });
 }

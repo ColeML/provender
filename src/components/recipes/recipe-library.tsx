@@ -20,7 +20,7 @@ export interface LibraryRecipe {
 }
 
 /** Matches on title and tags, so "quick" and "instant pot" both find something. */
-function matches(recipe: LibraryRecipe, query: string) {
+export function matches(recipe: Pick<LibraryRecipe, "title" | "tags">, query: string) {
   const haystack = `${recipe.title} ${recipe.tags.join(" ")}`.toLowerCase();
 
   return query
