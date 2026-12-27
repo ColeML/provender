@@ -79,6 +79,25 @@ describe("SurfaceLinks", () => {
   });
 });
 
+describe("the open surface", () => {
+  it.each([
+    { path: "/plan", name: "Plan", current: "page" },
+    { path: "/plan/2026-09-08", name: "Plan", current: true },
+    { path: "/recipes/ziti", name: "Recipes", current: true },
+  ])("marks only $name at $path", ({ path, name, current }) => {
+    renderAt("", path);
+
+    expect(screen.getByRole("link", { current })).toHaveAccessibleName(name);
+    expect(screen.getAllByRole("link", { current: false })).toHaveLength(3);
+  });
+
+  it("marks no tab on a page outside the four surfaces", () => {
+    renderAt("", "/settings");
+
+    expect(screen.getAllByRole("link", { current: false })).toHaveLength(4);
+  });
+});
+
 describe("BareSurfaceLinks", () => {
   // The Suspense fallback: a route that stops being dynamic should lose the week, not the nav.
   it("renders every surface with no week on it", () => {

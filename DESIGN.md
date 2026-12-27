@@ -19,13 +19,17 @@ are phone screens first; on desktop they center in a single column rather than g
 layout to maintain.
 
 A `/plan` row leads with the date and the main dish, with sides and extras as chips below it. Rows are
-separated by space, not rules, and today is the one filled block. The home page (`/`) uses the same
-rows to show the week at a glance: its dishes link to their recipes, it lists breakfast and lunch too,
-and it has no edit controls.
+separated by space, not rules, and today is the one block filled with `primary`. The home page (`/`)
+uses the same rows to show the week at a glance: its dishes link to their recipes, it lists breakfast
+and lunch too, and it has no edit controls.
 
 The day page (`/plan/[date]`), the recipe library and `/notes` use the same row spacing and title
 weight. The day page and the library put each dish's facts on a muted sans line, with its photo on the
 right. `/notes` leads with the date block, and a note for no particular day says "Any day" there.
+
+The header's tabs are as tall as that date block, with an icon over the surface's name. The open surface
+has a `muted` fill, so today stays the one block in `primary`. A day page marks Plan and a recipe page
+marks Recipes. Space separates the header from the page, with no rule between them.
 
 ## Priority order
 
@@ -133,15 +137,14 @@ Teriyaki Chicken and Rice" has to wrap inside 390px.
 - **The logo's mark appears in three places only:** above the wordmark on `/login`, beside it at
   the top of a shared recipe, and as the favicon. `LogoMark` in `src/components/ui/logo-mark.tsx`
   renders it, on a parchment tile in dark mode. The app's own header carries no mark, only the
-  wordmark, the text tabs and a settings gear, because on a phone that space belongs to the
-  page. `scripts/render-icons` regenerates every logo asset from
-  `scripts/logo.jpg`.
+  wordmark, the tabs and a settings gear, because on a phone that space belongs to the page.
+  `scripts/render-icons` regenerates every logo asset from `scripts/logo.jpg`.
 
 ## The manuscript reference
 
 **Borders and rules carry it. Nothing else does.** A hairline `border-border` rule above an empty
-state or under the header is the whole vocabulary — it reads as a ruled page without asking for
-artwork the icon set has no equivalent for.
+state or under the shopping list's title is the whole vocabulary — it reads as a ruled page without
+asking for artwork the icon set has no equivalent for.
 
 - **No parchment or vellum texture**, as an image or a CSS pattern. The palette already carries
   the manuscript reference; a texture behind text costs contrast, and decorative textures are

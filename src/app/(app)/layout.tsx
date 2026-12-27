@@ -15,10 +15,8 @@ import { Wordmark } from "@/components/ui/wordmark";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <header className="border-border border-b">
-        {/* On a phone the tabs take a row of their own under the wordmark and gear: the four of
-            them beside both need about 390px, which is wider than the screen. */}
-        <nav className="mx-auto flex max-w-2xl flex-wrap items-center gap-x-4 px-4 pt-2 sm:pb-2">
+      <header>
+        <nav className="mx-auto flex max-w-2xl flex-wrap items-center px-4 pt-2">
           <Link
             href="/"
             className="focus-visible:ring-ring -mx-1.5 inline-flex min-h-11 items-center rounded-sm px-1.5 focus-visible:ring-3 focus-visible:outline-none"
@@ -26,24 +24,23 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             <Wordmark />
           </Link>
 
-          <span className="flex-1" />
-
-          {/* `SurfaceLinks` reads the query string, which Next requires a boundary around. The
-              fallback is the same links without the week, so a route that is not dynamic loses
-              the carried week rather than the whole nav. */}
-          <div className="order-last -mx-2 flex w-full sm:order-none sm:w-auto">
+          {/* One group, so a screen under about 350px wraps the tabs and the gear together. */}
+          <div className="-mr-3 ml-auto flex flex-wrap items-center justify-end">
+            {/* `SurfaceLinks` reads the query string, which Next requires a boundary around. The
+                fallback is the same links without the week, so a route that is not dynamic loses
+                the carried week rather than the whole nav. */}
             <Suspense fallback={<BareSurfaceLinks />}>
               <SurfaceLinks />
             </Suspense>
-          </div>
 
-          <Link
-            href="/settings"
-            aria-label="Settings"
-            className="text-muted-foreground hover:text-foreground focus-visible:ring-ring -mr-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm focus-visible:ring-3 focus-visible:outline-none"
-          >
-            <Settings aria-hidden className="size-5" />
-          </Link>
+            <Link
+              href="/settings"
+              aria-label="Settings"
+              className="text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm focus-visible:ring-3 focus-visible:outline-none"
+            >
+              <Settings aria-hidden className="size-5" />
+            </Link>
+          </div>
         </nav>
       </header>
 
