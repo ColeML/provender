@@ -18,6 +18,7 @@ import {
   getItem,
   listItems,
   ManualItemOnlyError,
+  needItem,
   replaceItems,
   ShoppingItemNotFoundError,
   shoppingWeek,
@@ -97,6 +98,30 @@ describe("replaceItems", () => {
     await replaceItems(H, WEEK, [chicken], db);
 
     expect((await getItem(H, WEEK, item.id, db)).haveAlready).toBe(true);
+  });
+
+  it("puts an item the household ran out of back to buy, even one already ticked", async () => {
+    await replaceItems(H, WEEK, [{ ...chicken, haveAlready: true }], db);
+    const [item] = await listItems(H, WEEK, db);
+
+    await updateItem(H, WEEK, item.id, { purchased: true }, ["purchased"], db);
+    await needItem(H, WEEK, item.id, db);
+
+    expect(await getItem(H, WEEK, item.id, db)).toMatchObject({
+      haveAlready: false,
+      purchased: false,
+    });
+  });
+
+  it("keeps the tick when another phone already put the item back and bought it", async () => {
+    await replaceItems(H, WEEK, [{ ...chicken, haveAlready: true }], db);
+    const [item] = await listItems(H, WEEK, db);
+
+    await needItem(H, WEEK, item.id, db);
+    await updateItem(H, WEEK, item.id, { purchased: true }, ["purchased"], db);
+    await needItem(H, WEEK, item.id, db);
+
+    expect((await getItem(H, WEEK, item.id, db)).purchased).toBe(true);
   });
 
   it("updates the quantity and cost of an item that is still called for", async () => {

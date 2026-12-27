@@ -17,6 +17,7 @@ const mutate = vi.fn();
 const addItemFn = vi.fn();
 const deleteItemFn = vi.fn();
 const setQuantityFn = vi.fn();
+const needItemFn = vi.fn();
 type Variables = { itemId: string; purchased: boolean };
 
 let onErrorHandler: ((error: unknown, variables: Variables) => void) | undefined;
@@ -54,7 +55,7 @@ vi.mock("@/lib/trpc/client", () => ({
           return { mutationFn: mutate };
         },
       },
-      // These three run their real onSuccess, so the tests assert what the screen does with the
+      // These run their real onSuccess, so the tests assert what the screen does with the
       // row the server sends back rather than what the component hoped it would be.
       addItem: {
         mutationOptions: (options: object) => ({ ...options, mutationFn: addItemFn }),
@@ -64,6 +65,9 @@ vi.mock("@/lib/trpc/client", () => ({
       },
       setQuantity: {
         mutationOptions: (options: object) => ({ ...options, mutationFn: setQuantityFn }),
+      },
+      needItem: {
+        mutationOptions: (options: object) => ({ ...options, mutationFn: needItemFn }),
       },
     },
   }),
@@ -1042,5 +1046,118 @@ describe("filtering the list by store", () => {
     await user.click(screen.getByRole("button", { name: "+ Add item" }));
 
     expect(screen.queryByLabelText("Store")).not.toBeInTheDocument();
+  });
+});
+
+describe("picking from what the household already has", () => {
+  const salt = { id: "salt", name: "salt", category: "pantry", estCost: 2 };
+  const cumin = { id: "cumin", name: "cumin", category: "pantry", estCost: 3 };
+  const flour = { id: "flour", name: "flour", category: "pantry", estCost: 4 };
+  const owned = [salt, cumin, flour].map((fields) => item({ ...fields, haveAlready: true }));
+
+  beforeEach(() => {
+    window.localStorage.clear();
+    needItemFn.mockReset();
+  });
+  afterEach(() => window.localStorage.clear());
+
+  const openSheet = (user: ReturnType<typeof renderList>) =>
+    user.click(screen.getByRole("button", { name: /Already have/ }));
+
+  it("keeps them out of the way until asked", () => {
+    renderList(owned);
+
+    expect(screen.getByRole("button", { name: "Already have (3)" })).toBeInTheDocument();
+    expect(screen.queryByText("salt")).toBeNull();
+  });
+
+  it("moves every picked item onto the list in one go, and counts its cost", async () => {
+    needItemFn.mockImplementation(async ({ itemId }: { itemId: string }) =>
+      row({ ...(itemId === "salt" ? salt : cumin), estCost: itemId === "salt" ? "2.00" : "3.00" }),
+    );
+    const user = renderList(owned);
+
+    await openSheet(user);
+    await user.click(screen.getByRole("checkbox", { name: /salt/ }));
+    await user.click(screen.getByRole("checkbox", { name: /cumin/ }));
+    expect(needItemFn).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Add 2 to the list" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("button", { name: "Already have (1)" })).toBeInTheDocument();
+    expect(screen.getByText(/2 left of 2/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Still to buy: $5.00")).toBeInTheDocument();
+    expect(needItemFn.mock.calls.map(([variables]) => variables)).toEqual([
+      { planId: "2026-W36", itemId: "salt" },
+      { planId: "2026-W36", itemId: "cumin" },
+    ]);
+  });
+
+  it("stays open with an item that did not save still picked, and says so", async () => {
+    needItemFn.mockImplementation(async ({ itemId }: { itemId: string }) => {
+      if (itemId === "salt") {
+        throw new Error("offline");
+      }
+
+      return row(cumin);
+    });
+    const user = renderList(owned);
+
+    await openSheet(user);
+    await user.click(screen.getByRole("checkbox", { name: /salt/ }));
+    await user.click(screen.getByRole("checkbox", { name: /cumin/ }));
+    await user.click(screen.getByRole("button", { name: "Add 2 to the list" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/did not save/);
+    expect(screen.getByText("Already have (2)")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /salt/ })).toBeChecked();
+    expect(await screen.findByRole("button", { name: "Add 1 to the list" })).toBeEnabled();
+  });
+
+  it("takes no more ticks mid-save, and reopens if the save fails after it was closed", async () => {
+    const { promise, reject } = Promise.withResolvers();
+
+    needItemFn.mockReturnValue(promise);
+    const user = renderList(owned);
+
+    await openSheet(user);
+    await user.click(screen.getByRole("checkbox", { name: /salt/ }));
+    await user.click(screen.getByRole("button", { name: "Add 1 to the list" }));
+    expect(screen.getByRole("checkbox", { name: /cumin/ })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    reject(new Error("offline"));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/did not save/);
+    expect(screen.getByRole("checkbox", { name: /salt/ })).toBeChecked();
+  });
+
+  it("names the store of each item that lands outside the store on screen", async () => {
+    needItemFn.mockImplementation(async ({ itemId }: { itemId: string }) =>
+      row({ ...(itemId === "salt" ? salt : cumin), estCost: null, storeId: "braums" }),
+    );
+    const user = renderList(
+      [
+        item({ id: "onion", name: "onion", storeId: "aldi" }),
+        ...owned.map((entry) => ({ ...entry, storeId: "braums" })),
+      ],
+      120,
+      {},
+      [
+        { id: "aldi", name: "Aldi" },
+        { id: "braums", name: "Braum's" },
+      ],
+    );
+
+    await user.selectOptions(screen.getByRole("combobox", { name: "Show items from" }), "aldi");
+    await openSheet(user);
+    await user.click(screen.getByRole("checkbox", { name: /salt/ }));
+    await user.click(screen.getByRole("checkbox", { name: /cumin/ }));
+    await user.click(screen.getByRole("button", { name: "Add 2 to the list" }));
+
+    expect(await screen.findByText("salt is on the list for Braum's.")).toBeInTheDocument();
+    expect(screen.getByText("cumin is on the list for Braum's.")).toBeInTheDocument();
   });
 });

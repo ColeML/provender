@@ -40,6 +40,7 @@ import {
   deleteItem,
   estimatedTotal,
   listItems,
+  needItem,
   shoppingWeek,
   updateItem,
 } from "@server/services/shopping";
@@ -329,6 +330,9 @@ export const appRouter = router({
           ctx.db,
         ),
       ),
+    needItem: protectedProcedure
+      .input(z.object({ planId: z.string().min(1), itemId: z.string().min(1) }))
+      .mutation(({ ctx, input }) => needItem(ctx.householdId, input.planId, input.itemId, ctx.db)),
   }),
   stores: router({
     list: protectedProcedure.query(({ ctx }) => listStores(ctx.householdId, ctx.db)),
