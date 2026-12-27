@@ -1,22 +1,47 @@
 "use client";
 
 import { parseIsoWeek } from "@server/lib/iso-week";
+import { BookOpen, CalendarDays, NotebookPen, ShoppingBasket } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+
+import { cn } from "@/lib/utils";
 
 /**
  * `carriesWeek` marks the surfaces that share a selected week. Notes reads `?week=` too, but is
  * left bare on purpose: it always opens on next week, whatever week Plan or Shop is showing.
  */
 const SURFACES = [
-  { href: "/plan", label: "Plan", carriesWeek: true },
-  { href: "/notes", label: "Notes", carriesWeek: false },
-  { href: "/shop", label: "Shop", carriesWeek: true },
-  { href: "/recipes", label: "Recipes", carriesWeek: false },
+  { href: "/plan", Icon: CalendarDays, label: "Plan", carriesWeek: true },
+  { href: "/notes", Icon: NotebookPen, label: "Notes", carriesWeek: false },
+  { href: "/shop", Icon: ShoppingBasket, label: "Shop", carriesWeek: true },
+  { href: "/recipes", Icon: BookOpen, label: "Recipes", carriesWeek: false },
 ];
 
-const CLASS =
-  "text-muted-foreground hover:text-foreground focus-visible:ring-ring inline-flex min-h-11 min-w-11 items-center justify-center rounded-sm px-2 text-sm focus-visible:ring-3 focus-visible:outline-none";
+interface Props {
+  surface: (typeof SURFACES)[number];
+  week?: string;
+}
+
+function SurfaceLink({ surface: { href, Icon, label }, week }: Props) {
+  const pathname = usePathname();
+  const isPage = pathname === href;
+  const isOpen = isPage || pathname.startsWith(`${href}/`);
+
+  return (
+    <Link
+      href={week === undefined ? href : `${href}?week=${week}`}
+      aria-current={isPage ? "page" : isOpen}
+      className={cn(
+        "focus-visible:ring-ring flex h-14 min-w-11 flex-col items-center justify-center gap-1 rounded-sm px-1 text-xs focus-visible:ring-3 focus-visible:outline-none sm:min-w-14",
+        isOpen ? "bg-muted font-semibold" : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      <Icon aria-hidden className="size-5" />
+      {label}
+    </Link>
+  );
+}
 
 /**
  * The same links with no week on them, for the Suspense fallback.
@@ -29,9 +54,7 @@ export function BareSurfaceLinks() {
   return (
     <>
       {SURFACES.map((surface) => (
-        <Link key={surface.href} href={surface.href} className={CLASS}>
-          {surface.label}
-        </Link>
+        <SurfaceLink key={surface.href} surface={surface} />
       ))}
     </>
   );
@@ -58,17 +81,11 @@ export function SurfaceLinks() {
   return (
     <>
       {SURFACES.map((surface) => (
-        <Link
+        <SurfaceLink
           key={surface.href}
-          href={
-            surface.carriesWeek && carried !== undefined
-              ? `${surface.href}?week=${carried}`
-              : surface.href
-          }
-          className={CLASS}
-        >
-          {surface.label}
-        </Link>
+          surface={surface}
+          week={surface.carriesWeek ? carried : undefined}
+        />
       ))}
     </>
   );
