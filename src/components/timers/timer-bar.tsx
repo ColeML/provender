@@ -23,7 +23,7 @@ function formatRemaining(ms: number) {
     : `${hours}:${String(minutes).padStart(2, "0")}:${seconds}`;
 }
 
-/** The running timers, at the bottom of every signed-in page. */
+/** Every timer on this device, running or done. */
 export function TimerBar() {
   const { timers } = useTimers();
 
@@ -85,7 +85,7 @@ function Timers() {
     <section
       aria-label="Timers"
       // The shopping list fixes its total to the bottom of the screen, so the bar sits above it.
-      className="border-border bg-background sticky bottom-0 z-10 max-h-[40dvh] overflow-y-auto border-y group-has-[main>footer]/app:bottom-14"
+      className="border-border bg-background sticky bottom-0 z-10 max-h-[40dvh] overflow-y-auto border-y group-has-data-bottom-bar/app:bottom-14"
     >
       <ul className="divide-border mx-auto max-w-2xl divide-y">
         {timers

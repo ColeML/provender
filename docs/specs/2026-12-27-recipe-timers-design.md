@@ -6,7 +6,7 @@ once, in a bar at the bottom of every signed-in page. Approved 2026-12-27.
 ## Decisions
 
 - **Times are read from the step text, not marked up.** On 2026-12-27 a trial over the library
-  found 358 usable times in 139 of 168 recipes. Marking them like `{amount|name}` would mean
+  found 357 usable times in 139 of 168 recipes. Marking them like `{amount|name}` would mean
   editing every saved recipe and changing the API.
 - **A range starts at its low end.** "20–25 minutes" runs 20 minutes, and "+1 min" covers the rest.
   "45 minutes to 1 hour" is one range, and "1 hour 30 minutes" is one time.

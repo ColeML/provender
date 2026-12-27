@@ -21,7 +21,7 @@ export function StepTimers({ text, id, label }: Props) {
       return part;
     }
 
-    const timerId = `${id}:${index}`;
+    const timerId = `${id}:${index}:${part.seconds}`;
     const running = timers.some((timer) => timer.id === timerId && timer.alertedAt === undefined);
 
     return (

@@ -6,7 +6,7 @@ import { formatQuantity } from "@/lib/quantity";
 
 interface Props {
   parts: StepPart[];
-  /** Draws the text between amounts. The recipe page makes its times tappable with this. */
+  /** Draws the text between amounts. */
   renderText?: (text: string, index: number) => ReactNode;
 }
 

@@ -21,6 +21,8 @@ describe("splitTimes", () => {
     ["Bake 10 to 12 minutes.", "10 to 12 minutes", 600],
     ["Rest 1 to 1 1/2 hours.", "1 to 1 1/2 hours", 3600],
     ["Proof 45 minutes to 1 hour.", "45 minutes to 1 hour", 2700],
+    ["Give it an 8- to 10-minute rest.", "8- to 10-minute", 480],
+    ["Bake between 20 and 25 minutes.", "20 and 25 minutes", 1200],
   ])("starts a range at its low end: %s", (step, text, seconds) => {
     expect(times(step)).toEqual([{ text, seconds }]);
   });
@@ -32,6 +34,12 @@ describe("splitTimes", () => {
     ["Cook ½ hour.", "½ hour", 1800],
     ["Roast 1 hour 30 minutes.", "1 hour 30 minutes", 5400],
     ["Roast 1 hour and 15 minutes.", "1 hour and 15 minutes", 4500],
+    ["Bake 1-1/2 hours.", "1-1/2 hours", 5400],
+    ["Bake 1 and 1/2 hours.", "1 and 1/2 hours", 5400],
+    ["Bake 1⅓ hours.", "1⅓ hours", 4800],
+    ["Boil 1 minute 30 seconds.", "1 minute 30 seconds", 90],
+    ["Roast 1 hour, 15 minutes.", "1 hour, 15 minutes", 4500],
+    ["Roast 1 hr. 15 min.", "1 hr. 15 min", 4500],
     ["Cook about two minutes.", "two minutes", 120],
     ["Cook 2 more minutes.", "2 more minutes", 120],
     ["Marinate for a 30-minute soak.", "30-minute", 1800],
@@ -48,9 +56,17 @@ describe("splitTimes", () => {
     ]);
   });
 
+  it("keeps two sentences as two times", () => {
+    expect(times("Bake 1 hour. 10 minutes before the end, add cheese.")).toEqual([
+      { text: "1 hour", seconds: 3600 },
+      { text: "10 minutes", seconds: 600 },
+    ]);
+  });
+
   it.each([
     "Marinate for 8–24 hours.",
     "Pulse 5 seconds.",
+    "Cook twenty-five minutes.",
     "Rest a few minutes.",
     "In a second bowl, whisk the eggs.",
     "Layer one second sheet on top.",

@@ -1005,7 +1005,11 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
         </div>
       ) : null}
 
-      <footer className="border-border bg-background fixed inset-x-0 bottom-0 border-t">
+      {/* The marker lifts the timer bar above this footer. */}
+      <footer
+        data-bottom-bar
+        className="border-border bg-background fixed inset-x-0 bottom-0 border-t"
+      >
         <div className="mx-auto flex max-w-2xl items-center gap-2 py-1.5 pr-1 pl-4">
           <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
             <span className="text-sm whitespace-nowrap">

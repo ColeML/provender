@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useTimers } from "@/hooks/use-timers";
-import { playChime } from "@/lib/chime";
+import { playChime, unlockChime } from "@/lib/chime";
 
 import { TimerBar } from "./timer-bar";
 
@@ -129,6 +129,25 @@ describe("TimerBar", () => {
     expect(row("Rice")).toHaveTextContent("Done");
   });
 
+  it("keeps chiming, not just once", () => {
+    renderBar();
+    tap("start rice");
+    pass(121);
+    vi.mocked(playChime).mockClear();
+    pass(10);
+
+    expect(playChime).toHaveBeenCalledTimes(5);
+  });
+
+  it("unlocks sound on a tap anywhere, for a timer picked up after a reload", () => {
+    renderBar();
+    tap("start rice");
+    vi.mocked(unlockChime).mockClear();
+    fireEvent.pointerUp(document.body);
+
+    expect(unlockChime).toHaveBeenCalled();
+  });
+
   it("chimes on return when the timer ended long before the page noticed", () => {
     const { unmount } = renderBar();
 
@@ -203,6 +222,7 @@ describe("TimerBar", () => {
     expect(release).not.toHaveBeenCalled();
 
     pass(121);
+    expect(release).not.toHaveBeenCalled();
     pass(61);
     expect(release).toHaveBeenCalled();
   });

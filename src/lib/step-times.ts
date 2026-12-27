@@ -3,32 +3,48 @@ export interface StepTime {
   seconds: number;
 }
 
-/** Below this a tap costs more than counting, and above it the page will not still be open. */
 const MIN_SECONDS = 30;
 const MAX_SECONDS = 4 * 60 * 60;
 
 const WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-const FRACTIONS: Record<string, number> = { "¼": 1 / 4, "½": 1 / 2, "¾": 3 / 4 };
+const FRACTIONS: Record<string, number> = {
+  "⅛": 1 / 8,
+  "¼": 1 / 4,
+  "⅓": 1 / 3,
+  "½": 1 / 2,
+  "⅔": 2 / 3,
+  "¾": 3 / 4,
+};
 
-const NUMBER = String.raw`(?:\d+ \d+\/\d+|\d+\/\d+|(?:\d+ ?)?[¼½¾]|\d+(?:\.\d+)?|(?:${WORDS.join("|")})\b)`;
+const GLYPH = `[${Object.keys(FRACTIONS).join("")}]`;
+const NUMBER = String.raw`(?:(?:\d+(?: and |[ -]))?\d+\/\d+|(?:\d+ ?)?${GLYPH}|\d+(?:\.\d+)?|(?:${WORDS.join("|")})\b)`;
 const GAP = String.raw`(?:\s*-\s*|\s*)(?:(?:more|additional|extra|full)\s+)?`;
+const SECONDS = String.raw`(?:seconds?|secs?)\b`;
 const MINUTES = String.raw`(?:minutes?|mins?)\b`;
 const HOURS = String.raw`(?:hours?|hrs?)\b`;
-const UNIT = String.raw`(?:seconds?\b|secs?\b|${MINUTES}|${HOURS})`;
+const UNIT = `(?:${SECONDS}|${MINUTES}|${HOURS})`;
+const JOIN = String.raw`(?:,|(?<=hrs?|mins?)\.)?\s+(?:and\s+)?`;
+const TO = String.raw`\s*(?:-|–|—|(?:-\s*)?to\b)\s*`;
+const OR = String.raw`\s*(?:or\b|(?<=between\s+\S+\s+)and\b)\s*`;
 
 const TIME = new RegExp(
-  String.raw`(?<![\w./])(?<low>${NUMBER})(?:` +
+  // Not from inside a longer number: "1/2", "2.5", "twenty-five".
+  String.raw`(?<![\w./]|[a-z]-)(?<low>${NUMBER})(?:` +
     [
       // 1 hour 30 minutes
-      String.raw`${GAP}${HOURS}\s+(?:and\s+)?(?<minutes>${NUMBER})${GAP}${MINUTES}`,
+      `${GAP}(?<hours>${HOURS})${JOIN}(?<minutes>${NUMBER})${GAP}${MINUTES}`,
+      // 1 minute 30 seconds
+      `${GAP}(?<wholeMinutes>${MINUTES})${JOIN}(?<seconds>${NUMBER})${GAP}${SECONDS}`,
       // 45 minutes to 1 hour
-      String.raw`${GAP}(?<lowUnit>${UNIT})\s*(?:-|–|—|to\b)\s*${NUMBER}${GAP}${UNIT}`,
+      `${GAP}(?<lowUnit>${UNIT})${TO}${NUMBER}${GAP}${UNIT}`,
       // 20 minutes, 20–25 minutes
-      String.raw`(?:\s*(?:-|–|—|to\b|or\b)\s*${NUMBER})?${GAP}(?<unit>${UNIT})`,
+      `(?:(?:${TO}|${OR})${NUMBER})?${GAP}(?<unit>${UNIT})`,
     ].join("|") +
     ")",
   "gi",
 );
+
+const MIXED = new RegExp(String.raw`^(.*?)(?: and |[ -])?(${GLYPH}|\d+\/\d+)?$`);
 
 function toNumber(text: string) {
   const word = WORDS.indexOf(text.toLowerCase());
@@ -37,7 +53,7 @@ function toNumber(text: string) {
     return word + 1;
   }
 
-  const [, whole, fraction] = /^(.*?)\s*([¼½¾]|\d+\/\d+)?$/.exec(text) ?? [];
+  const [, whole, fraction] = MIXED.exec(text) ?? [];
 
   if (fraction === undefined) {
     return Number(whole);
@@ -62,10 +78,19 @@ export function splitTimes(text: string): (string | StepTime)[] {
   let last = 0;
 
   for (const match of text.matchAll(TIME)) {
-    const { low, lowUnit, unit, minutes } = match.groups ?? {};
+    const {
+      low,
+      hours,
+      wholeMinutes,
+      lowUnit,
+      unit,
+      minutes = "0",
+      seconds: rest = "0",
+    } = match.groups ?? {};
     const seconds = Math.round(
-      toNumber(low) * secondsPer(lowUnit ?? unit ?? "hour") +
-        (minutes === undefined ? 0 : toNumber(minutes) * 60),
+      toNumber(low) * secondsPer(hours ?? wholeMinutes ?? lowUnit ?? unit) +
+        toNumber(minutes) * 60 +
+        toNumber(rest),
     );
 
     if (seconds < MIN_SECONDS || seconds > MAX_SECONDS) {

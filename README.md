@@ -72,7 +72,7 @@ A typical week:
 1. **`/plan-week`** → review the proposed menu → approve → it writes the week.
 2. **`/build-shopping-list`** → review → it writes the checklist.
 3. Open `/shop` on your phone → **tick items off** while shopping.
-4. Cook from `/recipes/[slug]` (ingredients, numbered steps, screen stays awake).
+4. Cook from `/recipes/[slug]` (ingredients, numbered steps, tappable timers, screen stays awake).
 
 ## The API
 

@@ -7,6 +7,7 @@ export function unlockChime() {
   }
 
   context ??= new AudioContext();
+  // A refusal leaves the page silent until the next tap tries again; the bar still says Done.
   void context.resume().catch(() => {});
 }
 

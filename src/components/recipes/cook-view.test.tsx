@@ -174,7 +174,7 @@ describe("view mode", () => {
     renderCook();
 
     expect(screen.queryByRole("button", { name: /star/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Add(?! timer)/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Add(?! timer$)/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Notes" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Prep ahead" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Rating" })).toBeNull();
@@ -910,6 +910,7 @@ describe("timers", () => {
 
   it("adds a named timer by hand", async () => {
     const user = renderCook();
+    const before = Date.now();
 
     await user.click(screen.getByRole("button", { name: "Add timer" }));
     await user.type(screen.getByRole("spinbutton", { name: "Minutes" }), "18");
@@ -917,6 +918,8 @@ describe("timers", () => {
     await user.click(screen.getByRole("button", { name: "Start" }));
 
     expect(stored()).toMatchObject([{ label: "Rice" }]);
+    expect(stored()[0].endsAt).toBeGreaterThanOrEqual(before + 18 * 60_000);
+    expect(stored()[0].endsAt).toBeLessThanOrEqual(Date.now() + 18 * 60_000);
     expect(screen.queryByRole("spinbutton", { name: "Minutes" })).toBeNull();
   });
 
