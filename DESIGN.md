@@ -10,14 +10,16 @@ situation — not the screen size alone — is what the design has to serve.
 
 | Surface           | Where it is used                          | What that demands                                   |
 | ----------------- | ----------------------------------------- | --------------------------------------------------- |
-| `/plan`           | At a desk, once a week, deciding the menu | Dense, scannable, everything visible at once        |
+| `/plan`           | On a phone, fixing a night or two         | Reads as a menu, every edit one tap from its row    |
 | `/shop`           | One-handed, in a supermarket aisle        | Big targets, high contrast, forgiving of bad signal |
 | `/recipes/[slug]` | At the stove, hands wet or full           | Large type, one step at a time, screen stays awake  |
 
-`/plan` is a desktop screen. Below the desktop breakpoint it becomes a **read-only** week summary
-that links into recipes — planning is a sit-down activity, and a cramped mobile plan editor would
-go unused. `/shop` and `/recipes/[slug]` are phone screens first; on desktop they center in a
-single column rather than growing a second layout to maintain.
+Claude Code picks the menu, so `/plan` is for reading the week and changing a night or two. All three
+are phone screens first; on desktop they center in a single column rather than growing a second
+layout to maintain.
+
+A `/plan` row leads with the date and the main dish, with sides and extras as chips below it. Rows are
+separated by space, not rules, and today is the one filled block.
 
 ## Priority order
 

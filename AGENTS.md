@@ -125,7 +125,7 @@ agents read them as instructions):
 - **An unplanned day is the absence of a row.** No blank slots to skip.
 - **A day holds a meal per slot — `breakfast`, `lunch`, `dinner` — and the slot is half its key.**
   Planning writes dinners here, because lunches are leftovers, but the other two are storable and
-  `/plan/[date]` shows every one. The week grid is dinners only, since it has one column per date.
+  `/plan/[date]` shows every one. `/plan` is dinners only, since it has one row per date.
   Never sort on the `meal_slot` column to get reading order: Postgres holds enum values in creation
   order, which is `dinner, lunch, breakfast`. `MEAL_ORDER` in the schema is the meal order.
 - **Every side and dessert is a saved recipe, linked by id** in the day's `side` or `extras`. A

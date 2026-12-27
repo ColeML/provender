@@ -22,7 +22,7 @@ export interface WeekPlanDay {
 export interface WeekPlan {
   planId: string;
   budgetTarget: number | null;
-  /** Every date in the ISO week, planned or not, so the grid always has seven columns. */
+  /** Every date in the ISO week, planned or not, so the page always has seven rows. */
   days: WeekPlanDay[];
   /** Summed from the recipes on the week, so it moves as days are swapped. */
   estimatedCost: number;
@@ -62,7 +62,7 @@ function decorate(day: PlanDayRow, recipes: Map<string, RecipeSummary>): WeekPla
 /**
  * Every meal planned on one date, in the order they are eaten.
  *
- * Separate from `weekPlan`, which is dinners only because its grid has one column per date. A day
+ * Separate from `weekPlan`, which is dinners only because its page has one row per date. A day
  * screen has room for all of them, and dropping a planned lunch there would lose it silently.
  */
 export async function daySlots(householdId: string, date: string, db: Database = defaultDb) {
@@ -82,7 +82,7 @@ export async function daySlots(householdId: string, date: string, db: Database =
 }
 
 /**
- * The week as the planning grid needs it: seven dates, each with its recipes named and priced.
+ * The week as the planning page needs it: seven dates, each with its recipes named and priced.
  *
  * Built on `getPlan` rather than querying alongside it, so there is one definition of what a plan
  * day contains.
@@ -100,8 +100,8 @@ export async function weekPlan(
 
   const { plan, days } = await getPlan(householdId, planId, db);
 
-  // Dinners only. The grid has one column per date, and lunches are leftovers here — a lunch row
-  // would silently claim a column that belongs to that day's dinner.
+  // Dinners only. The page has one row per date, and lunches are leftovers here — a lunch
+  // would silently claim a row that belongs to that day's dinner.
   const dinners = new Map(days.filter((day) => day.mealSlot === "dinner").map((d) => [d.date, d]));
 
   const recipes = await recipesByIds(

@@ -20,6 +20,7 @@ export type RotationTier = "unplanned" | "eligible" | "blocked";
 export interface RotationEntry {
   recipeId: string;
   title: string;
+  imageUrl: string | null;
   tags: string[];
   totalMin: number | null;
   costEstimate: number | null;
@@ -74,6 +75,7 @@ export async function planningRotation(
     const base = {
       recipeId: recipe.id,
       title: recipe.title,
+      imageUrl: recipe.imageUrl,
       tags: recipe.tags,
       totalMin: recipe.totalMin,
       costEstimate: recipe.costEstimate === null ? null : Number(recipe.costEstimate),

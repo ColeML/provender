@@ -10,6 +10,7 @@ import {
   deletePlanDay,
   getPlan,
   getPlanDay,
+  movePlanDay,
   PlanDayNotFoundError,
   PlanNotFoundError,
   setPlanDay,
@@ -359,6 +360,23 @@ describe("plans", () => {
 
     await expect(getPlan(A, "2026-W36", db)).resolves.toMatchObject({
       days: [{ date: "2026-08-31" }],
+    });
+  });
+
+  it("will not let one household's move shift another's day or history of the same date", async () => {
+    const meal = { date: "2026-08-31", recipeId: "fajitas", title: "F", planId: "2026-W36" };
+
+    await createPlan(B, "2026-W36", 200, db);
+    await setPlanDay(B, "2026-W36", "2026-08-31", "dinner", { servings: 4 }, db);
+    await recordMeal(A, meal, db);
+
+    await movePlanDay(B, "2026-W36", "2026-08-31", "2026-09-01", "dinner", db);
+
+    await expect(getPlan(A, "2026-W36", db)).resolves.toMatchObject({
+      days: [{ date: "2026-08-31", main: "fajitas" }],
+    });
+    await expect(getHistoryEntry(A, "2026-08-31-fajitas", db)).resolves.toMatchObject({
+      planDate: "2026-08-31",
     });
   });
 

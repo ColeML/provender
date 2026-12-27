@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createTestDb } from "@server/db/testing";
 import type { Database } from "@server/db";
 import { setConfigValue } from "@server/services/config";
+import { listHistory, recordMeal } from "@server/services/history";
 import { createRecipe, deleteRecipe } from "@server/services/recipes";
 
 import {
@@ -16,6 +17,7 @@ import {
   getPlan,
   getPlanDay,
   InvalidPlanIdError,
+  movePlanDay,
   PlanDayNotFoundError,
   PlanExistsError,
   PlanNotFoundError,
@@ -233,6 +235,104 @@ describe("deletePlanDay", () => {
   it("reports a day that was not planned", async () => {
     await expect(deletePlanDay(H, WEEK, "2026-09-01", "dinner", {}, db)).rejects.toBeInstanceOf(
       PlanDayNotFoundError,
+    );
+  });
+});
+
+describe("movePlanDay", () => {
+  const TUESDAY = "2026-09-01";
+  const plan = (date: string, recipeId: string, notes: string) =>
+    setPlanDay(H, WEEK, date, "dinner", { servings: 6, main: recipeId, notes }, db);
+  const record = (date: string, recipeId: string, notes?: string) =>
+    recordMeal(H, { date, recipeId, title: recipeId, planId: WEEK, notes }, db);
+  const history = async () =>
+    (await listHistory(H, { withinDays: 3650 }, db)).map(({ id, planDate, notes }) => ({
+      id,
+      planDate,
+      notes,
+    }));
+
+  beforeEach(async () => {
+    await createPlan(H, WEEK, undefined, db);
+    await setPlanDay(
+      H,
+      WEEK,
+      MONDAY,
+      "dinner",
+      { servings: 6, status: "potluck", notes: "Grill", side: "pico", extras: ["brownies"] },
+      db,
+    );
+  });
+
+  it("carries the whole meal to a free day and leaves the old one unplanned", async () => {
+    await movePlanDay(H, WEEK, MONDAY, TUESDAY, "dinner", db);
+
+    const { days } = await getPlan(H, WEEK, db);
+
+    expect(days).toHaveLength(1);
+    expect(days[0]).toMatchObject({
+      date: TUESDAY,
+      servings: 6,
+      status: "potluck",
+      notes: "Grill",
+      main: null,
+      side: "pico",
+      extras: ["brownies"],
+    });
+  });
+
+  it("trades two planned days, re-dating their history with its notes", async () => {
+    await plan(MONDAY, "fajitas", "Grill");
+    await plan(TUESDAY, "cornbread", "Oven");
+    await record(MONDAY, "fajitas", "Kids loved it");
+    await record(TUESDAY, "cornbread");
+
+    await movePlanDay(H, WEEK, MONDAY, TUESDAY, "dinner", db);
+
+    expect((await getPlan(H, WEEK, db)).days).toMatchObject([
+      { date: MONDAY, main: "cornbread", notes: "Oven" },
+      { date: TUESDAY, main: "fajitas", notes: "Grill" },
+    ]);
+    expect(await history()).toEqual([
+      { id: `${TUESDAY}-fajitas`, planDate: TUESDAY, notes: "Kids loved it" },
+      { id: `${MONDAY}-cornbread`, planDate: MONDAY, notes: null },
+    ]);
+  });
+
+  it("keeps both history entries when the two days share a dish", async () => {
+    await plan(MONDAY, "fajitas", "Grill");
+    await plan(TUESDAY, "fajitas", "Leftovers");
+    await record(MONDAY, "fajitas", "From Monday");
+    await record(TUESDAY, "fajitas", "From Tuesday");
+
+    await movePlanDay(H, WEEK, MONDAY, TUESDAY, "dinner", db);
+
+    expect(await history()).toEqual([
+      { id: `${TUESDAY}-fajitas`, planDate: TUESDAY, notes: "From Monday" },
+      { id: `${MONDAY}-fajitas`, planDate: MONDAY, notes: "From Tuesday" },
+    ]);
+  });
+
+  it("leaves an entry kept from a cleared day as it was", async () => {
+    await plan(TUESDAY, "fajitas", "Grill");
+    await record(TUESDAY, "fajitas", "We ate it anyway");
+    await deletePlanDay(H, WEEK, TUESDAY, "dinner", { keepHistory: true }, db);
+    await plan(MONDAY, "fajitas", "Grill");
+    await record(MONDAY, "fajitas", "Again");
+
+    await movePlanDay(H, WEEK, MONDAY, TUESDAY, "dinner", db);
+
+    expect(await history()).toEqual([
+      { id: `${TUESDAY}-fajitas`, planDate: null, notes: "We ate it anyway" },
+    ]);
+  });
+
+  it("refuses to move an unplanned day, or to move one out of its week", async () => {
+    await expect(movePlanDay(H, WEEK, TUESDAY, MONDAY, "dinner", db)).rejects.toBeInstanceOf(
+      PlanDayNotFoundError,
+    );
+    await expect(movePlanDay(H, WEEK, MONDAY, "2026-09-07", "dinner", db)).rejects.toBeInstanceOf(
+      DateOutsidePlanError,
     );
   });
 });

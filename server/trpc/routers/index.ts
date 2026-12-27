@@ -17,7 +17,13 @@ import {
   KrogerUnavailableError,
 } from "@server/services/kroger";
 import { listHistory } from "@server/services/history";
-import { deletePlanDay, getPlan, InvalidPlanIdError, setPlanDay } from "@server/services/plans";
+import {
+  deletePlanDay,
+  getPlan,
+  InvalidPlanIdError,
+  movePlanDay,
+  setPlanDay,
+} from "@server/services/plans";
 import { weekPlan } from "@server/services/week-plan";
 import { listPrices } from "@server/services/prices";
 import {
@@ -385,7 +391,7 @@ export const appRouter = router({
     get: protectedProcedure
       .input(z.object({ planId: z.string().min(1) }))
       .query(({ ctx, input }) => getPlan(ctx.householdId, input.planId, ctx.db)),
-    /** What the /plan grid loads: seven dates with their recipes named and priced. */
+    /** What the /plan page loads: seven dates with their recipes named and priced. */
     week: protectedProcedure
       .input(z.object({ planId: z.string().min(1) }))
       .query(({ ctx, input }) => weekPlan(ctx.householdId, input.planId, ctx.db)),
@@ -411,6 +417,17 @@ export const appRouter = router({
       .input(z.object({ planId: z.string().min(1), date: z.string().min(1) }))
       .mutation(({ ctx, input }) =>
         deletePlanDay(ctx.householdId, input.planId, input.date, "dinner", {}, ctx.db),
+      ),
+    moveDay: protectedProcedure
+      .input(
+        z.object({
+          planId: z.string().min(1),
+          from: z.string().min(1),
+          to: z.string().min(1),
+        }),
+      )
+      .mutation(({ ctx, input }) =>
+        movePlanDay(ctx.householdId, input.planId, input.from, input.to, "dinner", ctx.db),
       ),
     shareDay: protectedProcedure
       .input(z.object({ date: z.string().refine(isCalendarDate, "not a calendar date") }))
