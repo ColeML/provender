@@ -1,17 +1,17 @@
 "use client";
 
+import { Utensils } from "lucide-react";
 import { type ComponentProps, useState } from "react";
+
+import { cn } from "@/lib/utils";
 
 interface SourceImageProps extends Omit<ComponentProps<"img">, "src"> {
   src: string | null;
   alt: string;
 }
 
-/** "Plate Utensils" by pepe nero on StockSnap, CC0. */
-const DEFAULT_PHOTO = "/default-recipe.jpg";
-
 /**
- * The recipe's photo, or a default when it is missing or broken.
+ * The recipe's photo, or a fork and knife when it is missing or broken.
  *
  * A plain `<img>`: allowing every host in `next/image` would open this app's optimizer to any image
  * on the web. No referrer is sent, as a shared page's address holds its token.
@@ -26,14 +26,22 @@ function SourceImage({ src, alt, ...props }: SourceImageProps) {
     }
   }
 
-  const missing = src === null || src === failedSrc;
+  if (src === null || src === failedSrc) {
+    return (
+      <span
+        className={cn("text-muted-foreground flex items-center justify-center", props.className)}
+      >
+        <Utensils aria-hidden strokeWidth={1.5} className="size-1/2 max-h-16" />
+      </span>
+    );
+  }
 
   return (
     <img
       {...props}
       ref={checkFailed}
-      src={missing ? DEFAULT_PHOTO : src}
-      alt={missing ? "" : alt}
+      src={src}
+      alt={alt}
       referrerPolicy="no-referrer"
       onError={() => setFailedSrc(src)}
     />

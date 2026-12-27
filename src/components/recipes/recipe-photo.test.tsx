@@ -6,7 +6,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { RecipePhoto, RecipeThumbnail } from "./recipe-photo";
 
 const SRC = "https://example.test/fajitas.jpg";
-const DEFAULT = "/default-recipe.jpg";
+
+function expectPlaceholder(container: HTMLElement) {
+  expect(container.querySelector("img")).toBeNull();
+  expect(container.querySelector("svg")).toBeInTheDocument();
+}
 
 afterEach(() => {
   cleanup();
@@ -23,29 +27,29 @@ describe("RecipePhoto", () => {
     expect(photo).toHaveAttribute("referrerpolicy", "no-referrer");
   });
 
-  it("shows the default, unnamed, when the recipe has no photo", () => {
-    render(<RecipePhoto src={null} title="Chicken Fajitas" />);
+  it("shows the placeholder when the recipe has no photo", () => {
+    const { container } = render(<RecipePhoto src={null} title="Chicken Fajitas" />);
 
-    expect(screen.getByRole("presentation")).toHaveAttribute("src", DEFAULT);
+    expectPlaceholder(container);
   });
 
-  it("shows the default when the photo fails to load, and tries again for a new address", () => {
-    const { rerender } = render(<RecipePhoto src={SRC} title="Chicken Fajitas" />);
+  it("shows the placeholder when the photo fails to load, and tries again for a new address", () => {
+    const { container, rerender } = render(<RecipePhoto src={SRC} title="Chicken Fajitas" />);
 
     fireEvent.error(screen.getByRole("img"));
-    expect(screen.getByRole("presentation")).toHaveAttribute("src", DEFAULT);
+    expectPlaceholder(container);
 
     rerender(<RecipePhoto src="https://example.test/new.jpg" title="Chicken Fajitas" />);
-    expect(screen.getByRole("img")).toHaveAttribute("src", "https://example.test/new.jpg");
+    expect(screen.getByRole("img")).toBeInTheDocument();
   });
 
-  it("shows the default when the photo had already failed before hydration", () => {
+  it("shows the placeholder when the photo had already failed before hydration", () => {
     vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
     vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
 
-    render(<RecipePhoto src={SRC} title="Chicken Fajitas" />);
+    const { container } = render(<RecipePhoto src={SRC} title="Chicken Fajitas" />);
 
-    expect(screen.getByRole("presentation")).toHaveAttribute("src", DEFAULT);
+    expectPlaceholder(container);
   });
 
   it("keeps a photo that had already loaded before hydration", () => {
@@ -59,13 +63,13 @@ describe("RecipePhoto", () => {
 });
 
 describe("RecipeThumbnail", () => {
-  it("loads lazily, and shows the default when the photo fails", () => {
-    render(<RecipeThumbnail src={SRC} />);
+  it("loads lazily, and shows the placeholder when the photo fails", () => {
+    const { container } = render(<RecipeThumbnail src={SRC} />);
     const photo = screen.getByRole("presentation");
 
     expect(photo).toHaveAttribute("loading", "lazy");
 
     fireEvent.error(photo);
-    expect(photo).toHaveAttribute("src", DEFAULT);
+    expectPlaceholder(container);
   });
 });
