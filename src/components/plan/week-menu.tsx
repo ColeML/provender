@@ -4,10 +4,10 @@ import type { RecipeSummary } from "@server/services/recipes";
 import type { WeekPlan, WeekPlanDay } from "@server/services/week-plan";
 import { useMutation } from "@tanstack/react-query";
 import { Ellipsis, Plus } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useOptimistic, useState } from "react";
 
+import { CHIP } from "@/components/ui/chip";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { RecipeThumbnail } from "@/components/recipes/recipe-photo";
 import { WeekNav } from "@/components/ui/week-nav";
@@ -15,7 +15,8 @@ import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 import { weekRange } from "@/lib/week-range";
 
-import { CHIP, DishPicker, SHEET, SHEET_ROW, SheetHeader, type RecipeChoice } from "./dish-picker";
+import { DayLink, dayName } from "./day-link";
+import { DishPicker, SHEET, SHEET_ROW, SheetHeader, type RecipeChoice } from "./dish-picker";
 
 export interface DayForecast {
   date: string;
@@ -36,10 +37,6 @@ interface Props {
   atDefault: boolean;
 }
 
-const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
-const SHORT_WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
-const DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-
 /** Writes run one at a time, so a move cannot land before an earlier edit to the day it moves onto. */
 const IN_ORDER = { id: "plan-week" };
 
@@ -47,14 +44,6 @@ const FOCUS = "focus-visible:ring-ring rounded-sm focus-visible:ring-3 focus-vis
 
 function money(amount: number) {
   return `$${amount.toFixed(2)}`;
-}
-
-function utc(date: string) {
-  return new Date(`${date}T00:00:00Z`);
-}
-
-function dayName(date: string) {
-  return `${WEEKDAY.format(utc(date))}, ${DATE.format(utc(date))}`;
 }
 
 function dishesOf(day: WeekPlanDay) {
@@ -266,22 +255,7 @@ function DayRow({
         saving && "opacity-60",
       )}
     >
-      <h2 className="shrink-0">
-        <Link
-          href={`/plan/${day.date}`}
-          aria-label={dayName(day.date)}
-          className={cn(
-            "flex h-14 w-12 flex-col items-center justify-center rounded-lg",
-            FOCUS,
-            isToday ? "bg-primary text-primary-foreground" : "hover:bg-muted",
-          )}
-        >
-          <span className="text-xs">{SHORT_WEEKDAY.format(utc(day.date))}</span>
-          <span className="text-xl leading-6 font-semibold tabular-nums">
-            {utc(day.date).getUTCDate()}
-          </span>
-        </Link>
-      </h2>
+      <DayLink date={day.date} isToday={isToday} />
 
       <div className="min-w-0 flex-1">
         <div className="flex min-h-14 items-center gap-3">

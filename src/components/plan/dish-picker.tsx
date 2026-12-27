@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { matches } from "@/components/recipes/recipe-library";
 import { RecipeThumbnail } from "@/components/recipes/recipe-photo";
+import { CHIP } from "@/components/ui/chip";
 import { DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FIELD } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
@@ -32,8 +33,6 @@ export const SHEET =
   "top-auto bottom-0 left-0 flex max-h-[88dvh] max-w-none translate-x-0 translate-y-0 flex-col gap-4 rounded-t-2xl rounded-b-none p-4 pb-6 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl";
 export const SHEET_ROW =
   "hover:bg-muted focus-visible:ring-ring flex min-h-16 w-full items-center gap-3 rounded-lg px-2 py-2 text-left focus-visible:ring-3 focus-visible:outline-none focus-visible:ring-inset";
-export const CHIP =
-  "bg-muted focus-visible:ring-ring inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-full px-4 text-left text-sm focus-visible:ring-3 focus-visible:outline-none";
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 

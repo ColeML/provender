@@ -59,15 +59,29 @@ describe("weekOverview", () => {
     ]);
   });
 
-  it("names the main for each planned day", async () => {
+  it("describes the main for each planned day, then its side and extras in order", async () => {
     await createPlan(H, THIS_WEEK, 120, db);
-    await createRecipe(H, "fajitas", { title: "Chicken Fajitas", baseServings: 8 }, [], db);
+    await createRecipe(
+      H,
+      "fajitas",
+      {
+        title: "Chicken Fajitas",
+        baseServings: 8,
+        imageUrl: "https://example.com/fajitas.jpg",
+        totalMin: 35,
+      },
+      [],
+      db,
+    );
+    await createRecipe(H, "cake", { title: "Cake", baseServings: 8 }, [], db);
+    await createRecipe(H, "salad", { title: "Salad", baseServings: 8 }, [], db);
+    await createRecipe(H, "rice", { title: "Rice", baseServings: 8 }, [], db);
     await setPlanDay(
       H,
       THIS_WEEK,
       MONDAY_OF_THIS_WEEK,
       "dinner",
-      { servings: 8, main: "fajitas" },
+      { servings: 8, main: "fajitas", side: "rice", extras: ["salad", "cake"] },
       db,
     );
 
@@ -82,6 +96,13 @@ describe("weekOverview", () => {
         status: "planned",
         mainRecipeId: "fajitas",
         mainTitle: "Chicken Fajitas",
+        mainImageUrl: "https://example.com/fajitas.jpg",
+        mainTotalMin: 35,
+        sides: [
+          { recipeId: "rice", title: "Rice" },
+          { recipeId: "salad", title: "Salad" },
+          { recipeId: "cake", title: "Cake" },
+        ],
       },
     ]);
   });
@@ -105,6 +126,9 @@ describe("weekOverview", () => {
         status: "potluck",
         mainRecipeId: null,
         mainTitle: null,
+        mainImageUrl: null,
+        mainTotalMin: null,
+        sides: [{ recipeId: "cake", title: "Cake" }],
       },
     ]);
   });

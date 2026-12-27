@@ -3,7 +3,6 @@ import * as schema from "@server/db/schema";
 import { MEAL_ORDER } from "@server/db/schema/plans";
 import { isoWeekFor, parseIsoWeek, weekDates } from "@server/lib/iso-week";
 import { currentOrLatestPlan, type MealSlot } from "@server/services/plans";
-import { recipesByIds } from "@server/services/recipes";
 import { householdTimeZone, householdToday } from "@server/services/today";
 import { and, asc, eq } from "drizzle-orm";
 
@@ -13,6 +12,10 @@ export interface OverviewDay {
   status: string;
   mainRecipeId: string | null;
   mainTitle: string | null;
+  mainImageUrl: string | null;
+  mainTotalMin: number | null;
+  /** The side, then the extras in their order. */
+  sides: { recipeId: string; title: string }[];
 }
 
 export interface WeekOverview {
@@ -82,11 +85,23 @@ export async function weekOverview(
         mealSlot: schema.planDayRecipes.mealSlot,
         recipeId: schema.planDayRecipes.recipeId,
         role: schema.planDayRecipes.role,
+        position: schema.planDayRecipes.position,
+        title: schema.recipes.title,
+        imageUrl: schema.recipes.imageUrl,
+        totalMin: schema.recipes.totalMin,
       })
       .from(schema.planDayRecipes)
+      .innerJoin(
+        schema.recipes,
+        and(
+          eq(schema.recipes.householdId, schema.planDayRecipes.householdId),
+          eq(schema.recipes.id, schema.planDayRecipes.recipeId),
+        ),
+      )
       .where(
         and(
           eq(schema.planDayRecipes.householdId, householdId),
+          eq(schema.recipes.householdId, householdId),
           eq(schema.planDayRecipes.planId, plan.id),
         ),
       ),
@@ -104,17 +119,6 @@ export async function weekOverview(
       ),
   ]);
 
-  // Keyed on both, because the slot is half the day key: a date can carry a dinner and a lunch.
-  const dayKey = (date: string, mealSlot: string) => `${date}\u0000${mealSlot}`;
-  const mains = dishes.filter((row) => row.role === "main");
-  const mainFor = new Map(mains.map((row) => [dayKey(row.date, row.mealSlot), row.recipeId]));
-
-  const recipes = await recipesByIds(
-    householdId,
-    mains.map((row) => row.recipeId),
-    db,
-  );
-
   return {
     planId: plan.id,
     isCurrentWeek: plan.id === isoWeekFor(today),
@@ -127,14 +131,26 @@ export async function weekOverview(
           MEAL_ORDER.indexOf(a.mealSlot) - MEAL_ORDER.indexOf(b.mealSlot),
       )
       .map((day) => {
-        const mainRecipeId = mainFor.get(dayKey(day.date, day.mealSlot)) ?? null;
+        // Matched on both, because the slot is half the day key: a date can carry a dinner and a
+        // lunch.
+        const onDay = dishes.filter(
+          (dish) => dish.date === day.date && dish.mealSlot === day.mealSlot,
+        );
+        const main = onDay.find((dish) => dish.role === "main");
+        const side = onDay.filter((dish) => dish.role === "side");
+        const extras = onDay
+          .filter((dish) => dish.role === "extra")
+          .sort((a, b) => a.position - b.position);
 
         return {
           date: day.date,
           mealSlot: day.mealSlot,
           status: day.status,
-          mainRecipeId,
-          mainTitle: mainRecipeId === null ? null : (recipes.get(mainRecipeId)?.title ?? null),
+          mainRecipeId: main?.recipeId ?? null,
+          mainTitle: main?.title ?? null,
+          mainImageUrl: main?.imageUrl ?? null,
+          mainTotalMin: main?.totalMin ?? null,
+          sides: [...side, ...extras].map(({ recipeId, title }) => ({ recipeId, title })),
         };
       }),
     recipeIds: [...new Set(dishes.map((row) => row.recipeId))],
