@@ -18,7 +18,13 @@ export function playChime() {
     navigator.vibrate?.([300, 150, 300]);
   }
 
-  if (context?.state !== "running") {
+  if (context === null) {
+    return;
+  }
+
+  // A phone suspends sound while it sleeps. If the page may resume it, the next beep is heard.
+  if (context.state !== "running") {
+    unlockChime();
     return;
   }
 

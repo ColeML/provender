@@ -21,6 +21,8 @@ describe("splitTimes", () => {
     ["Bake 10 to 12 minutes.", "10 to 12 minutes", 600],
     ["Rest 1 to 1 1/2 hours.", "1 to 1 1/2 hours", 3600],
     ["Proof 45 minutes to 1 hour.", "45 minutes to 1 hour", 2700],
+    ["Bake 45 minutes to 1 hour 15 minutes.", "45 minutes to 1 hour 15 minutes", 2700],
+    ["Bake 1 hour 30 minutes to 2 hours.", "1 hour 30 minutes to 2 hours", 5400],
     ["Give it an 8- to 10-minute rest.", "8- to 10-minute", 480],
     ["Bake between 20 and 25 minutes.", "20 and 25 minutes", 1200],
   ])("starts a range at its low end: %s", (step, text, seconds) => {

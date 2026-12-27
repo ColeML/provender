@@ -27,6 +27,10 @@ const JOIN = String.raw`(?:,|(?<=hrs?|mins?)\.)?\s+(?:and\s+)?`;
 const TO = String.raw`\s*(?:-|–|—|(?:-\s*)?to\b)\s*`;
 const OR = String.raw`\s*(?:or\b|(?<=between\s+\S+\s+)and\b)\s*`;
 
+const DURATION =
+  `${NUMBER}${GAP}(?:${HOURS}${JOIN}${NUMBER}${GAP}${MINUTES}|` +
+  `${MINUTES}${JOIN}${NUMBER}${GAP}${SECONDS}|${UNIT})`;
+
 const TIME = new RegExp(
   // Not from inside a longer number: "1/2", "2.5", "twenty-five".
   String.raw`(?<![\w./]|[a-z]-)(?<low>${NUMBER})(?:` +
@@ -35,12 +39,11 @@ const TIME = new RegExp(
       `${GAP}(?<hours>${HOURS})${JOIN}(?<minutes>${NUMBER})${GAP}${MINUTES}`,
       // 1 minute 30 seconds
       `${GAP}(?<wholeMinutes>${MINUTES})${JOIN}(?<seconds>${NUMBER})${GAP}${SECONDS}`,
-      // 45 minutes to 1 hour
-      `${GAP}(?<lowUnit>${UNIT})${TO}${NUMBER}${GAP}${UNIT}`,
       // 20 minutes, 20–25 minutes
       `(?:(?:${TO}|${OR})${NUMBER})?${GAP}(?<unit>${UNIT})`,
     ].join("|") +
-    ")",
+    // 45 minutes to 1 hour
+    `)(?:${TO}${DURATION})?`,
   "gi",
 );
 
@@ -82,13 +85,12 @@ export function splitTimes(text: string): (string | StepTime)[] {
       low,
       hours,
       wholeMinutes,
-      lowUnit,
       unit,
       minutes = "0",
       seconds: rest = "0",
     } = match.groups ?? {};
     const seconds = Math.round(
-      toNumber(low) * secondsPer(hours ?? wholeMinutes ?? lowUnit ?? unit) +
+      toNumber(low) * secondsPer(hours ?? wholeMinutes ?? unit) +
         toNumber(minutes) * 60 +
         toNumber(rest),
     );

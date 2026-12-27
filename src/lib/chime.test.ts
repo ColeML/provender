@@ -6,8 +6,9 @@ import { playChime, unlockChime } from "./chime";
 
 afterEach(() => vi.unstubAllGlobals());
 
-it("beeps only once a tap has unlocked sound", () => {
+it("beeps once a tap has unlocked sound, and again after the phone suspends it", () => {
   const start = vi.fn();
+  const contexts: { state: string }[] = [];
   const node = { connect: (next: unknown) => next };
 
   vi.stubGlobal(
@@ -16,6 +17,9 @@ it("beeps only once a tap has unlocked sound", () => {
       state = "suspended";
       currentTime = 0;
       destination = node;
+      constructor() {
+        contexts.push(this);
+      }
       async resume() {
         this.state = "running";
       }
@@ -33,4 +37,9 @@ it("beeps only once a tap has unlocked sound", () => {
   unlockChime();
   playChime();
   expect(start).toHaveBeenCalledTimes(2);
+
+  contexts[0].state = "suspended";
+  playChime();
+  playChime();
+  expect(start).toHaveBeenCalledTimes(4);
 });
