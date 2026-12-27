@@ -165,7 +165,10 @@ asking for artwork the icon set has no equivalent for.
 - **Quantities render as fractions** (½, ⅔, 1¼) from the stored numeric + unit. Formatting is the
   UI's job; the database stores numbers.
 - **The cook view holds a Screen Wake Lock** while it is open and releases it on navigate away.
-  Unsupported browsers degrade silently.
+  Unsupported browsers degrade silently. A running timer holds one too, on any page.
+- **A time in a step is a `muted` pill that starts a timer**, filled with `primary` while it runs. The
+  timers sit in one bar at the bottom of every signed-in page, above the shopping list's total. A
+  finished one turns gold, which outranks any other gold on the screen until it is dismissed.
 
 ## Reject generated-design reflexes
 

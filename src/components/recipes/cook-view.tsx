@@ -13,10 +13,12 @@ import { formatQuantity } from "@/lib/quantity";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 
+import { AddTimer } from "./add-timer";
 import { type DraftHandle, RecipeNotes, RecipePrepAhead } from "./recipe-notes";
 import { RecipePhoto } from "./recipe-photo";
 import { RecipeRating } from "./recipe-rating";
 import { StepText } from "./step-text";
+import { StepTimers } from "./step-timer";
 
 /**
  * The stepper moves the recipe by halves, ½× upward. Halves only, so a halved odd count is a
@@ -341,9 +343,13 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
 
       {recipe.instructions.length === 0 ? null : (
         <section aria-labelledby="method" className="mt-8">
-          <h2 id="method" className="text-muted-foreground text-xs">
-            Method
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            <h2 id="method" className="text-muted-foreground text-xs">
+              Method
+            </h2>
+
+            <AddTimer />
+          </div>
 
           <ol
             aria-busy={stepsStale}
@@ -361,7 +367,16 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
                   {index + 1}
                 </span>
 
-                <StepText parts={parts} />
+                <StepText
+                  parts={parts}
+                  renderText={(text, part) => (
+                    <StepTimers
+                      text={text}
+                      id={`${recipe.recipeId}:${index}:${part}`}
+                      label={`Step ${index + 1} · ${recipe.title}`}
+                    />
+                  )}
+                />
               </li>
             ))}
           </ol>

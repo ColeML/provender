@@ -25,3 +25,17 @@ describe("the app header", () => {
     expect(settings).toHaveClass("min-h-11", "min-w-11");
   });
 });
+
+describe("the timer bar", () => {
+  afterEach(() => window.localStorage.clear());
+
+  it("shows a running timer on every signed-in page", () => {
+    window.localStorage.setItem(
+      "timers",
+      JSON.stringify([{ id: "a", label: "Rice", endsAt: Date.now() + 60_000 }]),
+    );
+    render(<AppLayout>page</AppLayout>);
+
+    expect(screen.getByRole("region", { name: "Timers" })).toHaveTextContent("Rice");
+  });
+});
