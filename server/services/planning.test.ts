@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createTestDb } from "@server/db/testing";
 import { schema, type Database } from "@server/db";
@@ -7,6 +7,7 @@ import { createRecipe, updateRecipe } from "@server/services/recipes";
 import { recordMeal } from "@server/services/history";
 
 import { planningRotation } from "./planning";
+import { InvalidPlanIdError } from "./plans";
 import { daysAgo } from "./testing";
 
 const H = "loewer";
@@ -23,14 +24,16 @@ beforeEach(async () => {
   ({ db, close } = await createTestDb());
 
   await setConfigValue(H, "no_repeat_days", "30", db);
+  // `daysAgo` counts from the UTC date.
+  await setConfigValue(H, "timezone", "UTC", db);
 });
 
 afterEach(async () => {
   await close();
 });
 
-async function tierOf(recipeId: string) {
-  const rows = await planningRotation(H, db);
+async function tierOf(recipeId: string, week?: string) {
+  const rows = await planningRotation(H, week, db);
 
   return rows.find((row) => row.recipeId === recipeId);
 }
@@ -102,7 +105,7 @@ describe("planningRotation", () => {
     await recipe(H, "ziti", "Baked Ziti");
     await recordMeal(H, { date: daysAgo(1), recipeId: "deleted-dish", title: "Gone" }, db);
 
-    const rows = await planningRotation(H, db);
+    const rows = await planningRotation(H, undefined, db);
 
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ recipeId: "ziti", tier: "unplanned" });
@@ -117,7 +120,7 @@ describe("planningRotation", () => {
     await recordMeal(H, { date: daysAgo(90), recipeId: "chili", title: "Chili" }, db);
     await recordMeal(H, { date: daysAgo(2), recipeId: "pizza", title: "Sheet Pan Pizza" }, db);
 
-    const rows = await planningRotation(H, db);
+    const rows = await planningRotation(H, undefined, db);
 
     expect(rows.map((row) => row.recipeId)).toEqual(["ziti", "chili", "tacos", "pizza"]);
   });
@@ -126,7 +129,7 @@ describe("planningRotation", () => {
     await recipe(H, "zeta", "Zeta Bake");
     await recipe(H, "alpha", "Alpha Bake");
 
-    const rows = await planningRotation(H, db);
+    const rows = await planningRotation(H, undefined, db);
 
     expect(rows.map((row) => row.recipeId)).toEqual(["alpha", "zeta"]);
   });
@@ -168,7 +171,7 @@ describe("planningRotation", () => {
     await db.insert(schema.households).values({ id: OTHER, name: "Other" });
     await recipe(OTHER, "ziti", "Baked Ziti");
 
-    expect(await planningRotation(H, db)).toEqual([]);
+    expect(await planningRotation(H, undefined, db)).toEqual([]);
   });
 
   it("reports no rating for a recipe with no history", async () => {
@@ -199,5 +202,59 @@ describe("planningRotation", () => {
 
     expect(await tierOf("tacos")).toMatchObject({ notes: ["Warm the tortillas"] });
     expect(await tierOf("ziti")).toMatchObject({ notes: [] });
+  });
+
+  describe("on a set date", () => {
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      // 7:30 pm Wednesday 2026-12-30 in Chicago, already Thursday in UTC.
+      vi.setSystemTime(new Date("2026-12-31T01:30:00Z"));
+
+      await setConfigValue(H, "timezone", "America/Chicago", db);
+      await recipe(H, "tacos", "Tacos");
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function planned(date: string) {
+      await recordMeal(H, { date, recipeId: "tacos", title: "Tacos" }, db);
+    }
+
+    it("counts from the household's day when no week is given", async () => {
+      await planned("2026-12-01");
+
+      expect(await tierOf("tacos")).toMatchObject({ tier: "blocked", daysUntilEligible: 1 });
+    });
+
+    it("frees a dish whose window ends by the planned week's Monday", async () => {
+      await planned("2026-12-05");
+
+      expect(await tierOf("tacos")).toMatchObject({ tier: "blocked" });
+      expect(await tierOf("tacos", "2027-W01")).toMatchObject({
+        tier: "eligible",
+        daysUntilEligible: null,
+      });
+    });
+
+    it("counts the days left from the planned week's Monday", async () => {
+      await planned("2026-12-06");
+
+      expect(await tierOf("tacos", "2027-W01")).toMatchObject({
+        tier: "blocked",
+        daysUntilEligible: 1,
+      });
+    });
+
+    it("counts from today when the planned week has already started", async () => {
+      await planned("2026-11-30");
+
+      expect(await tierOf("tacos", "2026-W53")).toMatchObject({ tier: "eligible" });
+    });
+
+    it("refuses a week that is not an ISO week", async () => {
+      await expect(planningRotation(H, "2027-W60", db)).rejects.toThrow(InvalidPlanIdError);
+    });
   });
 });

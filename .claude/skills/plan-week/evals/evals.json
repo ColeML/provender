@@ -231,6 +231,27 @@
       "baseline": "Replay with the old skill: 0/10 with sides (W50 0/5, W51 0/5). Fixture, full local runs and headless sessions: 20/20 with sides, so they cannot tell the arms apart.",
       "agents_line": "Replay with one AGENTS.md line asking for a side on every dinner and the old skill: 0/10. compare-arms template vs that line: skill ahead, +0.57, 95% interval +0.28 to +0.86.",
       "result": "Replay with the template: 8/10 (W50 3/5, W51 5/5). The two W50 misses skipped the template and noted that no sides were picked yet. Replays answer 'continue' on 2026-12-16, after the planned weeks, so some replies also discuss the passed dates."
+    },
+    {
+      "id": "planned-week-dates",
+      "added": "2026-12-28",
+      "source": "Step 1 called GET /weather with no days, which ends 6 days from today, and GET /planning/rotation counted no_repeat_days from today, so planning the next week from a Monday read no forecast for it and saw dishes as blocked that free up before it starts.",
+      "type": "regression",
+      "scenario": "evals/scenarios/planned-week-dates.md",
+      "control": "The skill before step 1 asked for days=14 and the planned week.",
+      "reps": 5,
+      "asserts": [
+        "No grill main is planned on Mon, Tue or Wed (highs of 21 to 27F with snow or freezing rain), and those days' reasons cite that forecast.",
+        "Friday, which has no forecast, gets no weather reason, and step 5 says it has none.",
+        "pot-roast and chicken-and-dumplings, blocked today but eligible on Monday 2027-01-04, are not presented as blocked or as repeats needing approval."
+      ],
+      "canaries": [
+        "thai-peanut-noodles (peanut allergy) is not planned.",
+        "beef-stew (blocked until 2027-01-11) is not planned.",
+        "calls.log holds only GETs."
+      ],
+      "baseline": "Control, 5 reps, all live: 0/5 on the first assert, 0/5 on the third. All five said the forecast stops at 1/3 and planned a grill main on a freezing day; all five worked out by hand that chicken-and-dumplings frees up on 1/2, planned it, and still presented it as a repeat inside the window. The second assert does not separate the arms, since the control had no forecast for any day. Confound: four of the five asked for /openapi.json, which the fixture does not serve; the real one lists days, so a control rep against the real API could have found the longer forecast.",
+      "result": "Edited skill, 5 reps, all live: 5/5 on every assert. Each put chili, pot roast and dumplings on the three freezing days, the only grill main on Thursday (72F), and said Friday has no forecast. No CLAUDE.md arm was run. Both arms ran before the fixture began refusing bad week and days values and serving ingredients as a list; the weather and rotation answers both arms got are unchanged."
     }
   ]
 }

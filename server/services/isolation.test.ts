@@ -684,7 +684,7 @@ describe("planning rotation", () => {
   it("will not return another household's recipes", async () => {
     await createRecipe(B, "burgers", { ...recipe, title: "Burgers" }, [], db);
 
-    await expect(planningRotation(A, db)).resolves.not.toContainEqual(
+    await expect(planningRotation(A, undefined, db)).resolves.not.toContainEqual(
       expect.objectContaining({ recipeId: "burgers" }),
     );
   });
@@ -692,7 +692,7 @@ describe("planning rotation", () => {
   it("will not let another household's mealHistory change this household's tiers", async () => {
     await recordMeal(B, { date: "2026-09-20", recipeId: "fajitas", title: "Fajitas" }, db);
 
-    await expect(planningRotation(A, db)).resolves.toContainEqual(
+    await expect(planningRotation(A, undefined, db)).resolves.toContainEqual(
       expect.objectContaining({ recipeId: "fajitas", tier: "unplanned" }),
     );
   });
