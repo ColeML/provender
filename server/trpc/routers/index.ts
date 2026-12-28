@@ -17,7 +17,6 @@ import {
   KrogerUnavailableError,
 } from "@server/services/kroger";
 import { deletePlanDay, InvalidPlanIdError, movePlanDay, setPlanDay } from "@server/services/plans";
-import { listPrices } from "@server/services/prices";
 import {
   PushNotConfiguredError,
   PushSubscriptionNotFoundError,
@@ -27,7 +26,7 @@ import {
   vapidPublicKey,
 } from "@server/services/push";
 import { addItem, deleteItem, needItem, updateItem } from "@server/services/shopping";
-import { listRecipes, scaleRecipe, updateRecipe } from "@server/services/recipes";
+import { scaleRecipe, updateRecipe } from "@server/services/recipes";
 import { createShare, deleteShare } from "@server/services/shares";
 import {
   createStore,
@@ -149,9 +148,6 @@ export const appRouter = router({
       .mutation(({ ctx, input }) =>
         sendTestPush(ctx.householdId, input.endpoint, ctx.db).catch(rejectKnown),
       ),
-  }),
-  prices: router({
-    list: protectedProcedure.query(({ ctx }) => listPrices(ctx.householdId, ctx.db)),
   }),
   shoppingList: router({
     /** Something the shopper is out of, which no recipe called for. */
@@ -315,9 +311,6 @@ export const appRouter = router({
       ),
   }),
   recipes: router({
-    list: protectedProcedure
-      .input(z.object({ pageSize: z.number().int().positive().max(200).optional() }).optional())
-      .query(({ ctx, input }) => listRecipes(ctx.householdId, input, ctx.db)),
     /** The cook view's scale control. Writes nothing — the stored recipe keeps its servings. */
     scale: protectedProcedure
       .input(
