@@ -5,13 +5,9 @@ import { randomBytes } from "node:crypto";
 import { db as defaultDb, schema, type Database } from "@server/db";
 import { isCalendarDate } from "@server/lib/iso-week";
 import { InvalidDateError, InvalidPlanIdError, PlanNotFoundError } from "@server/services/plans";
+import type { Ingredient, Recipe } from "@server/services/recipes";
 import { daySlots, type WeekPlanDay } from "@server/services/week-plan";
 import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
-
-export type DayShare = typeof schema.dayShares.$inferSelect;
-
-type Recipe = typeof schema.recipes.$inferSelect;
-type Ingredient = typeof schema.ingredients.$inferSelect;
 
 export interface SharedDay {
   date: string;
@@ -20,7 +16,7 @@ export interface SharedDay {
   recipes: Record<string, Recipe & { ingredients: Ingredient[] }>;
 }
 
-const live = () => gt(schema.dayShares.expireTime, sql`now()`);
+const live = gt(schema.dayShares.expireTime, sql`now()`);
 
 /**
  * The live link for a date, creating one if there is none.
@@ -65,7 +61,7 @@ export async function getDayShare(householdId: string, date: string, db: Databas
     .select()
     .from(schema.dayShares)
     .where(
-      and(eq(schema.dayShares.householdId, householdId), eq(schema.dayShares.date, date), live()),
+      and(eq(schema.dayShares.householdId, householdId), eq(schema.dayShares.date, date), live),
     );
 
   return share ?? null;
@@ -86,7 +82,7 @@ export async function getSharedDay(
   const [share] = await db
     .select()
     .from(schema.dayShares)
-    .where(and(eq(schema.dayShares.token, token), live()));
+    .where(and(eq(schema.dayShares.token, token), live));
 
   if (!share) {
     return null;
@@ -103,13 +99,9 @@ export async function getSharedDay(
     throw error;
   });
 
-  const ids = [...new Set(slots.flatMap((slot) => [slot.main, slot.side, ...slot.extras]))].flatMap(
-    (recipe) => (recipe === null ? [] : [recipe.recipeId]),
-  );
-
-  if (ids.length === 0) {
-    return { date, slots, recipes: {} };
-  }
+  const ids = slots
+    .flatMap((slot) => [slot.main, slot.side, ...slot.extras])
+    .flatMap((recipe) => recipe?.recipeId ?? []);
 
   const [recipes, ingredients] = await Promise.all([
     db
