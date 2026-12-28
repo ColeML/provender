@@ -6,7 +6,6 @@ import { DEFAULT_TIME_ZONE } from "@server/lib/dates";
  *
  * Outside `server/services/` because the settings form imports it, and services are `server-only`.
  */
-
 /**
  * `krogerStore` is picked from a ZIP code search, never typed. A `list` is stored as its items
  * joined with ", ", because the planning skills read it as written.
@@ -36,7 +35,6 @@ export interface Setting {
   hidden?: true;
 }
 
-/** The default when Config has no `no_repeat_days`. */
 export const DEFAULT_NO_REPEAT_DAYS = 30;
 
 export const SETTINGS: readonly Setting[] = [

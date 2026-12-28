@@ -123,8 +123,8 @@ const ForecastResponseSchema = z.object({
  *
  * The geocoder returns `admin1` spelled out, so an abbreviation is expanded before comparing.
  *
- * Matched exactly, not as a substring: "yokohama" contains "ok", so "Edmond, OK" would pick it. The
- * hint exists to disambiguate, so a wrong match is worse than no hint at all.
+ * Matched exactly, not as a substring: "yokohama" contains "ok", so "Edmond, OK" would pick
+ * Yokohama. The hint exists to disambiguate, so a wrong match is worse than no hint at all.
  */
 function matchesHint(result: GeocodeResult, hint: string) {
   const wanted = [hint, US_STATES[hint.toUpperCase()] ?? hint].map((name) => name.toLowerCase());

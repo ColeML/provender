@@ -209,7 +209,6 @@ async function send(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-/** A third party's response is parsed, not cast, so a renamed field surfaces here. */
 function parse<T>(schema: z.ZodType<T>, payload: unknown, endpoint: string): T {
   const parsed = schema.safeParse(payload);
 
