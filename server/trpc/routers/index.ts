@@ -2,6 +2,7 @@ import "server-only";
 
 import { schema } from "@server/db";
 import { isCalendarDate } from "@server/lib/iso-week";
+import { slug } from "@server/lib/slug";
 import {
   deleteConfigValue,
   getConfig,
@@ -34,7 +35,6 @@ import {
   deleteStore,
   IngredientStoreNotFoundError,
   setIngredientStore,
-  storeId,
   StoreExistsError,
   StoreNotFoundError,
   UnknownStoreError,
@@ -199,7 +199,7 @@ export const appRouter = router({
         }),
       )
       .mutation(({ ctx, input }) =>
-        createStore(ctx.householdId, storeId(input.name), input, ctx.db).catch(rejectKnown),
+        createStore(ctx.householdId, slug(input.name), input, ctx.db).catch(rejectKnown),
       ),
     update: protectedProcedure
       .input(

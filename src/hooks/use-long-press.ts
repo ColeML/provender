@@ -2,19 +2,14 @@
 
 import { type MouseEvent, type PointerEvent, useEffect, useRef } from "react";
 
-interface Options {
-  delay?: number;
-  tolerance?: number;
-}
+const DELAY_MS = 500;
+const TOLERANCE_PX = 10;
 
 /**
- * A press held for `delay` ms calls `onLongPress`. A tap does nothing, but a click with `detail`
+ * A press held for `DELAY_MS` calls `onLongPress`. A tap does nothing, but a click with `detail`
  * 0 (Enter, Space, or a screen reader's activate) does, so the action is never touch-only.
  */
-export function useLongPress(
-  onLongPress: () => void,
-  { delay = 500, tolerance = 10 }: Options = {},
-) {
+export function useLongPress(onLongPress: () => void) {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const origin = useRef({ x: 0, y: 0 });
   const touched = useRef(false);
@@ -49,12 +44,12 @@ export function useLongPress(
         }
 
         latest.current();
-      }, delay);
+      }, DELAY_MS);
     },
     onPointerMove(event: PointerEvent) {
       const { x, y } = origin.current;
 
-      if (Math.hypot(event.clientX - x, event.clientY - y) > tolerance) {
+      if (Math.hypot(event.clientX - x, event.clientY - y) > TOLERANCE_PX) {
         cancel();
       }
     },
