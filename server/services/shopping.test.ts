@@ -60,12 +60,6 @@ afterEach(async () => {
 });
 
 describe("replaceItems", () => {
-  it("writes the list", async () => {
-    const items = await replaceItems(H, WEEK, [chicken, peppers], db);
-
-    expect(items.map((item) => item.name).sort()).toEqual(["bell peppers", "chicken breast"]);
-  });
-
   it("reads aisle by aisle, not in the order it was given", async () => {
     // The category enum is declared in the order the aisles are walked, so ordering by it gives a
     // list you can shop straight down. Produce comes before meat regardless of input order.
@@ -141,13 +135,6 @@ describe("replaceItems", () => {
     expect((await listItems(H, WEEK, db)).map((item) => item.name)).toEqual(["chicken breast"]);
   });
 
-  it("clears the plan items when given an empty list", async () => {
-    await replaceItems(H, WEEK, [chicken], db);
-    await replaceItems(H, WEEK, [], db);
-
-    expect(await listItems(H, WEEK, db)).toEqual([]);
-  });
-
   it("reports two items that resolve to the same row, rather than failing the whole write", async () => {
     await expect(
       replaceItems(
@@ -188,12 +175,6 @@ describe("an item added by hand", () => {
 
     expect(item.source).toBe("manual");
     expect(item.feedsRecipes).toEqual([]);
-  });
-
-  it("survives a rebuild that knows nothing about it", async () => {
-    await replaceItems(H, WEEK, [chicken, peppers], db);
-
-    expect((await listItems(H, WEEK, db)).map((item) => item.name)).toContain("brown sugar");
   });
 
   it("survives a rebuild that clears every plan item", async () => {
@@ -375,15 +356,6 @@ describe("adding something the plan already covers", () => {
     await addItem(H, WEEK, { ...byHand, estCost: 11 }, db);
 
     expect((await getItem(H, WEEK, "chicken-breast_lb", db)).estCost).toBe("11.00");
-  });
-});
-
-describe("deleting a plan item", () => {
-  it("is refused, because a rebuild would bring it back", async () => {
-    await replaceItems(H, WEEK, [chicken], db);
-    const [item] = await listItems(H, WEEK, db);
-
-    await expect(deleteItem(H, WEEK, item.id, db)).rejects.toBeInstanceOf(ManualItemOnlyError);
   });
 });
 

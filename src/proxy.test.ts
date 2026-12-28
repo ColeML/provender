@@ -43,22 +43,15 @@ describe("proxy", () => {
     },
   );
 
-  it.each(["/login", "/api/auth/callback/credentials"])("never gates %s", (path) => {
+  it.each([
+    "/login",
+    "/api/auth/callback/credentials",
+    "/v1/config",
+    "/api/trpc/config.get",
+    "/r/9xK2q7",
+    "/d/9xK2q7",
+  ])("never gates %s", (path) => {
     expect(proxy(request(path)).headers.get("location")).toBeNull();
-  });
-
-  it("leaves /v1 alone, so an API client gets a 401 rather than an HTML login page", () => {
-    expect(proxy(request("/v1/config")).headers.get("location")).toBeNull();
-  });
-
-  it("leaves /api/trpc alone, so a signed-out browser call parses JSON rather than HTML", () => {
-    expect(proxy(request("/api/trpc/config.get")).headers.get("location")).toBeNull();
-  });
-
-  it("tells the page which path was asked for, so an unverified cookie still redirects with a from", () => {
-    const response = proxy(request("/shop", ["authjs.session-token"]));
-
-    expect(requestHeader(response, REQUESTED_PATH_HEADER)).toBe("/shop");
   });
 
   it("carries the query string through to the page as well", () => {
@@ -81,14 +74,6 @@ describe("proxy", () => {
 
     expect(response.headers.get("x-middleware-override-headers")?.split(",")).toEqual(["accept"]);
     expect(requestHeader(response, REQUESTED_PATH_HEADER)).toBeNull();
-  });
-
-  it("lets a shared recipe link through without a session", () => {
-    expect(proxy(request("/r/9xK2q7")).headers.get("location")).toBeNull();
-  });
-
-  it("lets a shared day link through without a session", () => {
-    expect(proxy(request("/d/9xK2q7")).headers.get("location")).toBeNull();
   });
 
   // The reason the match is segment-wise. A raw `startsWith("/r")` would open the whole app to

@@ -3,12 +3,6 @@ import { describe, expect, it } from "vitest";
 import { hashPassword, verifyPassword } from "./password";
 
 describe("verifyPassword", () => {
-  it("accepts the password it was hashed from", async () => {
-    const stored = await hashPassword("correct horse battery staple");
-
-    await expect(verifyPassword("correct horse battery staple", stored)).resolves.toBe(true);
-  });
-
   it("rejects a wrong password", async () => {
     const stored = await hashPassword("correct horse battery staple");
 

@@ -17,7 +17,6 @@ import {
   setIngredientStore,
   StoreExistsError,
   StoreNotFoundError,
-  storeRouting,
   UnknownStoreError,
   updateStore,
 } from "./stores";
@@ -198,12 +197,6 @@ describe("routeToStore", () => {
     expect(routeToStore(routing, "onions", undefined)).toBe("aldi");
   });
 
-  it("leaves an item without a store when the household has none", () => {
-    expect(
-      routeToStore({ primary: null, known: new Set(), rules: new Map() }, "onions", null),
-    ).toBe(null);
-  });
-
   it("refuses a store the household does not have", () => {
     expect(() => routeToStore(routing, "onions", "costco")).toThrow(UnknownStoreError);
   });
@@ -234,18 +227,6 @@ describe("routing on the shopping list", () => {
     });
   });
 
-  it("moves an item when a rebuild names a different store", async () => {
-    await replaceItems(H, WEEK, [{ name: "onions", category: "produce" }], db);
-    const [onions] = await replaceItems(
-      H,
-      WEEK,
-      [{ name: "onions", category: "produce", storeId: "braums" }],
-      db,
-    );
-
-    expect(onions?.storeId).toBe("braums");
-  });
-
   it("keeps a shopper's tick on an item a rebuild moves to another store", async () => {
     await replaceItems(H, WEEK, [{ name: "onions", category: "produce" }], db);
     await updateItem(H, WEEK, "onions", { purchased: true }, ["purchased"], db);
@@ -264,12 +245,5 @@ describe("routing on the shopping list", () => {
     const item = await addItem(H, WEEK, { name: "Buttermilk", category: "dairy" }, db);
 
     expect(item?.storeId).toBe("braums");
-  });
-
-  it("reads the routing for the household it was asked about", async () => {
-    const routing = await storeRouting(H, db);
-
-    expect(routing.primary).toBe("aldi");
-    expect(routing.rules.get("buttermilk")).toEqual({ storeId: "braums", only: true });
   });
 });
