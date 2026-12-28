@@ -7,8 +7,7 @@ import { pgTable, text, timestamp } from "drizzle-orm/pg-core";
  * two households can each have a `chicken-fajitas` without colliding.
  *
  * A household is never named in a URL. It is resolved from the caller — session or bearer token —
- * because the caller does not choose it, and putting it in the path would lengthen every resource
- * name forever to express something that is never ambiguous.
+ * because the caller does not choose it.
  */
 export const households = pgTable("households", {
   id: text("id").primaryKey(),

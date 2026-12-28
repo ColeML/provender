@@ -30,8 +30,6 @@ const globalForDb = globalThis as unknown as { db?: Db };
 let instance: Db | undefined;
 
 function connect(): Db {
-  // Through getEnv rather than reading process.env here, so there is one place that decides what
-  // a valid environment is and one error message when it is not.
   const { DATABASE_URL } = getEnv();
 
   // No-op unless DATABASE_WS_PROXY is set, which only a local machine does.

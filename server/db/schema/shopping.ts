@@ -42,9 +42,7 @@ export const shoppingListItems = pgTable(
     /**
      * Derived from the name and unit, e.g. `chicken-breast_lb`.
      *
-     * This is what makes ticks survive a rebuild. v1 re-matched rows by name *and* unit after
-     * replacing the tab, and warned you to keep names stable between runs because the match was
-     * fragile. Keying on the same values means the row itself survives, so `purchased` and
+     * This is what makes ticks survive a rebuild: the row itself survives, so `purchased` and
      * `haveAlready` come along without a matching pass.
      */
     id: text("id").notNull(),
