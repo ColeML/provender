@@ -2,7 +2,7 @@ import "server-only";
 
 import { db as defaultDb, schema, type Database } from "@server/db";
 import { and, eq } from "drizzle-orm";
-import { sendNotification, WebPushError, type PushSubscription } from "web-push";
+import { sendNotification, WebPushError } from "web-push";
 
 /** What a browser's `PushSubscription.toJSON()` carries that the server needs. */
 export interface DeviceSubscription {
@@ -49,18 +49,13 @@ function vapidDetails() {
   return { publicKey, privateKey, subject };
 }
 
-const webPushSender: PushSender = async (subscription: PushSubscription, payload) => {
+const webPushSender: PushSender = async (subscription, payload) => {
   await sendNotification(subscription, payload, {
     vapidDetails: vapidDetails(),
     // A test push nobody sees within a minute is not worth delivering later.
     TTL: 60,
   });
 };
-
-/** The push service's answer for a subscription the browser has dropped for good. */
-function isGone(error: unknown) {
-  return error instanceof WebPushError && (error.statusCode === 404 || error.statusCode === 410);
-}
 
 /**
  * Saves this device under the caller's household, replacing any row for the same endpoint.
@@ -125,7 +120,8 @@ export async function sendTestPush(
   try {
     await send({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, payload);
   } catch (error) {
-    if (!isGone(error)) {
+    // Any other answer than 404 or 410 says nothing about whether the subscription still works.
+    if (!(error instanceof WebPushError && [404, 410].includes(error.statusCode))) {
       throw error;
     }
 

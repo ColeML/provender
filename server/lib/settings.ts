@@ -35,7 +35,6 @@ export interface Setting {
   hidden?: true;
 }
 
-/** The default when Config has no `no_repeat_days`, matching v1. */
 export const DEFAULT_NO_REPEAT_DAYS = 30;
 
 export const SETTINGS: readonly Setting[] = [

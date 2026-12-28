@@ -49,11 +49,16 @@ const PRODUCTS = {
   ],
 };
 
+function reply(body: unknown, status = 200) {
+  return { ok: status === 200, status, json: async () => body };
+}
+
+/** Answers each call in turn: a bare body is a 200, a number is that status with an empty body. */
 function mockFetch(...responses: unknown[]) {
   const fetchMock = vi.fn();
 
   for (const body of responses) {
-    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => body });
+    fetchMock.mockResolvedValueOnce(typeof body === "number" ? reply({}, body) : reply(body));
   }
 
   vi.stubGlobal("fetch", fetchMock);
@@ -61,21 +66,15 @@ function mockFetch(...responses: unknown[]) {
   return fetchMock;
 }
 
-function withCredentials() {
-  vi.stubEnv("KROGER_CLIENT_ID", "client");
-  vi.stubEnv("KROGER_CLIENT_SECRET", "secret");
-}
-
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
   clearTokenCache();
-  withCredentials();
+  vi.stubEnv("KROGER_CLIENT_ID", "client");
+  vi.stubEnv("KROGER_CLIENT_SECRET", "secret");
 });
 
 afterEach(async () => {
   vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
-  clearTokenCache();
   await close();
 });
 
@@ -291,10 +290,8 @@ describe("the access token", () => {
 
     fetchMock.mockImplementation((url: string) =>
       String(url).includes("oauth2/token")
-        ? new Promise((resolve) =>
-            setTimeout(() => resolve({ ok: true, status: 200, json: async () => TOKEN }), 10),
-          )
-        : Promise.resolve({ ok: true, status: 200, json: async () => LOCATIONS }),
+        ? new Promise((resolve) => setTimeout(() => resolve(reply(TOKEN)), 10))
+        : Promise.resolve(reply(LOCATIONS)),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -310,10 +307,7 @@ describe("the access token", () => {
   });
 
   it("reports rejected credentials as a configuration problem, not a transient one", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: false, status: 401, json: async () => ({}) }),
-    );
+    mockFetch(401);
 
     await expect(findLocations(H, { zipCode: "67206" })).rejects.toBeInstanceOf(
       KrogerNotConfiguredError,
@@ -322,17 +316,7 @@ describe("the access token", () => {
 
   /** Kroger revokes and rotates a token before its stated expiry, so a refused one is stale. */
   it("is re-minted and the call retried when Kroger refuses it mid-life", async () => {
-    const fetchMock = vi.fn();
-
-    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => TOKEN });
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({}) });
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ access_token: "fresh", expires_in: 1800 }),
-    });
-    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => LOCATIONS });
-    vi.stubGlobal("fetch", fetchMock);
+    const fetchMock = mockFetch(TOKEN, 401, { access_token: "fresh", expires_in: 1800 }, LOCATIONS);
 
     await expect(findLocations(H, { zipCode: "67206" })).resolves.toHaveLength(1);
 
@@ -347,8 +331,8 @@ describe("the access token", () => {
 
     fetchMock.mockImplementation((url: string) =>
       String(url).includes("oauth2/token")
-        ? Promise.resolve({ ok: true, status: 200, json: async () => TOKEN })
-        : Promise.resolve({ ok: false, status: 401, json: async () => ({}) }),
+        ? Promise.resolve(reply(TOKEN))
+        : Promise.resolve(reply({}, 401)),
     );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -365,11 +349,7 @@ describe("the access token", () => {
 describe("when Kroger rejects the request", () => {
   /** A mistyped `kroger_location_id` gets a 400 from Kroger, and no retry will fix it. */
   it("is the caller's error, not a Kroger outage", async () => {
-    const fetchMock = vi.fn();
-
-    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => TOKEN });
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({}) });
-    vi.stubGlobal("fetch", fetchMock);
+    mockFetch(TOKEN, 400);
 
     await expect(
       searchPrices(H, { term: "ground beef", locationId: "nope" }, db),
@@ -377,11 +357,7 @@ describe("when Kroger rejects the request", () => {
   });
 
   it("treats a spent quota as retryable, since it resets", async () => {
-    const fetchMock = vi.fn();
-
-    fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => TOKEN });
-    fetchMock.mockResolvedValueOnce({ ok: false, status: 429, json: async () => ({}) });
-    vi.stubGlobal("fetch", fetchMock);
+    mockFetch(TOKEN, 429);
 
     await expect(findLocations(H, { zipCode: "67206" })).rejects.toBeInstanceOf(
       KrogerUnavailableError,
@@ -391,12 +367,7 @@ describe("when Kroger rejects the request", () => {
 
 describe("when Kroger is down", () => {
   it("is reported as unreachable, so the caller retries rather than changes the request", async () => {
-    mockFetch(TOKEN);
-    vi.mocked(fetch).mockResolvedValueOnce({
-      ok: false,
-      status: 503,
-      json: async () => ({}),
-    } as Response);
+    mockFetch(TOKEN, 503);
 
     await expect(findLocations(H, { zipCode: "67206" })).rejects.toBeInstanceOf(
       KrogerUnavailableError,
@@ -404,9 +375,7 @@ describe("when Kroger is down", () => {
   });
 
   it("reports a refused connection the same way", async () => {
-    const fetchMock = vi.fn().mockRejectedValue(new Error("ECONNREFUSED"));
-
-    vi.stubGlobal("fetch", fetchMock);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNREFUSED")));
 
     await expect(findLocations(H, { zipCode: "67206" })).rejects.toBeInstanceOf(
       KrogerUnavailableError,

@@ -19,15 +19,9 @@ function emit(severity: "warn" | "error", event: string, fields: LogFields) {
   // from the console method, so a line carrying both invites a drain to remap the wrong one.
   // `path` collides too and is deliberately kept: Vercel's drain `path` is the route pattern,
   // which is `/v1/[[...route]]` for every `/v1` request, where this app's is the concrete path.
-  // Decided in #91.
   const { level: _level, ...rest } = fields;
-  const line = JSON.stringify({ ...rest, severity, event });
 
-  if (severity === "error") {
-    console.error(line);
-  } else {
-    console.warn(line);
-  }
+  console[severity](JSON.stringify({ ...rest, severity, event }));
 }
 
 /** The `cause` field for an error log line, or no field when nothing caused the error. */

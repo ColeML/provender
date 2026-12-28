@@ -1,13 +1,4 @@
-/**
- * Reference data for reading Open-Meteo's responses, ported from v1.
- */
-
-/**
- * WMO weather codes as plain language.
- *
- * Open-Meteo returns a numeric code; the planner needs words it can reason about, because "63"
- * says nothing about whether to suggest a soup.
- */
+/** The numeric WMO weather codes Open-Meteo returns, as words the planner can reason about. */
 export const WMO_CONDITIONS: Record<number, string> = {
   0: "clear",
   1: "mostly clear",
@@ -37,7 +28,7 @@ export const WMO_CONDITIONS: Record<number, string> = {
 /**
  * US state abbreviations to full names.
  *
- * Not decoration. Open-Meteo's geocoder matches on city name alone and returns the state in
+ * Open-Meteo's geocoder matches on city name alone and returns the state in
  * `admin1` spelled out in full, so a query for "Edmond, OK" has to compare "OK" against
  * "Oklahoma" to pick the right Edmond out of ten candidates.
  */

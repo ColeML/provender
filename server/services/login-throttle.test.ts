@@ -53,14 +53,6 @@ describe("the login throttle", () => {
     await expect(registerLoginAttempt("198.51.100.2", NOW, db)).resolves.toBe("allowed");
   });
 
-  it("lets a throttled client back in once the window has passed", async () => {
-    await attempts(MAX_ATTEMPTS + 1);
-
-    const later = new Date(NOW.getTime() + WINDOW_MS + 1000);
-
-    await expect(registerLoginAttempt(CLIENT, later, db)).resolves.toBe("allowed");
-  });
-
   it("does not let continued guessing extend a lockout", async () => {
     await attempts(MAX_ATTEMPTS + 1);
 

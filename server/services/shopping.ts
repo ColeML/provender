@@ -4,9 +4,10 @@ import { db as defaultDb, schema, type Database, type Queryable } from "@server/
 import { isoWeekFor, parseIsoWeek } from "@server/lib/iso-week";
 import { slug } from "@server/lib/slug";
 import { and, asc, eq, notInArray, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 import { currentOrLatestPlan, InvalidPlanIdError, PlanNotFoundError, type Plan } from "./plans";
-import { routeToStore, storeRouting } from "./stores";
+import { routeToStore, storeRouting, type StoreRouting } from "./stores";
 import { householdToday } from "./today";
 
 /**
@@ -17,14 +18,12 @@ import { householdToday } from "./today";
  */
 
 export type ShoppingItem = typeof schema.shoppingListItems.$inferSelect;
-export type ItemSource = (typeof schema.shoppingItemSource.enumValues)[number];
-export type Category = (typeof schema.ingredientCategory.enumValues)[number];
 
 export interface ShoppingItemInput {
   name: string;
   quantity?: number | null;
   unit?: string | null;
-  category: Category;
+  category: ShoppingItem["category"];
   feedsRecipes?: string[];
   estCost?: number | null;
   haveAlready?: boolean;
@@ -55,22 +54,22 @@ export class ManualItemOnlyError extends Error {
   }
 }
 
-function normalizeUnit(unit: string | null | undefined) {
-  const trimmed = unit?.trim();
+/** What identifies a row, and what a repeated write lands on. */
+const ITEM_KEY = [
+  schema.shoppingListItems.householdId,
+  schema.shoppingListItems.planId,
+  schema.shoppingListItems.id,
+];
 
-  return trimmed ? trimmed.toLowerCase() : null;
+function weekScope(householdId: string, planId: string) {
+  return and(
+    eq(schema.shoppingListItems.householdId, householdId),
+    eq(schema.shoppingListItems.planId, planId),
+  );
 }
 
-/**
- * The item's id, from its name and unit.
- *
- * Two entries for the same product in the same unit are the same row, which is what carries a
- * tick across a rebuild.
- */
-export function shoppingItemId(name: string, unit: string | null | undefined) {
-  const normalized = normalizeUnit(unit);
-
-  return normalized ? `${slug(name)}_${slug(normalized)}` : slug(name);
+function itemScope(householdId: string, planId: string, id: string) {
+  return and(weekScope(householdId, planId), eq(schema.shoppingListItems.id, id));
 }
 
 function toRow(
@@ -78,21 +77,23 @@ function toRow(
   planId: string,
   input: ShoppingItemInput,
   position: number,
-  storeId: string | null,
+  routing: StoreRouting,
 ) {
+  const unit = input.unit?.trim().toLowerCase() || null;
+
   return {
     householdId,
     planId,
-    id: shoppingItemId(input.name, input.unit),
+    // The same product in the same unit is the same row, which carries a tick across a rebuild.
+    id: unit ? `${slug(input.name)}_${slug(unit)}` : slug(input.name),
     name: input.name,
-    quantity:
-      input.quantity === null || input.quantity === undefined ? null : String(input.quantity),
-    unit: normalizeUnit(input.unit),
+    quantity: input.quantity?.toString() ?? null,
+    unit,
     category: input.category,
     feedsRecipes: input.feedsRecipes ?? [],
-    estCost: input.estCost === null || input.estCost === undefined ? null : String(input.estCost),
+    estCost: input.estCost?.toString() ?? null,
     haveAlready: input.haveAlready ?? false,
-    storeId,
+    storeId: routeToStore(routing, input.name, input.storeId),
     position,
   };
 }
@@ -103,29 +104,11 @@ function toRow(
  */
 const feedsRecipesOnceEdited = sql`case when ${schema.shoppingListItems.source} = 'manual' then '{}'::text[] else ${schema.shoppingListItems.feedsRecipes} end`;
 
-/** Locks the plan row, so the plan cannot be deleted while its items are being written. */
-async function requirePlan(householdId: string, planId: string, db: Queryable) {
-  const [plan] = await db
-    .select({ id: schema.plans.id })
-    .from(schema.plans)
-    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
-    .for("share");
-
-  if (!plan) {
-    throw new PlanNotFoundError(planId);
-  }
-}
-
 export async function listItems(householdId: string, planId: string, db: Queryable = defaultDb) {
   return db
     .select()
     .from(schema.shoppingListItems)
-    .where(
-      and(
-        eq(schema.shoppingListItems.householdId, householdId),
-        eq(schema.shoppingListItems.planId, planId),
-      ),
-    )
+    .where(weekScope(householdId, planId))
     .orderBy(
       asc(schema.shoppingListItems.category),
       asc(schema.shoppingListItems.position),
@@ -171,14 +154,12 @@ export async function replaceItems(
   db: Database = defaultDb,
 ) {
   const routing = await storeRouting(householdId, db);
-  const rows = inputs.map((input, index) =>
-    toRow(householdId, planId, input, index, routeToStore(routing, input.name, input.storeId)),
-  );
+  const rows = inputs.map((input, index) => toRow(householdId, planId, input, index, routing));
 
   // Postgres refuses an ON CONFLICT DO UPDATE that would touch one row twice, so two inputs with
   // the same name and unit fail the whole write with an error that names nothing. Deciding how to
-  // combine them is the caller's judgment — PLAN.md leaves ingredient merging to the agent — so
-  // this reports the collision rather than guessing at a sum.
+  // combine them is the caller's judgment, so this reports the collision rather than guessing at
+  // a sum.
   const seen = new Set<string>();
 
   for (const row of rows) {
@@ -190,25 +171,26 @@ export async function replaceItems(
   }
 
   return db.transaction(async (tx) => {
-    await requirePlan(householdId, planId, tx);
+    // Locks the plan row, so the plan cannot be deleted while its items are being written.
+    const [plan] = await tx
+      .select({ id: schema.plans.id })
+      .from(schema.plans)
+      .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
+      .for("share");
 
-    const planScope = and(
-      eq(schema.shoppingListItems.householdId, householdId),
-      eq(schema.shoppingListItems.planId, planId),
-      eq(schema.shoppingListItems.source, "plan"),
-    );
+    if (!plan) {
+      throw new PlanNotFoundError(planId);
+    }
 
-    // Only plan items the new list no longer calls for. Manual items are never in scope here.
     await tx.delete(schema.shoppingListItems).where(
-      rows.length > 0
-        ? and(
-            planScope,
-            notInArray(
-              schema.shoppingListItems.id,
-              rows.map((row) => row.id),
-            ),
-          )
-        : planScope,
+      and(
+        weekScope(householdId, planId),
+        eq(schema.shoppingListItems.source, "plan"),
+        notInArray(
+          schema.shoppingListItems.id,
+          rows.map((row) => row.id),
+        ),
+      ),
     );
 
     if (rows.length > 0) {
@@ -216,11 +198,7 @@ export async function replaceItems(
         .insert(schema.shoppingListItems)
         .values(rows.map((row) => ({ ...row, source: "plan" as const })))
         .onConflictDoUpdate({
-          target: [
-            schema.shoppingListItems.householdId,
-            schema.shoppingListItems.planId,
-            schema.shoppingListItems.id,
-          ],
+          target: ITEM_KEY,
           // `purchased` and `haveAlready` are absent on purpose: the shopper owns those, and a
           // rebuild must not send them back around the store or re-add something they have.
           set: {
@@ -256,27 +234,17 @@ export async function addItem(
     throw new InvalidPlanIdError(planId);
   }
 
-  const [existing, routing] = await Promise.all([
-    listItems(householdId, planId, db),
+  const [position, routing] = await Promise.all([
+    db.$count(schema.shoppingListItems, weekScope(householdId, planId)),
     storeRouting(householdId, db),
   ]);
-  const row = toRow(
-    householdId,
-    planId,
-    input,
-    existing.length,
-    routeToStore(routing, input.name, input.storeId),
-  );
+  const row = toRow(householdId, planId, input, position, routing);
 
   const [item] = await db
     .insert(schema.shoppingListItems)
     .values({ ...row, source: "manual" })
     .onConflictDoUpdate({
-      target: [
-        schema.shoppingListItems.householdId,
-        schema.shoppingListItems.planId,
-        schema.shoppingListItems.id,
-      ],
+      target: ITEM_KEY,
       // Adding something already on the list adjusts it rather than failing — a shopper asking
       // twice means "make sure this is on there", not "error".
       //
@@ -314,13 +282,29 @@ export async function getItem(
   const [item] = await db
     .select()
     .from(schema.shoppingListItems)
-    .where(
-      and(
-        eq(schema.shoppingListItems.householdId, householdId),
-        eq(schema.shoppingListItems.planId, planId),
-        eq(schema.shoppingListItems.id, id),
-      ),
-    );
+    .where(itemScope(householdId, planId, id));
+
+  if (!item) {
+    throw new ShoppingItemNotFoundError(id);
+  }
+
+  return item;
+}
+
+type ItemPatch = PgUpdateSetSource<typeof schema.shoppingListItems>;
+
+async function patchItem(
+  householdId: string,
+  planId: string,
+  id: string,
+  patch: ItemPatch,
+  db: Database,
+) {
+  const [item] = await db
+    .update(schema.shoppingListItems)
+    .set({ ...patch, updateTime: sql`now()` })
+    .where(itemScope(householdId, planId, id))
+    .returning();
 
   if (!item) {
     throw new ShoppingItemNotFoundError(id);
@@ -343,40 +327,22 @@ export async function updateItem(
   updateMask: string[],
   db: Database = defaultDb,
 ) {
-  const named = new Set(updateMask);
-  const patch: Record<string, unknown> = { updateTime: sql`now()` };
+  const patch: ItemPatch = {};
 
-  if (named.has("purchased")) {
+  if (updateMask.includes("purchased")) {
     patch.purchased = fields.purchased ?? false;
   }
 
-  if (named.has("haveAlready")) {
+  if (updateMask.includes("haveAlready")) {
     patch.haveAlready = fields.haveAlready ?? false;
   }
 
-  if (named.has("quantity")) {
-    patch.quantity =
-      fields.quantity === null || fields.quantity === undefined ? null : String(fields.quantity);
+  if (updateMask.includes("quantity")) {
+    patch.quantity = fields.quantity?.toString() ?? null;
     patch.feedsRecipes = feedsRecipesOnceEdited;
   }
 
-  const [item] = await db
-    .update(schema.shoppingListItems)
-    .set(patch)
-    .where(
-      and(
-        eq(schema.shoppingListItems.householdId, householdId),
-        eq(schema.shoppingListItems.planId, planId),
-        eq(schema.shoppingListItems.id, id),
-      ),
-    )
-    .returning();
-
-  if (!item) {
-    throw new ShoppingItemNotFoundError(id);
-  }
-
-  return item;
+  return patchItem(householdId, planId, id, patch, db);
 }
 
 /**
@@ -391,27 +357,16 @@ export async function needItem(
   id: string,
   db: Database = defaultDb,
 ) {
-  const [item] = await db
-    .update(schema.shoppingListItems)
-    .set({
+  return patchItem(
+    householdId,
+    planId,
+    id,
+    {
       haveAlready: false,
       purchased: sql`${schema.shoppingListItems.purchased} and not ${schema.shoppingListItems.haveAlready}`,
-      updateTime: sql`now()`,
-    })
-    .where(
-      and(
-        eq(schema.shoppingListItems.householdId, householdId),
-        eq(schema.shoppingListItems.planId, planId),
-        eq(schema.shoppingListItems.id, id),
-      ),
-    )
-    .returning();
-
-  if (!item) {
-    throw new ShoppingItemNotFoundError(id);
-  }
-
-  return item;
+    },
+    db,
+  );
 }
 
 /**
@@ -432,15 +387,7 @@ export async function deleteItem(
     throw new ManualItemOnlyError(id);
   }
 
-  await db
-    .delete(schema.shoppingListItems)
-    .where(
-      and(
-        eq(schema.shoppingListItems.householdId, householdId),
-        eq(schema.shoppingListItems.planId, planId),
-        eq(schema.shoppingListItems.id, id),
-      ),
-    );
+  await db.delete(schema.shoppingListItems).where(itemScope(householdId, planId, id));
 }
 
 /** What the list costs, ignoring what the shopper already has. */

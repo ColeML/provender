@@ -73,23 +73,6 @@ export async function authorizeHousehold(
   return { id: "household", name: "Household" };
 }
 
-/**
- * What kind of error Auth.js raised, in a form a production build cannot mangle.
- *
- * `AuthError` sets `name` from `this.constructor.name`, which SWC minifies to a single letter, so
- * matching on the name works in dev and silently fails in production (#113). `type` is a static
- * string literal on the class and survives intact. `instanceof` is not an option: importing the
- * error class from `next-auth` pulls its Next server entry into every module that reads this
- * config.
- */
-function authErrorType(error: Error): string | undefined {
-  if ("type" in error && typeof error.type === "string") {
-    return error.type;
-  }
-
-  return undefined;
-}
-
 /** Every environment variable whose value must never reach a log line. */
 const SECRETS = [
   "AUTH_SECRET",
@@ -163,7 +146,10 @@ export const authConfig = {
      * caller's. `authorizeHousehold` has already recorded it.
      */
     error(error) {
-      const type = authErrorType(error);
+      // Matched on `type`, a static string literal on the class. `AuthError` sets `name` from
+      // `this.constructor.name`, which a production build minifies to a single letter, and
+      // `instanceof` would pull next-auth's Next server entry into every module reading this config.
+      const type = "type" in error && typeof error.type === "string" ? error.type : undefined;
 
       if (type === "CredentialsSignin") {
         return;
@@ -172,8 +158,6 @@ export const authConfig = {
       const cause = wrappedCause(error);
 
       logError("auth.internal_error", {
-        // The type, so the field a search is built on stays the same string a production build
-        // mangles `name` away from.
         name: type ?? error.name,
         message: redactSecrets(error.message),
         ...(cause && {

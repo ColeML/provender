@@ -29,6 +29,15 @@ function normalizeUnit(unit: string) {
   return unit.trim().toLowerCase();
 }
 
+function priceScope(householdId: string, ingredient: string, unit: string, store: string) {
+  return and(
+    eq(schema.prices.householdId, householdId),
+    eq(schema.prices.ingredient, ingredient),
+    eq(schema.prices.unit, normalizeUnit(unit)),
+    eq(schema.prices.store, store),
+  );
+}
+
 export async function listPrices(householdId: string, db: Database = defaultDb) {
   return db
     .select()
@@ -39,14 +48,12 @@ export async function listPrices(householdId: string, db: Database = defaultDb) 
 
 /** Record what something cost. Recording it again is a correction, not a second data point. */
 export async function setPrice(householdId: string, input: PriceInput, db: Database = defaultDb) {
-  const unit = normalizeUnit(input.unit);
-
   const [price] = await db
     .insert(schema.prices)
     .values({
       householdId,
       ingredient: input.ingredient.trim(),
-      unit,
+      unit: normalizeUnit(input.unit),
       store: input.store.trim(),
       price: String(input.price),
     })
@@ -74,14 +81,7 @@ export async function getPrice(
   const [price] = await db
     .select()
     .from(schema.prices)
-    .where(
-      and(
-        eq(schema.prices.householdId, householdId),
-        eq(schema.prices.ingredient, ingredient),
-        eq(schema.prices.unit, normalizeUnit(unit)),
-        eq(schema.prices.store, store),
-      ),
-    );
+    .where(priceScope(householdId, ingredient, unit, store));
 
   if (!price) {
     throw new PriceNotFoundError(ingredient, unit, store);
@@ -99,14 +99,7 @@ export async function deletePrice(
 ) {
   const deleted = await db
     .delete(schema.prices)
-    .where(
-      and(
-        eq(schema.prices.householdId, householdId),
-        eq(schema.prices.ingredient, ingredient),
-        eq(schema.prices.unit, normalizeUnit(unit)),
-        eq(schema.prices.store, store),
-      ),
-    )
+    .where(priceScope(householdId, ingredient, unit, store))
     .returning({ ingredient: schema.prices.ingredient });
 
   if (deleted.length === 0) {
