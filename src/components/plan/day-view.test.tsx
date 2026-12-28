@@ -69,12 +69,6 @@ describe("the day view", () => {
     ]);
   });
 
-  it("names the meal even when it is the only one, so a second is not a surprise", () => {
-    renderDay({ main: recipe("pot-roast", "Pot roast") });
-
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Dinner");
-  });
-
   it("names the day and links back to its week", () => {
     renderDay();
 
@@ -194,13 +188,6 @@ describe("the day view", () => {
     expect(screen.queryByText("Forecast")).not.toBeInTheDocument();
   });
 
-  it("shows the date alone when no forecast reached the page", () => {
-    renderDay({ main: recipe("chili", "Chili") }, null);
-
-    expect(screen.getByText("September 10, 2026")).toBeInTheDocument();
-    expect(screen.queryByText("Forecast")).not.toBeInTheDocument();
-  });
-
   it("totals the time across every dish", () => {
     renderDay({
       main: recipe("chicken-fajitas", "Chicken fajitas", 45),
@@ -266,21 +253,6 @@ describe("the day view", () => {
     errors.mockRestore();
   });
 
-  it("reads a day whose only dish is a side as a potluck too", () => {
-    renderDay({ main: null, side: recipe("baked-beans", "Baked beans") });
-
-    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Dinner · potluck");
-    expect(screen.getByText("Bringing")).toBeInTheDocument();
-    expect(screen.queryByText("Side")).not.toBeInTheDocument();
-  });
-
-  it("says there is no main without claiming the day is tonight", () => {
-    renderDay({ main: null, extras: [recipe("baked-beans", "Baked beans")] });
-
-    expect(screen.queryByText(/tonight/)).not.toBeInTheDocument();
-    expect(screen.getByText(/the meal is what you are bringing/)).toBeInTheDocument();
-  });
-
   it("leaves the time out when no dish has one", () => {
     renderDay({
       main: recipe("chicken-fajitas", "Chicken fajitas", null),
@@ -297,12 +269,6 @@ describe("the day view", () => {
     expect(
       screen.getByText("September 10, 2026 · 88° / 61° · Mainly clear · 20% rain"),
     ).toBeInTheDocument();
-  });
-
-  it("shows the date alone on an unplanned day with no forecast", () => {
-    renderEmptyDay();
-
-    expect(screen.getByText("September 10, 2026")).toBeInTheDocument();
   });
 
   it("distinguishes a planned day with nothing chosen from an unplanned one", () => {

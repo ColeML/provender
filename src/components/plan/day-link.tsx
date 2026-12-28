@@ -2,16 +2,13 @@ import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
-const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
+import { utc, weekday } from "./meals";
+
 const SHORT_WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 const DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-function utc(date: string) {
-  return new Date(`${date}T00:00:00Z`);
-}
-
 export function dayName(date: string) {
-  return `${WEEKDAY.format(utc(date))}, ${DATE.format(utc(date))}`;
+  return `${weekday(date)}, ${DATE.format(utc(date))}`;
 }
 
 /** The date beside a day's row, linking to that day. Today's is the one filled block. */

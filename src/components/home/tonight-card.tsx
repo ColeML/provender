@@ -1,10 +1,7 @@
 import type { DishPrep } from "@server/services/prep";
 import Link from "next/link";
 
-const SLOT_LABELS: Record<string, string> = {
-  breakfast: "Breakfast",
-  lunch: "Lunch",
-};
+import { SLOT_LABELS } from "@/components/plan/meals";
 
 interface Props {
   /** Tomorrow's dishes that need prep, in the order the day reads. Never empty: no prep, no card. */
@@ -35,9 +32,7 @@ export function TonightCard({ prep }: Props) {
                 {dish.title}
               </Link>
               {dish.slot === "dinner" ? null : (
-                <span className="text-muted-foreground text-sm">
-                  {SLOT_LABELS[dish.slot] ?? dish.slot}
-                </span>
+                <span className="text-muted-foreground text-sm">{SLOT_LABELS[dish.slot]}</span>
               )}
             </div>
 

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
+import { weekDates } from "@server/lib/iso-week";
 import type { WeekPlan, WeekPlanDay } from "@server/services/week-plan";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -50,15 +51,7 @@ function day(date: string, overrides: Partial<WeekPlanDay> = {}): WeekPlanDay {
   };
 }
 
-const DATES = [
-  "2026-08-31",
-  "2026-09-01",
-  "2026-09-02",
-  "2026-09-03",
-  "2026-09-04",
-  "2026-09-05",
-  "2026-09-06",
-];
+const DATES = weekDates({ year: 2026, week: 36 });
 
 function renderWeek(week: Partial<WeekPlan> = {}, atDefault = true) {
   const user = userEvent.setup();
@@ -84,7 +77,7 @@ function renderWeek(week: Partial<WeekPlan> = {}, atDefault = true) {
           },
           { ...recipe("ziti", "Baked Ziti"), ...choice },
         ]}
-        forecast={[{ date: "2026-08-31", high: 91.4, low: 70, conditions: "sunny" }]}
+        forecast={[{ date: "2026-08-31", high: 91.4, conditions: "sunny" }]}
         defaultServings={8}
         today="2026-09-01"
         atDefault={atDefault}
@@ -108,7 +101,6 @@ let release = () => {};
 
 afterEach(() => {
   release();
-  cleanup();
   vi.unstubAllGlobals();
 });
 

@@ -21,7 +21,6 @@ import { DishPicker, SHEET, SHEET_ROW, SheetHeader, type RecipeChoice } from "./
 export interface DayForecast {
   date: string;
   high: number | null;
-  low: number | null;
   conditions: string;
 }
 
@@ -36,6 +35,8 @@ interface Props {
   /** True when `/plan` with no query string already shows this week. */
   atDefault: boolean;
 }
+
+type DishChange = Partial<Pick<WeekPlanDay, "main" | "side" | "extras">>;
 
 /** Writes run one at a time, so a move cannot land before an earlier edit to the day it moves onto. */
 const IN_ORDER = { id: "plan-week" };
@@ -87,10 +88,7 @@ export function WeekMenu({ week, recipes, forecast, defaultServings, today, atDe
     });
   }
 
-  function change(
-    day: WeekPlanDay,
-    dishes: Partial<Pick<WeekPlanDay, "main" | "side" | "extras">>,
-  ) {
+  function change(day: WeekPlanDay, dishes: DishChange) {
     const servings = day.servings ?? defaultServings;
     const status = day.planned ? day.status : "planned";
     const next = { ...day, ...dishes, planned: true, servings, status };
@@ -208,7 +206,7 @@ interface DayRowProps {
   defaultServings: number;
   today: string;
   saving: boolean;
-  onChange: (dishes: Partial<Pick<WeekPlanDay, "main" | "side" | "extras">>) => void;
+  onChange: (dishes: DishChange) => void;
   onClear: () => void;
   onMove: (to: WeekPlanDay) => void;
 }
@@ -329,9 +327,9 @@ function DayRow({
           </div>
         ) : null}
 
-        {day.notes === null || day.notes.trim() === "" ? null : (
+        {day.notes?.trim() ? (
           <p className="text-muted-foreground mt-2 line-clamp-2 text-sm">{day.notes}</p>
-        )}
+        ) : null}
       </div>
     </li>
   );

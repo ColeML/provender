@@ -23,7 +23,6 @@ interface Props {
   current: RecipeSummary | null;
   recipes: RecipeChoice[];
   onPick: (recipe: RecipeSummary) => void;
-  /** Called from the current dish's Remove button. */
   onRemove?: () => void;
 }
 

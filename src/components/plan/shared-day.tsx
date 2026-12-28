@@ -1,9 +1,13 @@
+import type { MealSlot } from "@server/services/plans";
+
 import { LogoMark } from "@/components/ui/logo-mark";
 import { Wordmark } from "@/components/ui/wordmark";
 import { RecipeSections, type SharedIngredient } from "@/components/recipes/shared-recipe";
 
-export interface SharedDish {
-  role: "Main" | "Side" | "Extra";
+import { type Dish, fullDate, SLOT_LABELS, weekday } from "./meals";
+
+interface SharedDish {
+  role: Dish["role"];
   title: string;
   baseServings: number;
   totalMin: number | null;
@@ -19,27 +23,11 @@ export interface SharedDish {
  */
 export interface SharedDayView {
   date: string;
-  meals: { mealSlot: string; notes: string | null; dishes: SharedDish[] }[];
+  meals: { mealSlot: MealSlot; notes: string | null; dishes: SharedDish[] }[];
 }
-
-const SLOT_LABELS: Record<string, string> = {
-  breakfast: "Breakfast",
-  lunch: "Lunch",
-  dinner: "Dinner",
-};
-
-const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
-const FULL_DATE = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
 
 /** The read-only day behind `/d/{token}`. Like `SharedRecipe`, nothing here links into the app. */
 export function SharedDay({ day }: { day: SharedDayView }) {
-  const date = new Date(`${day.date}T00:00:00Z`);
-
   return (
     <main className="mx-auto max-w-2xl p-4 pb-16">
       <p className="text-muted-foreground mb-6 flex items-center gap-2 text-sm">
@@ -47,14 +35,14 @@ export function SharedDay({ day }: { day: SharedDayView }) {
         <Wordmark />
       </p>
 
-      <h1 className="font-display text-3xl font-semibold">{WEEKDAY.format(date)}</h1>
+      <h1 className="font-display text-3xl font-semibold">{weekday(day.date)}</h1>
 
-      <p className="text-muted-foreground mt-1 text-sm">{FULL_DATE.format(date)}</p>
+      <p className="text-muted-foreground mt-1 text-sm">{fullDate(day.date)}</p>
 
       {day.meals.length === 0 ? <p className="mt-8 text-base">Nothing planned</p> : null}
 
       {day.meals.map((meal) => {
-        const label = SLOT_LABELS[meal.mealSlot] ?? meal.mealSlot;
+        const label = SLOT_LABELS[meal.mealSlot];
 
         return (
           <section
@@ -64,13 +52,13 @@ export function SharedDay({ day }: { day: SharedDayView }) {
           >
             <h2 className="text-xl font-semibold">{label}</h2>
 
-            {meal.notes === null || meal.notes.trim() === "" ? null : (
+            {meal.notes?.trim() ? (
               <section aria-label="Notes" className="mt-4">
                 <h3 className="text-muted-foreground text-xs">Notes</h3>
 
                 <p className="mt-1 text-base whitespace-pre-line">{meal.notes}</p>
               </section>
-            )}
+            ) : null}
 
             {meal.dishes.length === 0 ? (
               <p className="mt-6 text-base">This meal is planned, but no dishes are chosen yet.</p>
