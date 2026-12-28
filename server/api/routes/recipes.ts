@@ -328,7 +328,7 @@ recipesRoutes.openapi(
     summary: "Scale a recipe's ingredients without changing it",
     description:
       "Each ingredient follows the curve its `scaling` names, then volume quantities snap to " +
-      "something a kitchen can measure, which may change the unit \u2014 4/9 cup becomes 7 1/8 " +
+      "something a kitchen can measure, which may change the unit \u2014 4/9 cup becomes 7 " +
       "tbsp. Cook time and pan size stay with the caller.",
     request: {
       params: RecipeParam,
