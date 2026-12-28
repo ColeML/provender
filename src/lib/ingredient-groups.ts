@@ -15,7 +15,7 @@ export function groupRuns<T extends { group: string | null }>(items: readonly T[
   items.forEach((item, index) => {
     const last = runs.at(-1);
 
-    if (last !== undefined && last.group === item.group) {
+    if (last?.group === item.group) {
       last.items.push(item);
     } else {
       runs.push({ group: item.group, start: index, items: [item] });
@@ -25,28 +25,14 @@ export function groupRuns<T extends { group: string | null }>(items: readonly T[
   return runs;
 }
 
-const MINOR_WORDS = new Set([
-  "a",
-  "an",
-  "and",
-  "at",
-  "by",
-  "for",
-  "in",
-  "of",
-  "on",
-  "or",
-  "the",
-  "to",
-  "with",
-]);
+const MINOR_WORD = /^(?:a|an|and|at|by|for|in|of|on|or|the|to|with)$/;
 
 /** Groups are stored lowercased; this is how one reads as a heading. */
 export function groupLabel(group: string) {
   return group
     .split(" ")
     .map((word, index) =>
-      index > 0 && MINOR_WORDS.has(word) ? word : word.charAt(0).toUpperCase() + word.slice(1),
+      index > 0 && MINOR_WORD.test(word) ? word : word.charAt(0).toUpperCase() + word.slice(1),
     )
     .join(" ");
 }

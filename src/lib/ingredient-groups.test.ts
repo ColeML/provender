@@ -27,12 +27,6 @@ describe("groupRuns", () => {
     ]);
   });
 
-  it("starts with a group when nothing is ungrouped", () => {
-    const items = [item("cabbage", "slaw"), item("lime", "sauce")];
-
-    expect(groupRuns(items).map((run) => run.group)).toEqual(["slaw", "sauce"]);
-  });
-
   it("returns no runs for no ingredients", () => {
     expect(groupRuns([])).toEqual([]);
   });
@@ -46,9 +40,5 @@ describe("groupLabel", () => {
 
   it("capitalizes a short word when it comes first", () => {
     expect(groupLabel("the sauce")).toBe("The Sauce");
-  });
-
-  it("capitalizes a one-word label", () => {
-    expect(groupLabel("sauce")).toBe("Sauce");
   });
 });

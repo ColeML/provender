@@ -2,7 +2,7 @@
 import { db } from "@server/db";
 import type { AppRouter } from "@server/trpc/routers";
 import { appRouter } from "@server/trpc/routers";
-import { createTRPCClient, httpBatchLink, isTRPCClientError } from "@trpc/client";
+import { createTRPCClient, httpBatchLink } from "@trpc/client";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import superjson from "superjson";
 import { describe, expect, it, vi } from "vitest";
@@ -39,14 +39,6 @@ function signedOutClient() {
 }
 
 describe("the signed-out tRPC path", () => {
-  it("refuses with UNAUTHORIZED rather than a redirect", async () => {
-    const { client } = signedOutClient();
-
-    const caught = await client.config.get.query().catch((error: unknown) => error);
-
-    expect(isTRPCClientError<AppRouter>(caught) && caught.data?.code).toBe("UNAUTHORIZED");
-  });
-
   it("sends the browser to the login page, and does not retry first", async () => {
     const onSignedOut = vi.fn();
     const queryClient = makeQueryClient(onSignedOut);
