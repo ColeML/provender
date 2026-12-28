@@ -6,7 +6,15 @@ import { useMutation } from "@tanstack/react-query";
 import { isTRPCClientError } from "@trpc/client";
 import { Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type Ref, useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  type Ref,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 
 import { splitNames } from "@/components/settings/ingredient-stores";
 import { FIELD } from "@/components/ui/field";
@@ -347,7 +355,9 @@ export function ListSettingRow({ setting, value, onSave }: SettingRowProps) {
     )?.focus();
   }, [value]);
 
-  useEffect(() => {
+  // A layout effect, because React can run a passive one a task after the form has already closed,
+  // leaving focus on the page in between.
+  useLayoutEffect(() => {
     // The control that opened the form is gone, so focus would otherwise fall back to the page.
     if (open !== null) {
       const length = field.current?.value.length ?? 0;
