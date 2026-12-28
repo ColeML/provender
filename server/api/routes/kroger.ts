@@ -1,14 +1,6 @@
-import { apiError } from "@server/api/errors";
-import type { Context } from "hono";
 import type { ApiEnv } from "@server/api/middleware/bearer";
-import {
-  findLocations,
-  KrogerNotConfiguredError,
-  KrogerRejectedRequestError,
-  KrogerUnavailableError,
-  NoStoreConfiguredError,
-  searchPrices,
-} from "@server/services/kroger";
+import { ok } from "@server/api/schemas";
+import { findLocations, searchPrices } from "@server/services/kroger";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 
 const LocationSchema = z
@@ -38,27 +30,6 @@ const PriceCandidateSchema = z
  */
 export const krogerRoutes = new OpenAPIHono<ApiEnv>();
 
-/**
- * FAILED_PRECONDITION for anything the deployment has to fix, UNAVAILABLE for anything a retry
- * might. Missing credentials are neither a bad request nor a transient fault, and reporting them
- * as either sends the caller looking in the wrong place.
- */
-function krogerError(c: Context, error: unknown) {
-  if (error instanceof KrogerNotConfiguredError || error instanceof NoStoreConfiguredError) {
-    return apiError(c, "FAILED_PRECONDITION", error.message);
-  }
-
-  if (error instanceof KrogerRejectedRequestError) {
-    return apiError(c, "INVALID_ARGUMENT", error.message);
-  }
-
-  if (error instanceof KrogerUnavailableError) {
-    return apiError(c, "UNAVAILABLE", error.message);
-  }
-
-  throw error;
-}
-
 krogerRoutes.openapi(
   createRoute({
     method: "get",
@@ -75,27 +46,13 @@ krogerRoutes.openapi(
       }),
     },
     responses: {
-      200: {
-        description: "Nearby stores",
-        content: {
-          "application/json": { schema: z.object({ locations: z.array(LocationSchema) }) },
-        },
-      },
+      200: ok("Nearby stores", z.object({ locations: z.array(LocationSchema) })),
       400: { description: "Kroger credentials are not configured" },
       503: { description: "Kroger is unreachable" },
     },
   }),
-  async (c) => {
-    const { zipCode, chain, limit } = c.req.valid("query");
-
-    try {
-      const locations = await findLocations(c.get("householdId"), { zipCode, chain, limit });
-
-      return c.json({ locations }, 200);
-    } catch (error) {
-      return krogerError(c, error);
-    }
-  },
+  async (c) =>
+    c.json({ locations: await findLocations(c.get("householdId"), c.req.valid("query")) }, 200),
 );
 
 krogerRoutes.openapi(
@@ -116,18 +73,14 @@ krogerRoutes.openapi(
       }),
     },
     responses: {
-      200: {
-        description: "Price candidates at the store",
-        content: {
-          "application/json": {
-            schema: z.object({
-              term: z.string(),
-              locationId: z.string(),
-              candidates: z.array(PriceCandidateSchema),
-            }),
-          },
-        },
-      },
+      200: ok(
+        "Price candidates at the store",
+        z.object({
+          term: z.string(),
+          locationId: z.string(),
+          candidates: z.array(PriceCandidateSchema),
+        }),
+      ),
       400: {
         description:
           "Kroger is not configured, no store has been chosen, or Kroger rejected the store id " +
@@ -136,13 +89,5 @@ krogerRoutes.openapi(
       503: { description: "Kroger is unreachable" },
     },
   }),
-  async (c) => {
-    const { term, locationId, limit } = c.req.valid("query");
-
-    try {
-      return c.json(await searchPrices(c.get("householdId"), { term, locationId, limit }), 200);
-    } catch (error) {
-      return krogerError(c, error);
-    }
-  },
+  async (c) => c.json(await searchPrices(c.get("householdId"), c.req.valid("query")), 200),
 );

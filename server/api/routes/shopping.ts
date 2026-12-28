@@ -1,18 +1,13 @@
-import { apiError } from "@server/api/errors";
 import type { ApiEnv } from "@server/api/middleware/bearer";
-import { CategorySchema } from "@server/api/schemas";
-import { InvalidPlanIdError, PlanNotFoundError } from "@server/services/plans";
-import { UnknownStoreError } from "@server/services/stores";
+import { CategorySchema, DELETED, jsonBody, ok, PlanParam } from "@server/api/schemas";
+import { maskFields } from "@server/api/update-mask";
 import {
   addItem,
   deleteItem,
-  DuplicateItemError,
   estimatedTotal,
   getItem,
   listItems,
-  ManualItemOnlyError,
   replaceItems,
-  ShoppingItemNotFoundError,
   updateItem,
   type ShoppingItem,
 } from "@server/services/shopping";
@@ -32,6 +27,14 @@ function toResource(planId: string, item: ShoppingItem) {
     haveAlready: item.haveAlready,
     store: item.storeId,
     source: item.source,
+  };
+}
+
+function toListResource(planId: string, items: ShoppingItem[]) {
+  return {
+    name: `plans/${planId}/shoppingList`,
+    items: items.map((item) => toResource(planId, item)),
+    estimatedTotal: estimatedTotal(items),
   };
 }
 
@@ -83,52 +86,19 @@ const ListSchema = z
   })
   .openapi("ShoppingList");
 
-function toInput(input: z.infer<typeof ItemInputSchema>) {
-  return {
-    name: input.itemName,
-    quantity: input.quantity,
-    unit: input.unit,
-    category: input.category,
-    feedsRecipes: input.feedsRecipes,
-    estCost: input.estCost,
-    haveAlready: input.haveAlready,
-    storeId: input.store,
-  };
+function toInput({ itemName, store, ...rest }: z.infer<typeof ItemInputSchema>) {
+  return { name: itemName, storeId: store, ...rest };
 }
-
-const PlanParam = z.object({
-  plan: z
-    .string()
-    .min(1)
-    .openapi({ param: { name: "plan", in: "path" }, example: "2026-W36" }),
-});
 
 const ItemParam = PlanParam.extend({
-  item: z
-    .string()
-    .min(1)
-    .openapi({ param: { name: "item", in: "path" }, example: "chicken-breast_lb" }),
+  item: z.string().min(1).openapi({ example: "chicken-breast_lb" }),
 });
 
-function shoppingError(c: Parameters<typeof apiError>[0], error: unknown) {
-  if (error instanceof PlanNotFoundError || error instanceof ShoppingItemNotFoundError) {
-    return apiError(c, "NOT_FOUND", error.message);
-  }
-
-  if (error instanceof ManualItemOnlyError) {
-    return apiError(c, "FAILED_PRECONDITION", error.message);
-  }
-
-  if (
-    error instanceof DuplicateItemError ||
-    error instanceof UnknownStoreError ||
-    error instanceof InvalidPlanIdError
-  ) {
-    return apiError(c, "INVALID_ARGUMENT", error.message);
-  }
-
-  throw error;
-}
+const ItemPatchSchema = z.object({
+  purchased: z.boolean().optional(),
+  haveAlready: z.boolean().optional(),
+  quantity: z.number().nullish(),
+});
 
 const ERRORS = { 404: { description: "No such plan or item" } } as const;
 
@@ -140,23 +110,13 @@ shoppingRoutes.openapi(
     path: "/plans/{plan}/shoppingList",
     summary: "Get the week's shopping list, aisle by aisle",
     request: { params: PlanParam },
-    responses: {
-      200: { description: "The list", content: { "application/json": { schema: ListSchema } } },
-      ...ERRORS,
-    },
+    responses: { 200: ok("The list", ListSchema), ...ERRORS },
   }),
   async (c) => {
     const { plan } = c.req.valid("param");
     const items = await listItems(c.get("householdId"), plan);
 
-    return c.json(
-      {
-        name: `plans/${plan}/shoppingList`,
-        items: items.map((item) => toResource(plan, item)),
-        estimatedTotal: estimatedTotal(items),
-      },
-      200,
-    );
+    return c.json(toListResource(plan, items), 200);
   },
 );
 
@@ -170,16 +130,9 @@ shoppingRoutes.openapi(
       "`haveAlready` on anything still needed, and every item added by hand — a rebuild is about " +
       "which recipes are scheduled and has no opinion on what you added yourself. Each item " +
       "goes to a store by the rules on `store` below.",
-    request: {
-      params: PlanParam,
-      body: {
-        content: {
-          "application/json": { schema: z.object({ items: z.array(ItemInputSchema) }) },
-        },
-      },
-    },
+    request: { params: PlanParam, body: jsonBody(z.object({ items: z.array(ItemInputSchema) })) },
     responses: {
-      200: { description: "The list", content: { "application/json": { schema: ListSchema } } },
+      200: ok("The list", ListSchema),
       400: { description: "Two items resolve to the same name and unit, or name an unknown store" },
       ...ERRORS,
     },
@@ -188,20 +141,9 @@ shoppingRoutes.openapi(
     const { plan } = c.req.valid("param");
     const { items } = c.req.valid("json");
 
-    try {
-      const written = await replaceItems(c.get("householdId"), plan, items.map(toInput));
+    const written = await replaceItems(c.get("householdId"), plan, items.map(toInput));
 
-      return c.json(
-        {
-          name: `plans/${plan}/shoppingList`,
-          items: written.map((item) => toResource(plan, item)),
-          estimatedTotal: estimatedTotal(written),
-        },
-        200,
-      );
-    } catch (error) {
-      return shoppingError(c, error);
-    }
+    return c.json(toListResource(plan, written), 200);
   },
 );
 
@@ -215,25 +157,17 @@ shoppingRoutes.openapi(
       "every rebuild. A name and unit already on the " +
       "list adjusts that row rather than failing, and a row the plan owns stays the plan's — " +
       "otherwise it would outlive the recipe that called for it.",
-    request: {
-      params: PlanParam,
-      body: { content: { "application/json": { schema: ItemInputSchema } } },
-    },
+    request: { params: PlanParam, body: jsonBody(ItemInputSchema) },
     responses: {
-      200: { description: "The item", content: { "application/json": { schema: ItemSchema } } },
+      200: ok("The item", ItemSchema),
       400: { description: "The week is not an ISO week, or the item names an unknown store" },
     },
   }),
   async (c) => {
     const { plan } = c.req.valid("param");
+    const item = await addItem(c.get("householdId"), plan, toInput(c.req.valid("json")));
 
-    try {
-      const item = await addItem(c.get("householdId"), plan, toInput(c.req.valid("json")));
-
-      return c.json(toResource(plan, item), 200);
-    } catch (error) {
-      return shoppingError(c, error);
-    }
+    return c.json(toResource(plan, item), 200);
   },
 );
 
@@ -243,19 +177,12 @@ shoppingRoutes.openapi(
     path: "/plans/{plan}/shoppingList/items/{item}",
     summary: "Get one item",
     request: { params: ItemParam },
-    responses: {
-      200: { description: "The item", content: { "application/json": { schema: ItemSchema } } },
-      ...ERRORS,
-    },
+    responses: { 200: ok("The item", ItemSchema), ...ERRORS },
   }),
   async (c) => {
     const { plan, item } = c.req.valid("param");
 
-    try {
-      return c.json(toResource(plan, await getItem(c.get("householdId"), plan, item)), 200);
-    } catch (error) {
-      return shoppingError(c, error);
-    }
+    return c.json(toResource(plan, await getItem(c.get("householdId"), plan, item)), 200);
   },
 );
 
@@ -272,20 +199,10 @@ shoppingRoutes.openapi(
       query: z.object({
         updateMask: z.string().min(1).openapi({ example: "purchased" }),
       }),
-      body: {
-        content: {
-          "application/json": {
-            schema: z.object({
-              purchased: z.boolean().optional(),
-              haveAlready: z.boolean().optional(),
-              quantity: z.number().nullish(),
-            }),
-          },
-        },
-      },
+      body: jsonBody(ItemPatchSchema),
     },
     responses: {
-      200: { description: "The item", content: { "application/json": { schema: ItemSchema } } },
+      200: ok("The item", ItemSchema),
       400: { description: "The update mask names no fields, or an unknown one" },
       ...ERRORS,
     },
@@ -293,38 +210,11 @@ shoppingRoutes.openapi(
   async (c) => {
     const { plan, item } = c.req.valid("param");
     const { updateMask } = c.req.valid("query");
-    const allowed = new Set(["purchased", "haveAlready", "quantity"]);
-    const fields = updateMask
-      .split(",")
-      .map((field) => field.trim())
-      .filter(Boolean);
-    const unknown = fields.filter((field) => !allowed.has(field));
+    const fields = maskFields(updateMask, ItemPatchSchema);
 
-    if (fields.length === 0) {
-      return apiError(c, "INVALID_ARGUMENT", "updateMask names no fields");
-    }
+    const updated = await updateItem(c.get("householdId"), plan, item, c.req.valid("json"), fields);
 
-    if (unknown.length > 0) {
-      return apiError(
-        c,
-        "INVALID_ARGUMENT",
-        `Unknown field(s) in updateMask: ${unknown.join(", ")}`,
-      );
-    }
-
-    try {
-      const updated = await updateItem(
-        c.get("householdId"),
-        plan,
-        item,
-        c.req.valid("json"),
-        fields,
-      );
-
-      return c.json(toResource(plan, updated), 200);
-    } catch (error) {
-      return shoppingError(c, error);
-    }
+    return c.json(toResource(plan, updated), 200);
   },
 );
 
@@ -337,21 +227,13 @@ shoppingRoutes.openapi(
       "Only `manual` items can be deleted. A plan item would come back on the next rebuild, so " +
       "deleting one would look like it silently failed — set `haveAlready` instead.",
     request: { params: ItemParam },
-    responses: {
-      200: { description: "Deleted", content: { "application/json": { schema: z.object({}) } } },
-      400: { description: "The item comes from the plan" },
-      ...ERRORS,
-    },
+    responses: { 200: DELETED, 400: { description: "The item comes from the plan" }, ...ERRORS },
   }),
   async (c) => {
     const { plan, item } = c.req.valid("param");
 
-    try {
-      await deleteItem(c.get("householdId"), plan, item);
+    await deleteItem(c.get("householdId"), plan, item);
 
-      return c.json({}, 200);
-    } catch (error) {
-      return shoppingError(c, error);
-    }
+    return c.json({}, 200);
   },
 );

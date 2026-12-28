@@ -1,4 +1,5 @@
 import type { ApiEnv } from "@server/api/middleware/bearer";
+import { ok } from "@server/api/schemas";
 import { planningRotation, type RotationEntry } from "@server/services/planning";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 
@@ -49,14 +50,7 @@ export const planningRoutes = new OpenAPIHono<ApiEnv>().openapi(
       "for readability but `tier` is the contract — position within a tier means nothing. " +
       "This reports only: a blocked dish is still plannable on request.",
     responses: {
-      200: {
-        description: "The ranked cookbook",
-        content: {
-          "application/json": {
-            schema: z.object({ recipes: z.array(RotationEntrySchema) }),
-          },
-        },
-      },
+      200: ok("The ranked cookbook", z.object({ recipes: z.array(RotationEntrySchema) })),
     },
   }),
   async (c) => {

@@ -1,12 +1,10 @@
-import { MealSlotSchema } from "@server/api/schemas";
-import { apiError } from "@server/api/errors";
 import type { ApiEnv } from "@server/api/middleware/bearer";
-import { InvalidDateError, PlanDayNotFoundError } from "@server/services/plans";
+import { DateSchema, DELETED, jsonBody, MealSlotSchema, ok } from "@server/api/schemas";
+import { maskFields } from "@server/api/update-mask";
 import {
   deleteHistoryEntry,
   getHistoryEntry,
   listHistory,
-  MealHistoryNotFoundError,
   annotateMeal,
   recordMeal,
   type MealHistoryEntry,
@@ -44,23 +42,10 @@ const EntrySchema = z
   .openapi("MealHistoryEntry");
 
 const EntryParam = z.object({
-  entry: z
-    .string()
-    .min(1)
-    .openapi({ param: { name: "entry", in: "path" }, example: "2026-08-31-fajitas" }),
+  entry: z.string().min(1).openapi({ example: "2026-08-31-fajitas" }),
 });
 
-function historyError(c: Parameters<typeof apiError>[0], error: unknown) {
-  if (error instanceof MealHistoryNotFoundError || error instanceof PlanDayNotFoundError) {
-    return apiError(c, "NOT_FOUND", error.message);
-  }
-
-  if (error instanceof InvalidDateError) {
-    return apiError(c, "INVALID_ARGUMENT", error.message);
-  }
-
-  throw error;
-}
+const AnnotationSchema = z.object({ notes: z.string().nullish() });
 
 export const historyRoutes = new OpenAPIHono<ApiEnv>();
 
@@ -77,18 +62,10 @@ historyRoutes.openapi(
         withinDays: z.coerce.number().int().positive().max(3650).optional(),
       }),
     },
-    responses: {
-      200: {
-        description: "Entries, newest first",
-        content: {
-          "application/json": { schema: z.object({ entries: z.array(EntrySchema) }) },
-        },
-      },
-    },
+    responses: { 200: ok("Entries, newest first", z.object({ entries: z.array(EntrySchema) })) },
   }),
   async (c) => {
-    const { withinDays } = c.req.valid("query");
-    const entries = await listHistory(c.get("householdId"), { withinDays });
+    const entries = await listHistory(c.get("householdId"), c.req.valid("query"));
 
     return c.json({ entries: entries.map(toResource) }, 200);
   },
@@ -103,34 +80,24 @@ historyRoutes.openapi(
       "Only mains are recorded — sides may repeat freely. That rule lives with the caller, so " +
       "that a meal cooked without a plan can still be recorded.",
     request: {
-      body: {
-        content: {
-          "application/json": {
-            schema: z.object({
-              date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-              recipeId: z.string().min(1),
-              title: z.string().min(1),
-              mealSlot: MealSlotSchema.optional(),
-              notes: z.string().nullish(),
-              planId: z.string().nullish(),
-            }),
-          },
-        },
-      },
+      body: jsonBody(
+        z.object({
+          date: DateSchema,
+          recipeId: z.string().min(1),
+          title: z.string().min(1),
+          mealSlot: MealSlotSchema.optional(),
+          notes: z.string().nullish(),
+          planId: z.string().nullish(),
+        }),
+      ),
     },
     responses: {
-      200: { description: "The entry", content: { "application/json": { schema: EntrySchema } } },
+      200: ok("The entry", EntrySchema),
       400: { description: "The date is not a calendar date" },
       404: { description: "The linked plan day does not exist" },
     },
   }),
-  async (c) => {
-    try {
-      return c.json(toResource(await recordMeal(c.get("householdId"), c.req.valid("json"))), 200);
-    } catch (error) {
-      return historyError(c, error);
-    }
-  },
+  async (c) => c.json(toResource(await recordMeal(c.get("householdId"), c.req.valid("json"))), 200),
 );
 
 historyRoutes.openapi(
@@ -139,19 +106,12 @@ historyRoutes.openapi(
     path: "/mealHistory/{entry}",
     summary: "Get one entry",
     request: { params: EntryParam },
-    responses: {
-      200: { description: "The entry", content: { "application/json": { schema: EntrySchema } } },
-      404: { description: "No such entry" },
-    },
+    responses: { 200: ok("The entry", EntrySchema), 404: { description: "No such entry" } },
   }),
   async (c) => {
     const { entry } = c.req.valid("param");
 
-    try {
-      return c.json(toResource(await getHistoryEntry(c.get("householdId"), entry)), 200);
-    } catch (error) {
-      return historyError(c, error);
-    }
+    return c.json(toResource(await getHistoryEntry(c.get("householdId"), entry)), 200);
   },
 );
 
@@ -163,16 +123,10 @@ historyRoutes.openapi(
     request: {
       params: EntryParam,
       query: z.object({ updateMask: z.string().min(1).openapi({ example: "notes" }) }),
-      body: {
-        content: {
-          "application/json": {
-            schema: z.object({ notes: z.string().nullish() }),
-          },
-        },
-      },
+      body: jsonBody(AnnotationSchema),
     },
     responses: {
-      200: { description: "The entry", content: { "application/json": { schema: EntrySchema } } },
+      200: ok("The entry", EntrySchema),
       400: { description: "The update mask names an unknown field" },
       404: { description: "No such entry" },
     },
@@ -180,33 +134,10 @@ historyRoutes.openapi(
   async (c) => {
     const { entry } = c.req.valid("param");
     const { updateMask } = c.req.valid("query");
-    const fields = updateMask
-      .split(",")
-      .map((field) => field.trim())
-      .filter(Boolean);
-    const unknown = fields.filter((field) => field !== "notes");
+    const fields = maskFields(updateMask, AnnotationSchema);
+    const updated = await annotateMeal(c.get("householdId"), entry, c.req.valid("json"), fields);
 
-    if (fields.length === 0) {
-      // An empty mask would update nothing and answer 200, so a client that built the mask from an
-      // empty array would read a lost write as a successful one.
-      return apiError(c, "INVALID_ARGUMENT", "updateMask names no fields");
-    }
-
-    if (unknown.length > 0) {
-      return apiError(
-        c,
-        "INVALID_ARGUMENT",
-        `Unknown field(s) in updateMask: ${unknown.join(", ")}`,
-      );
-    }
-
-    try {
-      const updated = await annotateMeal(c.get("householdId"), entry, c.req.valid("json"), fields);
-
-      return c.json(toResource(updated), 200);
-    } catch (error) {
-      return historyError(c, error);
-    }
+    return c.json(toResource(updated), 200);
   },
 );
 
@@ -219,20 +150,13 @@ historyRoutes.openapi(
       "v1 had no equivalent, so a dinner that was planned and skipped blocked itself for the " +
       "whole no-repeat window with no way to take it back.",
     request: { params: EntryParam },
-    responses: {
-      200: { description: "Deleted", content: { "application/json": { schema: z.object({}) } } },
-      404: { description: "No such entry" },
-    },
+    responses: { 200: DELETED, 404: { description: "No such entry" } },
   }),
   async (c) => {
     const { entry } = c.req.valid("param");
 
-    try {
-      await deleteHistoryEntry(c.get("householdId"), entry);
+    await deleteHistoryEntry(c.get("householdId"), entry);
 
-      return c.json({}, 200);
-    } catch (error) {
-      return historyError(c, error);
-    }
+    return c.json({}, 200);
   },
 );
