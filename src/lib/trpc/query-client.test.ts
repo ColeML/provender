@@ -62,10 +62,13 @@ describe("the signed-out tRPC path", () => {
 
     await Promise.allSettled([
       queryClient.fetchQuery({ queryKey: ["config"], queryFn: () => client.config.get.query() }),
-      queryClient.fetchQuery({ queryKey: ["prices"], queryFn: () => client.prices.list.query() }),
       queryClient.fetchQuery({
-        queryKey: ["recipes"],
-        queryFn: () => client.recipes.list.query(),
+        queryKey: ["vapid"],
+        queryFn: () => client.push.vapidPublicKey.query(),
+      }),
+      queryClient.fetchQuery({
+        queryKey: ["scale"],
+        queryFn: () => client.recipes.scale.query({ recipeId: "tacos", targetServings: 8 }),
       }),
     ]);
 

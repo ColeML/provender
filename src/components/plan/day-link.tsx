@@ -1,8 +1,9 @@
+import { utc } from "@server/lib/dates";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
 
-import { utc, weekday } from "./meals";
+import { weekday } from "./meals";
 
 const SHORT_WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" });
 const DATE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

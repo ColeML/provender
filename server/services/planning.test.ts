@@ -7,21 +7,13 @@ import { createRecipe, updateRecipe } from "@server/services/recipes";
 import { recordMeal } from "@server/services/history";
 
 import { planningRotation } from "./planning";
+import { daysAgo } from "./testing";
 
 const H = "loewer";
 const OTHER = "other-household";
 
 let db: Database;
 let close: () => Promise<void>;
-
-/** A date `days` ago, so tests do not depend on the calendar. */
-function daysAgo(days: number) {
-  const date = new Date();
-
-  date.setUTCDate(date.getUTCDate() - days);
-
-  return date.toISOString().slice(0, 10);
-}
 
 async function recipe(householdId: string, id: string, title: string) {
   await createRecipe(householdId, id, { title, baseServings: 4, totalMin: 30 }, [], db);

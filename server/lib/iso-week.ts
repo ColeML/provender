@@ -1,4 +1,4 @@
-import { addDays } from "./dates";
+import { addDays, utc } from "./dates";
 
 /**
  * ISO week ids, e.g. `2026-W36`.
@@ -16,7 +16,7 @@ export interface IsoWeek {
 }
 
 /** Days in a UTC-safe form. Dates here are calendar days, never instants, so UTC avoids DST. */
-function utc(year: number, month: number, day: number) {
+function utcDay(year: number, month: number, day: number) {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
@@ -27,7 +27,7 @@ function isoWeekday(date: Date) {
 
 /** How many ISO weeks a year has: 53 when it starts or ends on a Thursday. */
 export function weeksInYear(year: number) {
-  return [utc(year, 1, 1), utc(year, 12, 31)].some((day) => isoWeekday(day) === 4) ? 53 : 52;
+  return [utcDay(year, 1, 1), utcDay(year, 12, 31)].some((day) => isoWeekday(day) === 4) ? 53 : 52;
 }
 
 export function parseIsoWeek(id: string): IsoWeek | undefined {
@@ -52,7 +52,7 @@ export function parseIsoWeek(id: string): IsoWeek | undefined {
 /** The Monday of an ISO week. */
 function weekStart({ year, week }: IsoWeek) {
   // Jan 4th is always in week 1, so the Monday of week 1 is found by stepping back from it.
-  return utc(year, 1, 5 - isoWeekday(utc(year, 1, 4)) + (week - 1) * 7);
+  return utcDay(year, 1, 5 - isoWeekday(utcDay(year, 1, 4)) + (week - 1) * 7);
 }
 
 /** The seven dates of a week, as `YYYY-MM-DD`. */
@@ -73,14 +73,14 @@ export function isCalendarDate(date: string): boolean {
     return false;
   }
 
-  const parsed = new Date(`${date}T00:00:00Z`);
+  const parsed = utc(date);
 
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 }
 
 /** The ISO week a date falls in — the inverse of `weekDates`. */
 export function isoWeekFor(date: string): string {
-  const thursday = new Date(`${date}T00:00:00Z`);
+  const thursday = utc(date);
 
   // Step to the Thursday of this week: the year that Thursday falls in is the ISO week-year, which
   // is why late December can belong to week 1 of the next year.

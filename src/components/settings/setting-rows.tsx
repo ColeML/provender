@@ -60,7 +60,7 @@ interface FormFooterProps {
   cancelDisabled?: boolean;
 }
 
-/** The error line and buttons that end every form on the settings page. */
+/** The error line and buttons that end a form. */
 export function FormFooter({
   error,
   submitLabel = "Save",
@@ -95,6 +95,25 @@ export function FormFooter({
       </div>
     </>
   );
+}
+
+/** A row's delete button: `remove`, and the state it leaves for the row to show. */
+export function useDelete(onDelete: () => Promise<void>) {
+  const [failed, setFailed] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  function remove() {
+    setFailed(false);
+    startTransition(async () => {
+      try {
+        await onDelete();
+      } catch {
+        setFailed(true);
+      }
+    });
+  }
+
+  return { failed, pending, remove };
 }
 
 function saveError(caught: unknown) {

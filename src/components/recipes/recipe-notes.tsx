@@ -13,7 +13,7 @@ import {
   useTransition,
 } from "react";
 
-import { BUTTON, PENCIL } from "@/components/settings/setting-rows";
+import { FormFooter, PENCIL } from "@/components/settings/setting-rows";
 import { FIELD } from "@/components/ui/field";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
@@ -284,24 +284,7 @@ function EditableList({
         />
       </div>
 
-      {error === null ? null : (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
-
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className={cn(BUTTON, "bg-primary text-primary-foreground")}
-        >
-          Save
-        </button>
-        <button type="button" onClick={close} className={cn(BUTTON, "text-muted-foreground")}>
-          Cancel
-        </button>
-      </div>
+      <FormFooter error={error} submitDisabled={pending} onCancel={close} />
     </form>
   );
 

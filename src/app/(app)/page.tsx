@@ -1,4 +1,5 @@
 import { householdForSession } from "@server/auth/household";
+import { utc } from "@server/lib/dates";
 import { weekOverview } from "@server/services/overview";
 import { getPrepFor } from "@server/services/prep";
 import { householdTomorrow } from "@server/services/today";
@@ -8,7 +9,6 @@ import { redirect } from "next/navigation";
 import { TonightCard } from "@/components/home/tonight-card";
 import { WeekDays } from "@/components/home/week-days";
 import { SaveWeekOffline } from "@/components/offline/service-worker";
-import { utc } from "@/components/plan/meals";
 import { Verse } from "@/components/ui/verse";
 
 import { auth } from "../../../auth";

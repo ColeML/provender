@@ -1,10 +1,10 @@
 "use client";
 
+import { utc } from "@server/lib/dates";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
-import { utc } from "@/components/plan/meals";
 import { FIELD } from "@/components/ui/field";
 import { useTRPC } from "@/lib/trpc/client";
 

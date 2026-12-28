@@ -2,6 +2,7 @@ import "server-only";
 
 import { schema } from "@server/db";
 import { isCalendarDate } from "@server/lib/iso-week";
+import { slug } from "@server/lib/slug";
 import {
   deleteConfigValue,
   getConfig,
@@ -17,7 +18,6 @@ import {
   KrogerUnavailableError,
 } from "@server/services/kroger";
 import { deletePlanDay, InvalidPlanIdError, movePlanDay, setPlanDay } from "@server/services/plans";
-import { listPrices } from "@server/services/prices";
 import {
   PushNotConfiguredError,
   PushSubscriptionNotFoundError,
@@ -27,7 +27,7 @@ import {
   vapidPublicKey,
 } from "@server/services/push";
 import { addItem, deleteItem, needItem, updateItem } from "@server/services/shopping";
-import { listRecipes, scaleRecipe, updateRecipe } from "@server/services/recipes";
+import { scaleRecipe, updateRecipe } from "@server/services/recipes";
 import { createShare, deleteShare } from "@server/services/shares";
 import {
   createStore,
@@ -35,7 +35,6 @@ import {
   deleteStore,
   IngredientStoreNotFoundError,
   setIngredientStore,
-  storeId,
   StoreExistsError,
   StoreNotFoundError,
   UnknownStoreError,
@@ -150,9 +149,6 @@ export const appRouter = router({
         sendTestPush(ctx.householdId, input.endpoint, ctx.db).catch(rejectKnown),
       ),
   }),
-  prices: router({
-    list: protectedProcedure.query(({ ctx }) => listPrices(ctx.householdId, ctx.db)),
-  }),
   shoppingList: router({
     /** Something the shopper is out of, which no recipe called for. */
     addItem: protectedProcedure
@@ -203,7 +199,7 @@ export const appRouter = router({
         }),
       )
       .mutation(({ ctx, input }) =>
-        createStore(ctx.householdId, storeId(input.name), input, ctx.db).catch(rejectKnown),
+        createStore(ctx.householdId, slug(input.name), input, ctx.db).catch(rejectKnown),
       ),
     update: protectedProcedure
       .input(
@@ -315,9 +311,6 @@ export const appRouter = router({
       ),
   }),
   recipes: router({
-    list: protectedProcedure
-      .input(z.object({ pageSize: z.number().int().positive().max(200).optional() }).optional())
-      .query(({ ctx, input }) => listRecipes(ctx.householdId, input, ctx.db)),
     /** The cook view's scale control. Writes nothing — the stored recipe keeps its servings. */
     scale: protectedProcedure
       .input(

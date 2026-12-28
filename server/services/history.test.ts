@@ -15,6 +15,7 @@ import {
   annotateMeal,
   recordMeal,
 } from "./history";
+import { daysAgo } from "./testing";
 
 const H = "loewer";
 const WEEK = "2026-W36";
@@ -22,15 +23,6 @@ const MONDAY = "2026-08-31";
 
 let db: Database;
 let close: () => Promise<void>;
-
-/** A date `days` ago, so tests do not depend on the calendar. */
-function daysAgo(days: number) {
-  const date = new Date();
-
-  date.setUTCDate(date.getUTCDate() - days);
-
-  return date.toISOString().slice(0, 10);
-}
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());

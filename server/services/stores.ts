@@ -51,11 +51,6 @@ export class UnknownStoreError extends Error {
   }
 }
 
-/** The id a store or an ingredient rule gets from its name. */
-export function storeId(name: string) {
-  return slug(name);
-}
-
 function storeScope(householdId: string, id: string) {
   return and(eq(schema.stores.householdId, householdId), eq(schema.stores.id, id));
 }
@@ -241,7 +236,7 @@ export async function setIngredientStore(
 
   const [rule] = await db
     .insert(schema.ingredientStores)
-    .values({ householdId, id: storeId(input.name), ...values })
+    .values({ householdId, id: slug(input.name), ...values })
     .onConflictDoUpdate({
       target: [schema.ingredientStores.householdId, schema.ingredientStores.id],
       set: { ...values, updateTime: sql`now()` },
@@ -315,7 +310,7 @@ export function routeToStore(
     throw new UnknownStoreError(requested);
   }
 
-  const rule = routing.rules.get(storeId(name));
+  const rule = routing.rules.get(slug(name));
 
   if (rule?.only) {
     return rule.storeId;
