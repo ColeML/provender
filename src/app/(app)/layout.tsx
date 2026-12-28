@@ -30,9 +30,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
               {/* One group, so a screen under about 350px wraps the tabs and the gear together. */}
               <div className="-mr-3 ml-auto flex flex-wrap items-center justify-end">
-                {/* `SurfaceLinks` reads the query string, which Next requires a boundary around. The
-                    fallback is the same links without the week, so a route that is not dynamic loses
-                    the carried week rather than the whole nav. */}
+                {/* `SurfaceLinks` reads the query string, which Next requires a boundary around. */}
                 <Suspense fallback={<BareSurfaceLinks />}>
                   <SurfaceLinks />
                 </Suspense>

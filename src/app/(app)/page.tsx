@@ -12,13 +12,6 @@ import { Verse } from "@/components/ui/verse";
 
 import { auth } from "../../../auth";
 
-/**
- * Read at request time, not build time.
- *
- * The week is live data, and prerendering would both freeze it into the build and make a reachable
- * database a requirement for building — which fails in CI and on a preview deploy before the
- * database is wired up.
- */
 export const dynamic = "force-dynamic";
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });

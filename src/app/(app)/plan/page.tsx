@@ -1,23 +1,19 @@
-import { householdForSession } from "@server/auth/household";
 import { isoWeekFor, parseIsoWeek, weekDates } from "@server/lib/iso-week";
 import { getConfig } from "@server/services/config";
 import { planningRotation } from "@server/services/planning";
-import { currentOrLatestPlan, InvalidPlanIdError, PlanNotFoundError } from "@server/services/plans";
+import { currentOrLatestPlan, PlanNotFoundError } from "@server/services/plans";
 import { householdToday } from "@server/services/today";
 import { getForecast } from "@server/services/weather";
 import { weekPlan } from "@server/services/week-plan";
-import { redirect } from "next/navigation";
 
 import { WeekMenu, type DayForecast } from "@/components/plan/week-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Verse } from "@/components/ui/verse";
 import { WeekNav } from "@/components/ui/week-nav";
-import { loginUrl } from "@/lib/login-url";
 import { weekRange } from "@/lib/week-range";
 
-import { auth } from "../../../../auth";
+import { askedWeek, requireHousehold } from "../request";
 
-/** Live data, and read at request time — see the note on the home page. */
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Plan — Provender" };
@@ -38,25 +34,17 @@ async function forecastOrNothing(householdId: string): Promise<DayForecast[]> {
 }
 
 export default async function Plan({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
-  const session = await auth();
-
-  if (!session?.user) {
-    redirect(await loginUrl());
-  }
-
-  const householdId = householdForSession(session);
-  const { week } = await searchParams;
-  const currentPlanId = isoWeekFor(new Date().toISOString().slice(0, 10));
-  // `?week=` is user-editable, so a typo falls back to the default view rather than stranding the
-  // reader on a week the nav cannot step out of.
-  const asked = week !== undefined && parseIsoWeek(week) !== undefined ? week : undefined;
-  const planId = asked ?? (await currentOrLatestPlan(householdId))?.id ?? currentPlanId;
+  const householdId = await requireHousehold();
+  const asked = await askedWeek(searchParams);
+  const planId =
+    asked ??
+    (await currentOrLatestPlan(householdId))?.id ??
+    isoWeekFor(new Date().toISOString().slice(0, 10));
 
   const [plan, config, cookbook, forecast, today] = await Promise.all([
-    // An unplanned week is an empty state, not a 500. `planId` is a valid ISO week by here, so
-    // `InvalidPlanIdError` can only fire if that stops being true.
+    // An unplanned week is an empty state, not a 500.
     weekPlan(householdId, planId).catch((error: unknown) => {
-      if (error instanceof PlanNotFoundError || error instanceof InvalidPlanIdError) {
+      if (error instanceof PlanNotFoundError) {
         return null;
       }
 
