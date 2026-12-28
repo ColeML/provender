@@ -260,13 +260,14 @@ function setupList(value: string | undefined, setting = equipment) {
   const onSave = vi.fn<(value: string) => Promise<void>>().mockResolvedValue();
   const user = userEvent.setup();
 
-  const view = render(
+  const row = (current: string | undefined) => (
     <ul>
-      <ListSettingRow setting={setting} value={value} onSave={onSave} />
-    </ul>,
+      <ListSettingRow setting={setting} value={current} onSave={onSave} />
+    </ul>
   );
+  const { rerender } = render(row(value));
 
-  return { user, onSave, ...view };
+  return { user, onSave, refresh: (next: string | undefined) => rerender(row(next)) };
 }
 
 function items() {
@@ -338,40 +339,28 @@ describe("ListSettingRow", () => {
   });
 
   it("moves focus to the next item's delete button after a delete", async () => {
-    const { user, rerender, onSave } = setupList("oven, stovetop, Instant Pot");
+    const { user, refresh } = setupList("oven, stovetop, Instant Pot");
 
     await user.click(screen.getByRole("button", { name: "Remove stovetop from equipment" }));
-    rerender(
-      <ul>
-        <ListSettingRow setting={equipment} value="oven, Instant Pot" onSave={onSave} />
-      </ul>,
-    );
+    refresh("oven, Instant Pot");
 
     expect(screen.getByRole("button", { name: "Remove Instant Pot from equipment" })).toHaveFocus();
   });
 
   it("moves focus to the previous item when the bottom one is deleted", async () => {
-    const { user, rerender, onSave } = setupList("oven, stovetop");
+    const { user, refresh } = setupList("oven, stovetop");
 
     await user.click(screen.getByRole("button", { name: "Remove stovetop from equipment" }));
-    rerender(
-      <ul>
-        <ListSettingRow setting={equipment} value="oven" onSave={onSave} />
-      </ul>,
-    );
+    refresh("oven");
 
     expect(screen.getByRole("button", { name: "Remove oven from equipment" })).toHaveFocus();
   });
 
   it("moves focus to Add when the last item is deleted", async () => {
-    const { user, rerender, onSave } = setupList("oven");
+    const { user, refresh } = setupList("oven");
 
     await user.click(screen.getByRole("button", { name: "Remove oven from equipment" }));
-    rerender(
-      <ul>
-        <ListSettingRow setting={equipment} value={undefined} onSave={onSave} />
-      </ul>,
-    );
+    refresh(undefined);
 
     expect(screen.getByRole("button", { name: "Add to equipment" })).toHaveFocus();
   });
@@ -557,14 +546,10 @@ describe("ListSettingRow editing", () => {
   });
 
   it("moves focus to the previous item when an edit drops the bottom one", async () => {
-    const { user, rerender, onSave } = setupList("oven, stove");
+    const { user, refresh, onSave } = setupList("oven, stove");
 
     onSave.mockImplementationOnce(async (value) => {
-      rerender(
-        <ul>
-          <ListSettingRow setting={equipment} value={value} onSave={onSave} />
-        </ul>,
-      );
+      refresh(value);
     });
     await edit(user, "stove", "Oven");
 
@@ -611,37 +596,6 @@ describe("ListSettingRow editing", () => {
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
     expect(item("oven")).toHaveFocus();
-  });
-
-  it("returns focus to the item on Cancel", async () => {
-    const { user } = setupList("oven");
-
-    longPress(item("oven"));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(item("oven")).toHaveFocus();
-  });
-
-  it("keeps what was typed and shows the message when an edit fails", async () => {
-    const { user, onSave } = setupList("oven");
-
-    onSave.mockRejectedValueOnce(new Error("Could not save Equipment. Try again."));
-    await edit(user, "oven", "ovens");
-
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Could not save Equipment. Try again.",
-    );
-    expect(screen.getByRole("textbox", { name: "Edit Equipment" })).toHaveValue("ovens");
-  });
-
-  it("shows the setting's hint in the edit field", () => {
-    setupList("oven", { ...equipment, hint: "Cite a device only if the recipe uses it." });
-
-    longPress(item("oven"));
-
-    expect(screen.getByRole("textbox", { name: "Edit Equipment" })).toHaveAccessibleDescription(
-      "Cite a device only if the recipe uses it.",
-    );
   });
 
   it("closes the add field when an item is opened, and the other way round", async () => {

@@ -60,15 +60,22 @@ function toAisle(value: string): Aisle {
   return AISLES.find((option) => option === value) ?? "other";
 }
 
-const AISLE_LABELS: Record<string, string> = {
-  produce: "Produce",
-  meat: "Meat",
-  dairy: "Dairy",
-  bakery: "Bakery",
-  frozen: "Frozen",
-  pantry: "Pantry",
-  other: "Other",
-};
+function aisleLabel(aisle: Aisle) {
+  return aisle.charAt(0).toUpperCase() + aisle.slice(1);
+}
+
+/** A copy of `ids` with `id` in it or not. */
+function withId(ids: Set<string>, id: string, present: boolean) {
+  const next = new Set(ids);
+
+  if (present) {
+    next.add(id);
+  } else {
+    next.delete(id);
+  }
+
+  return next;
+}
 
 /** How big the box is, and the glyph inside it. */
 const TICK_SIZES = {
@@ -85,16 +92,9 @@ interface TickBoxProps {
 }
 
 /**
- * A checkbox whose tick moves with the theme.
- *
- * The box fills with `primary`, and one element cannot also paint a glyph in
- * `primary-foreground`, so the tick is a sibling drawn over it. Baking the glyph into a
- * background image fixes its color instead, and dark mode's `primary` is a pale teal that a
- * white tick disappears against.
- *
- * The focus ring belongs on the input here rather than on each call site's label: the input
- * suppresses the user-agent outline, so a call site that forgot a ring rule would have no
- * focus indicator at all.
+ * A checkbox whose tick is a sibling drawn over the box, so its color can follow the theme: a white
+ * tick baked into a background image disappears against dark mode's pale `primary`. The focus ring
+ * stays on the input, which suppresses the browser's own outline.
  */
 function TickBox({ checked, onChange, size, describedBy, disabled }: TickBoxProps) {
   const sizing = TICK_SIZES[size];
@@ -148,31 +148,13 @@ function ItemSubtitle({ item, failed }: { item: ShopItem; failed: boolean }) {
 }
 
 /** The row the server sends back, as the screen holds it. */
-function toShopItem(row: {
-  id: string;
-  name: string;
-  quantity: string | null;
-  unit: string | null;
-  category: string;
-  estCost: string | null;
-  purchased: boolean;
-  haveAlready: boolean;
-  feedsRecipes: string[];
-  source: "plan" | "manual";
-  storeId: string | null;
-}): ShopItem {
+function toShopItem(
+  row: Omit<ShopItem, "quantity" | "estCost"> & { quantity: string | null; estCost: string | null },
+): ShopItem {
   return {
-    id: row.id,
-    name: row.name,
+    ...row,
     quantity: row.quantity === null ? null : Number(row.quantity),
-    unit: row.unit,
-    category: row.category,
     estCost: row.estCost === null ? null : Number(row.estCost),
-    purchased: row.purchased,
-    haveAlready: row.haveAlready,
-    feedsRecipes: row.feedsRecipes,
-    source: row.source,
-    storeId: row.storeId,
   };
 }
 
@@ -187,19 +169,14 @@ interface AddItemProps {
   onBumped: (itemId: string, quantity: number) => void;
 }
 
-/**
- * Add something no recipe called for.
- *
- * Not optimistic, unlike the tick: this runs two or three times a shop rather than fifty, and the
- * server owns the row's id, so waiting is cheaper than inventing one and reconciling it.
- */
+/** Add something no recipe called for. Not optimistic, because the server owns the row's id. */
 function AddItem({ planId, stores, storeFilter, items, onAdded, onBumped }: AddItemProps) {
   const trpc = useTRPC();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [amount, setAmount] = useState("");
   const [aisle, setAisle] = useState<Aisle>("other");
-  // Blank leaves it to the household's rules, which is right far more often than a guess here.
+  // Blank leaves it to the household's rules.
   const [store, setStore] = useState("");
   // Set on submit rather than derived while typing: a half-typed "but" should not accuse you of
   // already having butter.
@@ -262,6 +239,7 @@ function AddItem({ planId, stores, storeFilter, items, onAdded, onBumped }: AddI
       storeId: match.storeId,
     });
   }
+
   // Blank means one of whatever the thing is measured in.
   const typedAmount = amount.trim() === "" ? 1 : Number(amount);
   const validAmount = Number.isFinite(typedAmount) && typedAmount > 0;
@@ -346,7 +324,7 @@ function AddItem({ planId, stores, storeFilter, items, onAdded, onBumped }: AddI
         >
           {AISLES.map((option) => (
             <option key={option} value={option}>
-              {AISLE_LABELS[option]}
+              {aisleLabel(option)}
             </option>
           ))}
         </select>
@@ -397,9 +375,7 @@ function AddItem({ planId, stores, storeFilter, items, onAdded, onBumped }: AddI
           type="button"
           onClick={() => {
             setOpen(false);
-            setName("");
-            setAmount("");
-            setMatch(null);
+            reset();
           }}
           className="focus-visible:ring-ring text-muted-foreground min-h-11 px-2 text-sm focus-visible:ring-3 focus-visible:outline-none"
         >
@@ -410,22 +386,13 @@ function AddItem({ planId, stores, storeFilter, items, onAdded, onBumped }: AddI
   );
 }
 
-/**
- * Where a match sits, when it is not among the rows still to buy.
- *
- * Raising the quantity of one of these would move a number the shopper cannot see, so the notice
- * says where the thing went and offers no bump.
- */
+/** Where a match sits, when it is not among the rows still to buy. */
 function whereItSits(match: ShopItem) {
   if (match.haveAlready) {
-    return "under Already have";
+    return ", under Already have";
   }
 
-  if (match.purchased) {
-    return "and already ticked off";
-  }
-
-  return null;
+  return match.purchased ? ", and already ticked off" : "";
 }
 
 interface AlreadyListedProps {
@@ -442,21 +409,20 @@ interface AlreadyListedProps {
  * quantity the recipes measured — "Add 1" beside "2 lb" reads as one butter.
  */
 function AlreadyListed({ match, amount, busy, onBuyMore }: AlreadyListedProps) {
-  const onList = match.quantity;
   // `formatQuantity` answers a null quantity with the bare unit, which would read as
   // "Already on your list: tsp".
-  const listed = onList === null ? "" : formatQuantity(onList, match.unit);
-
+  const listed = match.quantity === null ? "" : `: ${formatQuantity(match.quantity, match.unit)}`;
   const elsewhere = whereItSits(match);
 
   return (
     <p role="alert" className="bg-muted mt-3 flex items-center gap-3 rounded-md px-3 py-2 text-sm">
       <span className="min-w-0 flex-1">
-        Already on your list{listed === "" ? "" : `: ${listed}`}
-        {elsewhere === null ? "" : `, ${elsewhere}`}
+        Already on your list{listed}
+        {elsewhere}
       </span>
 
-      {onList === null || elsewhere !== null ? null : (
+      {/* No bump for a row outside the list to buy: it would move a number the shopper cannot see. */}
+      {listed === "" || elsewhere !== "" ? null : (
         <button
           type="button"
           disabled={busy}
@@ -494,17 +460,7 @@ function AlreadyHave({ planId, items, onSubmit, onMoved }: AlreadyHaveProps) {
 
   function onPick(itemId: string, checked: boolean) {
     setNotMoved(false);
-    setPicked((current) => {
-      const next = new Set(current);
-
-      if (checked) {
-        next.add(itemId);
-      } else {
-        next.delete(itemId);
-      }
-
-      return next;
-    });
+    setPicked((current) => withId(current, itemId, checked));
   }
 
   async function onMove() {
@@ -572,19 +528,11 @@ function AlreadyHave({ planId, items, onSubmit, onMoved }: AlreadyHaveProps) {
   );
 }
 
-interface RowsProps {
-  /** Ids whose last tick did not save. */
-  failed: Set<string>;
-  /** Ids whose delete did not go through. */
-  notDeleted: Set<string>;
-  locked: boolean;
-  onToggle: (item: ShopItem) => void;
-  onDelete: (item: ShopItem) => void;
-}
-
 interface ItemRowProps {
   item: ShopItem;
+  /** The last tick did not save. */
   failed: boolean;
+  /** The last delete did not go through. */
   notDeleted: boolean;
   locked: boolean;
   onToggle: () => void;
@@ -594,12 +542,6 @@ interface ItemRowProps {
 function ItemRow({ item, failed, notDeleted, locked, onToggle, onDelete }: ItemRowProps) {
   return (
     <li className="border-border flex items-center border-b">
-      {/*
-        A real checkbox in a label, not a button with role="checkbox": the input
-        carries the semantics for free, and the label makes the whole row the target
-        rather than a small box inside it. Used one-handed while shopping, so
-        it is 56px tall — well over the 44px floor.
-      */}
       <label
         className={cn(
           "flex min-h-14 min-w-0 flex-1 items-center gap-3 px-4 py-3",
@@ -642,8 +584,8 @@ function ItemRow({ item, failed, notDeleted, locked, onToggle, onDelete }: ItemR
       </label>
 
       {/*
-        Outside the label on purpose: inside it, tapping the bin would also tick the
-        row. Only manual items have one — the service refuses to delete a plan item.
+        Outside the label, where tapping it would also tick the row. Only for manual items: the
+        service refuses to delete a plan item.
       */}
       {item.source === "manual" ? (
         <button
@@ -664,42 +606,6 @@ function ItemRow({ item, failed, notDeleted, locked, onToggle, onDelete }: ItemR
   );
 }
 
-interface AislesProps {
-  items: ShopItem[];
-  rows: RowsProps;
-}
-
-function Aisles({ items, rows }: AislesProps) {
-  return AISLES.map((aisle) => {
-    const inAisle = items.filter((item) => item.category === aisle);
-
-    if (inAisle.length === 0) {
-      return null;
-    }
-
-    return (
-      <section key={aisle}>
-        <h2 className="bg-muted text-muted-foreground sticky top-0 px-4 py-1.5 text-xs font-semibold tracking-wide uppercase">
-          {AISLE_LABELS[aisle] ?? aisle}
-        </h2>
-        <ul>
-          {inAisle.map((item) => (
-            <ItemRow
-              key={item.id}
-              item={item}
-              failed={rows.failed.has(item.id)}
-              notDeleted={rows.notDeleted.has(item.id)}
-              locked={rows.locked}
-              onToggle={() => rows.onToggle(item)}
-              onDelete={() => rows.onDelete(item)}
-            />
-          ))}
-        </ul>
-      </section>
-    );
-  });
-}
-
 interface StoreFilterProps {
   /** Only the stores with something on this list, in the household's order. */
   stores: ShopStore[];
@@ -708,13 +614,7 @@ interface StoreFilterProps {
   onChange: (storeId: string | null) => void;
 }
 
-/**
- * Narrow the list to one store, for when you are standing in it.
- *
- * Sits on the title line and reads as part of it — "Shopping list … Braum's" — so it costs no
- * height on a screen that is mostly rows. It is a native select laid invisibly over its own label:
- * the phone's picker is the right control for one choice out of a few, and it needs no popover.
- */
+/** Narrow the list to one store: a native select laid invisibly over its own label. */
 function StoreFilter({ stores, value, onChange }: StoreFilterProps) {
   const current = stores.find((store) => store.id === value)?.name ?? "All stores";
 
@@ -740,36 +640,25 @@ function StoreFilter({ stores, value, onChange }: StoreFilterProps) {
 }
 
 export function ShoppingList(props: Props) {
-  // Keyed on the week: `List` seeds its state from props at mount, and a soft navigation between
-  // two weeks would otherwise reuse the instance and keep the previous week's rows.
+  // `List` seeds its state from props at mount, and a soft navigation between two weeks would
+  // otherwise reuse the instance and keep the previous week's rows.
   return <List key={props.planId} {...props} />;
 }
-
-/** Where the hide-bought preference lives, so it is not re-set mid-aisle after a reload. */
-const HIDE_BOUGHT_KEY = "provender.shop.hideBought";
-
-/**
- * The store the list was last narrowed to, kept on this device so it holds through a reload in the
- * shop. A store with nothing on this week's list shows All instead, but stays remembered for the
- * next week that has something there.
- */
-const STORE_FILTER_KEY = "provender.shop.store";
-
-/** Kept on this phone only: one shopper locking against stray taps should not lock the other. */
-const LOCKED_KEY = "provender.shop.locked";
 
 function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }: Props) {
   const trpc = useTRPC();
   const [items, setItems] = useState(initialItems);
-  const [hideBought, setHideBought] = useStoredFlag(HIDE_BOUGHT_KEY);
+  const [hideBought, setHideBought] = useStoredFlag("provender.shop.hideBought");
   const [showBought, setShowBought] = useState(false);
-  const [storeFilter, setStoreFilter] = useStoredText(STORE_FILTER_KEY);
-  const [locked, setLocked] = useStoredFlag(LOCKED_KEY);
+  // A store with nothing on this week's list shows All instead, but stays remembered for the next
+  // week that has something there.
+  const [storeFilter, setStoreFilter] = useStoredText("provender.shop.store");
+  // Kept on this phone only: one shopper locking against stray taps should not lock the other.
+  const [locked, setLocked] = useStoredFlag("provender.shop.locked");
 
   function onHideBoughtChange(next: boolean) {
     setHideBought(next);
-    // Collapsed on both transitions: turning hiding on should reveal a closed list rather than
-    // whatever it was left at, and turning it off unmounts the section anyway.
+    // Turning hiding on should reveal a closed list rather than whatever it was left at.
     setShowBought(false);
   }
 
@@ -780,23 +669,16 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
   const toggle = useMutation(
     trpc.shoppingList.setPurchased.mutationOptions({
       onError: (_error, variables) => {
-        // Put it back. A tick that silently fails is worse than no optimism at all: you would
-        // walk out of the shop believing you had bought it.
+        // Put back, or the shopper would leave the shop believing they had bought it.
         setItems((current) =>
           current.map((item) =>
             item.id === variables.itemId ? { ...item, purchased: !variables.purchased } : item,
           ),
         );
-        setFailed((current) => new Set(current).add(variables.itemId));
+        setFailed((current) => withId(current, variables.itemId, true));
       },
       onSuccess: (_data, variables) =>
-        setFailed((current) => {
-          const next = new Set(current);
-
-          next.delete(variables.itemId);
-
-          return next;
-        }),
+        setFailed((current) => withId(current, variables.itemId, false)),
     }),
   );
 
@@ -807,16 +689,10 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
   const remove = useMutation(
     trpc.shoppingList.deleteItem.mutationOptions({
       onError: (_error, variables) =>
-        setNotDeleted((current) => new Set(current).add(variables.itemId)),
+        setNotDeleted((current) => withId(current, variables.itemId, true)),
       onSuccess: (_data, variables) => {
         setItems((current) => current.filter((item) => item.id !== variables.itemId));
-        setNotDeleted((current) => {
-          const next = new Set(current);
-
-          next.delete(variables.itemId);
-
-          return next;
-        });
+        setNotDeleted((current) => withId(current, variables.itemId, false));
       },
     }),
   );
@@ -824,7 +700,6 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
   function onToggle(item: ShopItem) {
     const purchased = !item.purchased;
 
-    // Applied before the request, so the row responds to the tap rather than to the network.
     setItems((current) => current.map((row) => (row.id === item.id ? { ...row, purchased } : row)));
 
     toggle.mutate({ planId, itemId: item.id, purchased });
@@ -836,9 +711,8 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
 
   function onAdded(item: ShopItem) {
     setLastAddedIds((current) => [...current, item.id]);
-    // Replaced rather than appended. `addItem` is an upsert, and the form's name check reads a
-    // local snapshot — a second phone in the same household can have added it since this one
-    // loaded, in which case the server returns the row that is already on screen.
+    // Replaced when it is already here: `addItem` is an upsert, and another phone can have added
+    // the same thing since this one loaded.
     setItems((current) =>
       current.some((row) => row.id === item.id)
         ? current.map((row) => (row.id === item.id ? item : row))
@@ -853,49 +727,30 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
     );
   }
 
-  // Derived during render rather than memoised: the React Compiler handles this, and
-  // coding-standards.md says not to hand-roll it without a measurement saying otherwise.
   const toBuy = items.filter((item) => !item.haveAlready);
   const alreadyHave = items.filter((item) => item.haveAlready);
-  // Counted from every item the plan calls for, never from what is on screen — hiding a row or
-  // narrowing to one store must not change what the shop costs.
+  // Counted from the whole list: hiding a row or narrowing to one store must not change what the
+  // shop costs.
   const remaining = toBuy
     .filter((item) => !item.purchased)
     .reduce((total, item) => total + (item.estCost ?? 0), 0);
   // Only stores with something on the list get a filter; a chip that empties the screen is noise.
-  const known = new Set(stores.map((store) => store.id));
-  // Null for an item with no store, or one whose store the household no longer has.
-  const storeOf = (item: ShopItem) =>
-    item.storeId !== null && known.has(item.storeId) ? item.storeId : null;
-  const storesOnList = stores.filter((store) => toBuy.some((item) => storeOf(item) === store.id));
+  const storesOnList = stores.filter((store) => toBuy.some((item) => item.storeId === store.id));
   const filter = storesOnList.find((store) => store.id === storeFilter) ?? null;
-  // An item with no store can be bought anywhere, so it shows under every store: hidden behind
-  // one, it would be walked past by a shopper who narrowed the list in that shop.
-  const inView =
-    filter === null
-      ? toBuy
-      : toBuy.filter((item) => storeOf(item) === null || storeOf(item) === filter.id);
-  const addedElsewhere = items.flatMap((item) => {
-    const store = stores.find((option) => option.id === storeOf(item));
-
-    return filter !== null && store && store.id !== filter.id && lastAddedIds.includes(item.id)
-      ? [{ item, store }]
-      : [];
-  });
+  // The store that keeps an item off a narrowed list. One with no store, or a deleted one, can be
+  // bought anywhere, so it shows under every store.
+  const otherStore = (item: ShopItem) =>
+    filter === null || item.storeId === filter.id
+      ? undefined
+      : stores.find((store) => store.id === item.storeId);
+  const inView = toBuy.filter((item) => otherStore(item) === undefined);
   const outstanding = inView.filter((item) => !item.purchased);
   const bought = inView.filter((item) => item.purchased);
-  const left = outstanding.length;
   // A hidden row is still recoverable: it moves into the "Bought" list rather than disappearing.
   const visible = hideBought ? outstanding : inView;
   // Judged on the whole list, not the store on screen: one shop finished is not the week finished.
   const allBought = toBuy.length > 0 && toBuy.every((item) => item.purchased);
-  const rows: RowsProps = {
-    failed,
-    notDeleted,
-    locked,
-    onToggle,
-    onDelete: (item) => remove.mutate({ planId, itemId: item.id }),
-  };
+  const LockIcon = locked ? Lock : LockOpen;
 
   return (
     // Padded at the bottom so the sticky total never covers the last row.
@@ -913,7 +768,7 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
         </div>
         <WeekNav basePath="/shop" planId={planId} atDefault={atDefault} />
         <p className="text-muted-foreground mt-0.5 text-sm">
-          {left} left of {inView.length}
+          {outstanding.length} left of {inView.length}
           {filter === null ? "" : ` at ${filter.name}`}
         </p>
 
@@ -943,7 +798,30 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
         </div>
       ) : null}
 
-      <Aisles items={visible} rows={rows} />
+      {AISLES.map((aisle) => {
+        const inAisle = visible.filter((item) => item.category === aisle);
+
+        return inAisle.length === 0 ? null : (
+          <section key={aisle}>
+            <h2 className="bg-muted text-muted-foreground sticky top-0 px-4 py-1.5 text-xs font-semibold tracking-wide uppercase">
+              {aisleLabel(aisle)}
+            </h2>
+            <ul>
+              {inAisle.map((item) => (
+                <ItemRow
+                  key={item.id}
+                  item={item}
+                  failed={failed.has(item.id)}
+                  notDeleted={notDeleted.has(item.id)}
+                  locked={locked}
+                  onToggle={() => onToggle(item)}
+                  onDelete={() => remove.mutate({ planId, itemId: item.id })}
+                />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
       {hideBought && bought.length > 0 ? (
         <section className="border-border border-t px-4 py-4">
@@ -972,11 +850,13 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
         </section>
       ) : null}
 
-      {addedElsewhere.map(({ item, store }) => (
-        <output key={item.id} className="text-muted-foreground block px-4 pt-4 text-sm">
-          {item.name} is on the list for {store.name}.
-        </output>
-      ))}
+      {items
+        .filter((item) => lastAddedIds.includes(item.id) && otherStore(item))
+        .map((item) => (
+          <output key={item.id} className="text-muted-foreground block px-4 pt-4 text-sm">
+            {item.name} is on the list for {otherStore(item)?.name}.
+          </output>
+        ))}
 
       <AddItem
         planId={planId}
@@ -1014,7 +894,6 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
           <div className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
             <span className="text-sm whitespace-nowrap">
               <span className="text-muted-foreground">Still to buy</span>{" "}
-              {/* Labelled, because a bare "$6.00" read aloud says nothing about what it is. */}
               <span
                 aria-label={`Still to buy: $${remaining.toFixed(2)}`}
                 className="font-mono text-lg font-semibold"
@@ -1042,11 +921,7 @@ function List({ planId, atDefault, planned, budgetTarget, initialItems, stores }
               locked ? "text-primary" : "text-muted-foreground",
             )}
           >
-            {locked ? (
-              <Lock aria-hidden className="size-5" />
-            ) : (
-              <LockOpen aria-hidden className="size-5" />
-            )}
+            <LockIcon aria-hidden className="size-5" />
           </button>
         </div>
       </footer>

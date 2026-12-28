@@ -6,9 +6,16 @@ import { useMutation } from "@tanstack/react-query";
 import { isTRPCClientError } from "@trpc/client";
 import { Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { type Ref, useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  type Ref,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 
-import { splitNames } from "@/components/settings/ingredient-stores";
 import { FIELD } from "@/components/ui/field";
 import { useLongPress } from "@/hooks/use-long-press";
 import { useTRPC } from "@/lib/trpc/client";
@@ -37,66 +44,61 @@ const INPUT_MODE: Partial<Record<SettingKind, "numeric" | "decimal">> = {
   money: "decimal",
 };
 
-/**
- * Every zone the browser knows, plus the saved one. `UTC` is added by hand because the list holds
- * only zones tied to a place, and a value saved through the API may be a name it leaves out.
- */
-function timeZoneOptions(saved: string) {
-  return [...new Set([saved, "UTC", ...Intl.supportedValuesOf("timeZone")])].toSorted();
+/** "milk, buttermilk, hamburger buns" is three names. */
+export function splitNames(text: string) {
+  return text
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
 }
 
-function shown(setting: RowSetting, value: string) {
-  // Values written before the money check could already carry the sign.
-  return setting.kind === "money" && !value.startsWith("$") ? `$${value}` : value;
+interface FormFooterProps {
+  error: string | null;
+  submitLabel?: string;
+  submitDisabled: boolean;
+  onCancel: () => void;
+  cancelDisabled?: boolean;
 }
 
-interface SettingFieldProps {
-  setting: RowSetting;
-  fieldProps: {
-    id: string;
-    value: string;
-    placeholder: string | undefined;
-    "aria-describedby": string | undefined;
-    autoComplete: string;
-    autoFocus: boolean;
-  };
-  onChange: (value: string) => void;
-}
-
-/** The one control a setting's form edits, picked by its kind. */
-function SettingField({ setting, fieldProps, onChange }: SettingFieldProps) {
-  if (setting.kind === "longText") {
-    return (
-      <textarea
-        {...fieldProps}
-        onChange={(event) => onChange(event.target.value)}
-        rows={6}
-        className={cn(FIELD, "h-auto py-2")}
-      />
-    );
-  }
-
-  if (setting.kind === "timeZone") {
-    return (
-      <select {...fieldProps} onChange={(event) => onChange(event.target.value)} className={FIELD}>
-        {timeZoneOptions(fieldProps.value).map((zone) => (
-          <option key={zone} value={zone}>
-            {zone}
-          </option>
-        ))}
-      </select>
-    );
-  }
-
+/** The error line and buttons that end every form on the settings page. */
+export function FormFooter({
+  error,
+  submitLabel = "Save",
+  submitDisabled,
+  onCancel,
+  cancelDisabled,
+}: FormFooterProps) {
   return (
-    <input
-      {...fieldProps}
-      type="text"
-      inputMode={INPUT_MODE[setting.kind]}
-      onChange={(event) => onChange(event.target.value)}
-      className={FIELD}
-    />
+    <>
+      {error === null ? null : (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={submitDisabled}
+          className={cn(BUTTON, "bg-primary text-primary-foreground")}
+        >
+          {submitLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={cancelDisabled}
+          className={cn(BUTTON, "text-muted-foreground")}
+        >
+          Cancel
+        </button>
+      </div>
+    </>
   );
+}
+
+function saveError(caught: unknown) {
+  return caught instanceof Error ? caught.message : "Could not save that. Try again.";
 }
 
 interface SettingFormProps {
@@ -118,13 +120,10 @@ function SettingForm({ setting, initial, onSave, onSaved, onCancel }: SettingFor
     setting.kind === "timeZone" && initial === "" ? DEFAULT_TIME_ZONE : initial,
   );
   const [error, setError] = useState<string | null>(null);
-  // A transition, as in the store form: it stays pending through the page refresh, so the old
-  // value never shows between the save and the new page.
+  // Pending through the page refresh, so the old value never shows between a save and the new page.
   const [pending, startTransition] = useTransition();
   const fieldId = useId();
   const hintId = useId();
-
-  const value = draft.trim();
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -136,10 +135,10 @@ function SettingForm({ setting, initial, onSave, onSaved, onCancel }: SettingFor
     setError(null);
     startTransition(async () => {
       try {
-        await onSave(value);
+        await onSave(draft.trim());
         startTransition(onSaved);
       } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Could not save that. Try again.");
+        setError(saveError(caught));
       }
     });
   }
@@ -152,7 +151,29 @@ function SettingForm({ setting, initial, onSave, onSaved, onCancel }: SettingFor
     autoComplete: "off",
     // The pencil that opened the form is gone, so focus would otherwise fall back to the page.
     autoFocus: true,
+    onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
+    className: FIELD,
   };
+
+  let field = <input {...fieldProps} type="text" inputMode={INPUT_MODE[setting.kind]} />;
+
+  if (setting.kind === "longText") {
+    field = <textarea {...fieldProps} rows={6} className={cn(FIELD, "h-auto py-2")} />;
+  } else if (setting.kind === "timeZone") {
+    // `UTC` is added by hand because the browser lists only zones tied to a place, and a value
+    // saved through the API may be a name it leaves out.
+    const zones = new Set([draft, "UTC", ...Intl.supportedValuesOf("timeZone")]);
+
+    field = (
+      <select {...fieldProps}>
+        {[...zones].toSorted().map((zone) => (
+          <option key={zone} value={zone}>
+            {zone}
+          </option>
+        ))}
+      </select>
+    );
+  }
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
@@ -160,7 +181,7 @@ function SettingForm({ setting, initial, onSave, onSaved, onCancel }: SettingFor
         <label htmlFor={fieldId} className="text-muted-foreground text-xs">
           {setting.label}
         </label>
-        <SettingField setting={setting} fieldProps={fieldProps} onChange={setDraft} />
+        {field}
         {setting.hint === undefined ? null : (
           <p id={hintId} className="text-muted-foreground text-xs">
             {setting.hint}
@@ -168,24 +189,7 @@ function SettingForm({ setting, initial, onSave, onSaved, onCancel }: SettingFor
         )}
       </div>
 
-      {error === null ? null : (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
-
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className={cn(BUTTON, "bg-primary text-primary-foreground")}
-        >
-          Save
-        </button>
-        <button type="button" onClick={onCancel} className={cn(BUTTON, "text-muted-foreground")}>
-          Cancel
-        </button>
-      </div>
+      <FormFooter error={error} submitDisabled={pending} onCancel={onCancel} />
     </form>
   );
 }
@@ -196,22 +200,8 @@ interface SettingRowProps extends SettingRowData {
 
 /** One setting, a ledger line until its pencil opens a one-field form in its place. */
 export function SettingRow({ setting, value, raw = false, onSave }: SettingRowProps) {
-  const [editing, setEditing] = useState(false);
-  const pencil = useRef<HTMLButtonElement>(null);
-  // Set only by closing the form, so the page's first render never takes focus.
-  const closedForm = useRef(false);
-
-  useEffect(() => {
-    if (!editing && closedForm.current) {
-      closedForm.current = false;
-      pencil.current?.focus();
-    }
-  }, [editing]);
-
-  function close() {
-    closedForm.current = true;
-    setEditing(false);
-  }
+  // False only once a form has closed, so the page's first render never takes focus.
+  const [editing, setEditing] = useState<boolean>();
 
   if (editing) {
     return (
@@ -220,8 +210,8 @@ export function SettingRow({ setting, value, raw = false, onSave }: SettingRowPr
           setting={setting}
           initial={value ?? ""}
           onSave={onSave}
-          onSaved={close}
-          onCancel={close}
+          onSaved={() => setEditing(false)}
+          onCancel={() => setEditing(false)}
         />
       </li>
     );
@@ -230,7 +220,9 @@ export function SettingRow({ setting, value, raw = false, onSave }: SettingRowPr
   const hasValue = value !== undefined && value !== "";
   // Unknown keys usually hold prose, which reads badly right-aligned in a narrow column.
   const stacked = setting.kind === "longText" || raw;
-  const display = hasValue ? shown(setting, value) : (setting.fallback ?? "Not set");
+  // Values written before the money check could already carry the sign.
+  const sign = setting.kind === "money" && !value?.startsWith("$") ? "$" : "";
+  const display = hasValue ? `${sign}${value}` : (setting.fallback ?? "Not set");
 
   return (
     <li className="flex items-start gap-2 py-2">
@@ -255,7 +247,9 @@ export function SettingRow({ setting, value, raw = false, onSave }: SettingRowPr
       </div>
 
       <button
-        ref={pencil}
+        // The form this replaces held the focus.
+        // oxlint-disable-next-line jsx-a11y/no-autofocus
+        autoFocus={editing === false}
         type="button"
         onClick={() => setEditing(true)}
         aria-label={`Edit ${setting.label}`}
@@ -269,8 +263,10 @@ export function SettingRow({ setting, value, raw = false, onSave }: SettingRowPr
 
 type Open = { kind: "add" } | { kind: "edit"; index: number } | null;
 
-/** The names not already in `taken`, ignoring case, which it then holds too. */
-function unseen(names: string[], taken: Set<string>) {
+/** The names not already in `existing`, ignoring case and dropping repeats. */
+function unseen(names: string[], existing: string[]) {
+  const taken = new Set(existing.map((name) => name.toLowerCase()));
+
   return names.filter((name) => {
     const folded = name.toLowerCase();
     const fresh = !taken.has(folded);
@@ -280,6 +276,8 @@ function unseen(names: string[], taken: Set<string>) {
     return fresh;
   });
 }
+
+type Buttons = (HTMLButtonElement | null)[];
 
 interface ListItemButtonProps {
   item: string;
@@ -320,8 +318,8 @@ export function ListSettingRow({ setting, value, onSave }: SettingRowProps) {
   const fieldId = useId();
   const hintId = useId();
   const editHintId = useId();
-  const itemButtons = useRef<(HTMLButtonElement | null)[]>([]);
-  const removeButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const itemButtons = useRef<Buttons>([]);
+  const removeButtons = useRef<Buttons>([]);
   const addButton = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
   // Set only by closing a form, so the page's first render never takes focus.
@@ -331,23 +329,23 @@ export function ListSettingRow({ setting, value, onSave }: SettingRowProps) {
   const items = splitNames(value ?? "");
   const noun = setting.label.toLowerCase();
 
+  /** Focuses row `index`, else the one before, else Add. */
+  function focusRow(buttons: Buttons, index: number) {
+    (buttons[index] ?? buttons[index - 1] ?? addButton.current)?.focus();
+  }
+
   useEffect(() => {
     const index = deleted.current;
 
     deleted.current = null;
 
-    if (index === null) {
-      return;
+    if (index !== null) {
+      focusRow(removeButtons.current, index);
     }
-
-    (
-      removeButtons.current[index] ??
-      removeButtons.current[index - 1] ??
-      addButton.current
-    )?.focus();
   }, [value]);
 
-  useEffect(() => {
+  // A layout effect: a passive one can run a task late, leaving focus on the page meanwhile.
+  useLayoutEffect(() => {
     // The control that opened the form is gone, so focus would otherwise fall back to the page.
     if (open !== null) {
       const length = field.current?.value.length ?? 0;
@@ -366,11 +364,7 @@ export function ListSettingRow({ setting, value, onSave }: SettingRowProps) {
       addButton.current?.focus();
     } else if (closed?.kind === "edit") {
       // An edit that only repeats another item removes its row.
-      (
-        itemButtons.current[closed.index] ??
-        itemButtons.current[closed.index - 1] ??
-        addButton.current
-      )?.focus();
+      focusRow(itemButtons.current, closed.index);
     }
   }, [open]);
 
@@ -384,18 +378,6 @@ export function ListSettingRow({ setting, value, onSave }: SettingRowProps) {
   function close() {
     closedForm.current = open;
     show(null, "");
-  }
-
-  function save(next: string[]) {
-    setError(null);
-    startTransition(async () => {
-      try {
-        await onSave(next.join(", "));
-        startTransition(close);
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : "Could not save that. Try again.");
-      }
-    });
   }
 
   function remove(index: number) {
@@ -428,31 +410,29 @@ export function ListSettingRow({ setting, value, onSave }: SettingRowProps) {
     }
 
     const typed = splitNames(draft);
-
-    if (open.kind === "add") {
-      const added = unseen(typed, new Set(items.map((item) => item.toLowerCase())));
-
-      if (added.length === 0) {
-        close();
-      } else {
-        save([...items, ...added]);
-      }
-
-      return;
-    }
-
-    const { index } = open;
+    // Adding is an edit of the empty place after the last item.
+    const index = open.kind === "edit" ? open.index : items.length;
+    const before = items.slice(0, index);
+    const after = items.slice(index + 1);
+    const fresh = unseen(typed, [...before, ...after]);
+    const text = typed.join(", ");
 
     // A blank edit keeps the item; deleting is the trash button's job.
-    if (typed.length === 0 || (typed.length === 1 && typed[0] === items[index])) {
+    if (text === "" || text === items[index] || (open.kind === "add" && fresh.length === 0)) {
       close();
+
       return;
     }
 
-    const others = items.filter((_, at) => at !== index);
-    const replacement = unseen(typed, new Set(others.map((item) => item.toLowerCase())));
-
-    save([...items.slice(0, index), ...replacement, ...items.slice(index + 1)]);
+    setError(null);
+    startTransition(async () => {
+      try {
+        await onSave([...before, ...fresh, ...after].join(", "));
+        startTransition(close);
+      } catch (caught) {
+        setError(saveError(caught));
+      }
+    });
   }
 
   const form = (
@@ -487,24 +467,7 @@ export function ListSettingRow({ setting, value, onSave }: SettingRowProps) {
         )}
       </div>
 
-      {error === null ? null : (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
-
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className={cn(BUTTON, "bg-primary text-primary-foreground")}
-        >
-          Save
-        </button>
-        <button type="button" onClick={close} className={cn(BUTTON, "text-muted-foreground")}>
-          Cancel
-        </button>
-      </div>
+      <FormFooter error={error} submitDisabled={pending} onCancel={close} />
     </form>
   );
 

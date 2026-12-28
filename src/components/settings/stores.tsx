@@ -6,16 +6,10 @@ import { Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
+import { BUTTON, FormFooter, PENCIL } from "@/components/settings/setting-rows";
 import { CHECKBOX, FIELD } from "@/components/ui/field";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
-
-export interface SettingsStore {
-  id: string;
-  name: string;
-  notes: string | null;
-  primary: boolean;
-}
 
 export interface StoreDraft {
   name: string;
@@ -23,11 +17,9 @@ export interface StoreDraft {
   primary: boolean;
 }
 
-const BUTTON =
-  "focus-visible:ring-ring min-h-11 rounded-lg px-4 text-sm font-medium focus-visible:ring-3 focus-visible:outline-none disabled:opacity-40";
-
-const ICON_BUTTON =
-  "focus-visible:ring-ring text-muted-foreground flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg focus-visible:ring-3 focus-visible:outline-none";
+export interface SettingsStore extends StoreDraft {
+  id: string;
+}
 
 interface StoreFormProps {
   initial: StoreDraft;
@@ -37,15 +29,15 @@ interface StoreFormProps {
   /** Rejects when nothing was saved, so the form keeps what was typed. */
   onSubmit: (draft: StoreDraft) => Promise<void>;
   /** Called in the same commit that shows the saved store, so the form never flashes stale. */
-  onSaved?: () => void;
-  onCancel?: () => void;
+  onSaved: () => void;
+  onCancel: () => void;
 }
 
 function StoreForm({ initial, taken, submitLabel, onSubmit, onSaved, onCancel }: StoreFormProps) {
   const [draft, setDraft] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  // A transition, as in the notes form: it stays pending through the page refresh, so the store
-  // is never on screen nowhere between the save and the new list.
+  // Pending through the page refresh, so the store never drops off screen between the save and the
+  // new list.
   const [pending, startTransition] = useTransition();
   const nameId = useId();
   const notesId = useId();
@@ -64,19 +56,13 @@ function StoreForm({ initial, taken, submitLabel, onSubmit, onSaved, onCancel }:
       return;
     }
 
-    const submitted = draft;
-
     setError(null);
     startTransition(async () => {
       try {
         // Blank notes are trimmed to none by the service, so the form sends them as typed.
-        await onSubmit({ ...submitted, name });
-        // State set after an `await` leaves the transition unless it is wrapped again. The fields
-        // stay editable while saving, so a next store typed in the meantime is kept.
-        startTransition(() => {
-          setDraft((current) => (current === submitted ? initial : current));
-          onSaved?.();
-        });
+        await onSubmit({ ...draft, name });
+        // State set after an `await` leaves the transition unless it is wrapped again.
+        startTransition(onSaved);
       } catch {
         setError("Could not save that store. Try again.");
       }
@@ -129,26 +115,12 @@ function StoreForm({ initial, taken, submitLabel, onSubmit, onSaved, onCancel }:
         </span>
       </label>
 
-      {error === null ? null : (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
-
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={name === "" || pending}
-          className={cn(BUTTON, "bg-primary text-primary-foreground")}
-        >
-          {submitLabel}
-        </button>
-        {onCancel === undefined ? null : (
-          <button type="button" onClick={onCancel} className={cn(BUTTON, "text-muted-foreground")}>
-            Cancel
-          </button>
-        )}
-      </div>
+      <FormFooter
+        error={error}
+        submitLabel={submitLabel}
+        submitDisabled={name === "" || pending}
+        onCancel={onCancel}
+      />
     </form>
   );
 }
@@ -213,7 +185,7 @@ function StoreRow({ store, taken, onUpdate, onDelete }: StoreRowProps) {
           type="button"
           onClick={() => setEditing(true)}
           aria-label={`Edit ${store.name}`}
-          className={ICON_BUTTON}
+          className={PENCIL}
         >
           <Pencil aria-hidden className="size-4" />
         </button>
@@ -221,7 +193,7 @@ function StoreRow({ store, taken, onUpdate, onDelete }: StoreRowProps) {
           type="button"
           onClick={() => setConfirming(true)}
           aria-label={`Delete ${store.name}`}
-          className={ICON_BUTTON}
+          className={PENCIL}
         >
           <Trash2 aria-hidden className="size-4" />
         </button>
@@ -266,8 +238,6 @@ interface StoreListProps {
   onDelete: (id: string) => Promise<void>;
 }
 
-const EMPTY_DRAFT: StoreDraft = { name: "", notes: null, primary: false };
-
 /** The household's stores, with no data layer so its behavior is testable without tRPC. */
 export function StoreList({ stores, onCreate, onUpdate, onDelete }: StoreListProps) {
   const taken = stores.map((store) => store.id);
@@ -295,7 +265,7 @@ export function StoreList({ stores, onCreate, onUpdate, onDelete }: StoreListPro
         <div className="mt-4">
           <StoreForm
             // Mounted fresh on each open, so "Main store" starts ticked for the first store only.
-            initial={{ ...EMPTY_DRAFT, primary: stores.length === 0 }}
+            initial={{ name: "", notes: null, primary: stores.length === 0 }}
             taken={taken}
             submitLabel="Add store"
             onSubmit={onCreate}

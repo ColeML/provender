@@ -16,26 +16,19 @@ const aldi: SettingsStore = {
 };
 
 function setup(stores: SettingsStore[] = []) {
-  const onCreate = vi.fn<(draft: StoreDraft) => Promise<void>>().mockResolvedValue();
-  const onUpdate = vi.fn<(id: string, draft: StoreDraft) => Promise<void>>().mockResolvedValue();
-  const onDelete = vi.fn<(id: string) => Promise<void>>().mockResolvedValue();
-  const user = userEvent.setup();
-
-  render(<StoreList stores={stores} onCreate={onCreate} onUpdate={onUpdate} onDelete={onDelete} />);
-
-  return { user, onCreate, onUpdate, onDelete };
-}
-
-function setupWithRerender() {
   const handlers = {
     onCreate: vi.fn<(draft: StoreDraft) => Promise<void>>().mockResolvedValue(),
     onUpdate: vi.fn<(id: string, draft: StoreDraft) => Promise<void>>().mockResolvedValue(),
     onDelete: vi.fn<(id: string) => Promise<void>>().mockResolvedValue(),
   };
   const user = userEvent.setup();
-  const { rerender } = render(<StoreList stores={[]} {...handlers} />);
+  const { rerender } = render(<StoreList stores={stores} {...handlers} />);
 
-  return { user, rerender, handlers };
+  return {
+    user,
+    ...handlers,
+    refresh: (next: SettingsStore[]) => rerender(<StoreList stores={next} {...handlers} />),
+  };
 }
 
 /** The add form is folded away behind a button until asked for. */
@@ -88,13 +81,13 @@ describe("StoreList", () => {
   });
 
   it("unticks Main store for the next store once the first one is saved", async () => {
-    const { user, rerender, handlers } = setupWithRerender();
+    const { user, refresh } = setup();
 
     await openAddForm(user);
     await user.type(screen.getByRole("textbox", { name: "Store" }), "Aldi");
     await user.click(screen.getByRole("button", { name: "Add store" }));
     // What the page refresh does after a save.
-    rerender(<StoreList stores={[aldi]} {...handlers} />);
+    refresh([aldi]);
     await openAddForm(user);
 
     expect(screen.getByRole("checkbox", { name: /Main store/ })).not.toBeChecked();

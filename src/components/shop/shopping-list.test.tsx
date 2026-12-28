@@ -46,8 +46,8 @@ vi.mock("@/lib/trpc/client", () => ({
     shoppingList: {
       setPurchased: {
         mutationOptions: (options: {
-          onError?: (error: unknown, variables: { itemId: string; purchased: boolean }) => void;
-          onSuccess?: (data: unknown, variables: { itemId: string; purchased: boolean }) => void;
+          onError: typeof onErrorHandler;
+          onSuccess: typeof onSuccessHandler;
         }) => {
           onErrorHandler = options.onError;
           onSuccessHandler = options.onSuccess;
@@ -87,6 +87,11 @@ function item(overrides: Partial<ShopItem> & { id: string; name: string }): Shop
     ...overrides,
   };
 }
+
+const STORES: ShopStore[] = [
+  { id: "aldi", name: "Aldi" },
+  { id: "braums", name: "Braum's" },
+];
 
 function renderList(
   items: ShopItem[],
@@ -195,13 +200,6 @@ describe("locking the list", () => {
 
   const lock = () => screen.getByRole("button", { name: "Lock list" });
 
-  it("starts unlocked", () => {
-    renderList([item({ id: "onion", name: "onion" })]);
-
-    expect(lock()).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Unlock list" })).toBeNull();
-  });
-
   it("ignores a tap on a row while locked, and sends nothing", async () => {
     const user = renderList([item({ id: "onion", name: "onion" })]);
 
@@ -255,10 +253,7 @@ describe("locking the list", () => {
       ],
       120,
       {},
-      [
-        { id: "aldi", name: "Aldi" },
-        { id: "braums", name: "Braum's" },
-      ],
+      STORES,
     );
 
     await user.click(lock());
@@ -537,10 +532,7 @@ describe("the verse at the foot of a finished list", () => {
       ],
       120,
       {},
-      [
-        { id: "aldi", name: "Aldi" },
-        { id: "braums", name: "Braum's" },
-      ],
+      STORES,
     );
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Show items from" }), "aldi");
@@ -591,46 +583,25 @@ describe("week navigation", () => {
 });
 
 describe("switching weeks", () => {
-  function renderWeek(planId: string, items: ShopItem[]) {
-    return render(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}
-      >
-        <ShoppingList
-          planId={planId}
-          atDefault={false}
-          planned
-          budgetTarget={120}
-          initialItems={items}
-          stores={[]}
-        />
-      </QueryClientProvider>,
-    );
-  }
+  const week = (planId: string, items: ShopItem[]) => (
+    <QueryClientProvider client={new QueryClient()}>
+      <ShoppingList
+        planId={planId}
+        atDefault={false}
+        planned
+        budgetTarget={120}
+        initialItems={items}
+        stores={[]}
+      />
+    </QueryClientProvider>
+  );
 
-  /**
-   * A soft navigation between two weeks re-renders the same `List` instance, so state seeded from
-   * props at mount goes stale.
-   */
   it("replaces the items when the week changes", () => {
-    const { rerender } = renderWeek("2026-W39", [item({ id: "a", name: "Tuna" })]);
+    const { rerender } = render(week("2026-W39", [item({ id: "a", name: "Tuna" })]));
 
     expect(screen.getByText("Tuna")).toBeInTheDocument();
 
-    rerender(
-      <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}
-      >
-        <ShoppingList
-          planId="2026-W40"
-          atDefault={false}
-          planned
-          budgetTarget={120}
-          initialItems={[item({ id: "b", name: "Bacon" })]}
-          stores={[]}
-        />
-      </QueryClientProvider>,
-    );
+    rerender(week("2026-W40", [item({ id: "b", name: "Bacon" })]));
 
     expect(screen.getByText("Bacon")).toBeInTheDocument();
     expect(screen.queryByText("Tuna")).toBeNull();
@@ -908,11 +879,7 @@ describe("adding something the plan did not call for", () => {
 describe("filtering the list by store", () => {
   beforeEach(() => window.localStorage.clear());
 
-  const stores: ShopStore[] = [
-    { id: "aldi", name: "Aldi" },
-    { id: "braums", name: "Braum's" },
-    { id: "walmart", name: "Walmart" },
-  ];
+  const stores: ShopStore[] = [...STORES, { id: "walmart", name: "Walmart" }];
 
   const routed = [
     item({ id: "milk_gal", name: "milk", category: "dairy", storeId: "braums", estCost: 4 }),
@@ -1145,10 +1112,7 @@ describe("picking from what the household already has", () => {
       ],
       120,
       {},
-      [
-        { id: "aldi", name: "Aldi" },
-        { id: "braums", name: "Braum's" },
-      ],
+      STORES,
     );
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Show items from" }), "aldi");

@@ -105,6 +105,14 @@ function installBrowser({
   });
 }
 
+/** Puts the device in the state an earlier visit's switch-on left. */
+function subscribed() {
+  current = browserSubscription();
+  permission = "granted";
+
+  return current;
+}
+
 beforeEach(() => {
   current = null;
   installing = null;
@@ -115,9 +123,7 @@ beforeEach(() => {
 
     return permission;
   });
-  calls.vapidPublicKey.mockResolvedValue(
-    "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U",
-  );
+  calls.vapidPublicKey.mockResolvedValue(KEY);
   calls.subscribe.mockResolvedValue(undefined);
   calls.unsubscribe.mockResolvedValue(undefined);
   calls.sendTest.mockResolvedValue({ sent: true });
@@ -310,8 +316,7 @@ describe("PushSwitch", () => {
 
   it("shows on for a device that is already subscribed", async () => {
     installBrowser();
-    current = browserSubscription();
-    permission = "granted";
+    subscribed();
     setup();
 
     await vi.waitFor(() => expect(theSwitch()).toBeChecked());
@@ -319,9 +324,7 @@ describe("PushSwitch", () => {
 
   it("removes this device's subscription when turned off", async () => {
     installBrowser();
-    const subscription = browserSubscription();
-    current = subscription;
-    permission = "granted";
+    const subscription = subscribed();
     const user = setup();
 
     await vi.waitFor(() => expect(theSwitch()).toBeChecked());
@@ -334,9 +337,7 @@ describe("PushSwitch", () => {
 
   it("turns back on with a message when the server cannot remove the subscription", async () => {
     installBrowser();
-    const subscription = browserSubscription();
-    current = subscription;
-    permission = "granted";
+    const subscription = subscribed();
     calls.unsubscribe.mockRejectedValue(new Error("offline"));
     const user = setup();
 
@@ -350,8 +351,7 @@ describe("PushSwitch", () => {
 
   it("sends a test push to this device", async () => {
     installBrowser();
-    current = browserSubscription();
-    permission = "granted";
+    subscribed();
     const user = setup();
 
     await user.click(await screen.findByRole("button", { name: "Send test" }));
@@ -362,8 +362,7 @@ describe("PushSwitch", () => {
 
   it("turns off and asks to subscribe again when the server has no row for this device", async () => {
     installBrowser();
-    current = browserSubscription();
-    permission = "granted";
+    subscribed();
     calls.sendTest.mockRejectedValue(
       new TRPCClientError("gone", { result: { error: { data: { code: "NOT_FOUND" } } } } as never),
     );
@@ -377,8 +376,7 @@ describe("PushSwitch", () => {
 
   it("turns off and asks to subscribe again when the push service says the subscription is gone", async () => {
     installBrowser();
-    current = browserSubscription();
-    permission = "granted";
+    subscribed();
     calls.sendTest.mockResolvedValue({ sent: false, gone: true });
     const user = setup();
 
@@ -392,8 +390,7 @@ describe("PushSwitch", () => {
 
   it("still reads off on a later visit after a refused test, until it subscribes again", async () => {
     installBrowser();
-    current = browserSubscription();
-    permission = "granted";
+    subscribed();
     calls.sendTest.mockResolvedValue({ sent: false, gone: true });
     const user = setup();
 
@@ -408,9 +405,7 @@ describe("PushSwitch", () => {
 
   it("saves the same subscription again when turned back on after a refused test", async () => {
     installBrowser();
-    const subscription = browserSubscription();
-    current = subscription;
-    permission = "granted";
+    const subscription = subscribed();
     calls.sendTest.mockResolvedValue({ sent: false, gone: true });
     const user = setup();
 
