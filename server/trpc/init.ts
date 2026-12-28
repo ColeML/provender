@@ -51,19 +51,16 @@ export const protectedProcedure = t.procedure.use(({ ctx, next }) => {
     throw new TRPCError({ code: "UNAUTHORIZED", message: "Not signed in" });
   }
 
-  // Narrow both to non-null for everything downstream, so a procedure cannot forget to check the
-  // session or reach a service without a household.
-  return next({ ctx: { ...ctx, session: ctx.session, householdId: ctx.householdId } });
+  // Narrowed to non-null, so a procedure cannot reach a service without a household.
+  return next({ ctx: { householdId: ctx.householdId } });
 });
 
 /**
  * The one place a tRPC failure is written to the log. Passed to `fetchRequestHandler` as `onError`.
  *
- * Without an `onError` the adapter writes nothing, in any environment — so a service exception
- * reaching a procedure left no line at all, while the same exception through `/v1` left
- * `api.unhandled_error`. The fields match that event so the two transports read alike, and the
- * severity split is the one `/v1` already makes: a refused caller is a `warn`, a request that
- * threw is the deployment's fault and an `error`.
+ * Without an `onError` the adapter writes nothing, in any environment. The fields and the severity
+ * split match `api.unhandled_error`, so the two transports read alike: a refused caller is a `warn`,
+ * a request that threw is the deployment's fault and an `error`.
  *
  * Only the error's own code, message, stack and cause reach the log. The input never does, because
  * it is whatever the caller sent.
