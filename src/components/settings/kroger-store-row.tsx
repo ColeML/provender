@@ -4,9 +4,9 @@ import { skipToken, useMutation, useQuery } from "@tanstack/react-query";
 import { isTRPCClientError } from "@trpc/client";
 import { Pencil } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 
-import { BUTTON, PENCIL } from "@/components/settings/setting-rows";
+import { FormFooter, PENCIL } from "@/components/settings/setting-rows";
 import { FIELD } from "@/components/ui/field";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
@@ -56,10 +56,6 @@ function StorePicker({ onPicked, onCancel }: { onPicked: () => void; onCancel: (
   // Pending through the page refresh, as in the setting form, so the old store never reappears.
   const [saving, startSaving] = useTransition();
   const fieldId = useId();
-  const field = useRef<HTMLInputElement>(null);
-
-  // The pencil that opened the picker is gone, so focus would otherwise fall back to the page.
-  useEffect(() => field.current?.focus(), []);
 
   const search = useQuery({
     ...trpc.kroger.findLocations.queryOptions(zipCode === null ? skipToken : { zipCode }),
@@ -124,36 +120,22 @@ function StorePicker({ onPicked, onCancel }: { onPicked: () => void; onCancel: (
             type="text"
             inputMode="numeric"
             autoComplete="postal-code"
-            ref={field}
+            // The pencil that opened the picker is gone and took the focus with it.
+            // oxlint-disable-next-line jsx-a11y/no-autofocus
+            autoFocus
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             className={FIELD}
           />
         </div>
 
-        {shownError === null ? null : (
-          <p role="alert" className="text-destructive text-sm">
-            {shownError}
-          </p>
-        )}
-
-        <div className="flex gap-2">
-          <button
-            type="submit"
-            disabled={search.isFetching || saving}
-            className={cn(BUTTON, "bg-primary text-primary-foreground")}
-          >
-            {search.isFetching ? "Searching…" : "Search"}
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={saving}
-            className={cn(BUTTON, "text-muted-foreground")}
-          >
-            Cancel
-          </button>
-        </div>
+        <FormFooter
+          error={shownError}
+          submitLabel={search.isFetching ? "Searching…" : "Search"}
+          submitDisabled={search.isFetching || saving}
+          onCancel={onCancel}
+          cancelDisabled={saving}
+        />
       </form>
 
       {/* A search can take seconds, so its progress is announced. Only "no stores" is shown. */}
@@ -191,27 +173,13 @@ interface KrogerStoreRowProps {
 
 /** The Kroger store prices come from, picked from the stores near a ZIP code. */
 export function KrogerStoreRow({ locationId, name, configured }: KrogerStoreRowProps) {
-  const [editing, setEditing] = useState(false);
-  const pencil = useRef<HTMLButtonElement>(null);
-  // Set only by closing the picker, so the page's first render never takes focus.
-  const closedPicker = useRef(false);
-
-  useEffect(() => {
-    if (!editing && closedPicker.current) {
-      closedPicker.current = false;
-      pencil.current?.focus();
-    }
-  }, [editing]);
-
-  function close() {
-    closedPicker.current = true;
-    setEditing(false);
-  }
+  // False only once the picker has closed, so the page's first render never takes focus.
+  const [editing, setEditing] = useState<boolean>();
 
   if (editing) {
     return (
       <li className="py-3">
-        <StorePicker onPicked={close} onCancel={close} />
+        <StorePicker onPicked={() => setEditing(false)} onCancel={() => setEditing(false)} />
       </li>
     );
   }
@@ -238,7 +206,9 @@ export function KrogerStoreRow({ locationId, name, configured }: KrogerStoreRowP
 
       {configured ? (
         <button
-          ref={pencil}
+          // The picker this replaces held the focus.
+          // oxlint-disable-next-line jsx-a11y/no-autofocus
+          autoFocus={editing === false}
           type="button"
           onClick={() => setEditing(true)}
           aria-label="Edit Kroger store"

@@ -5,8 +5,10 @@ import { Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
+import { FormFooter, PENCIL, splitNames } from "@/components/settings/setting-rows";
 import { CHECKBOX, FIELD } from "@/components/ui/field";
 import { useTRPC } from "@/lib/trpc/client";
+import { cn } from "@/lib/utils";
 
 export interface SettingsRule {
   id: string;
@@ -21,14 +23,6 @@ export interface RuleDraft {
   only: boolean;
 }
 
-/** "milk, buttermilk, hamburger buns" is three ingredients. */
-export function splitNames(text: string) {
-  return text
-    .split(",")
-    .map((name) => name.trim())
-    .filter((name) => name !== "");
-}
-
 interface RuleFormProps {
   stores: { id: string; name: string }[];
   /** Rejects when nothing was saved, so the form keeps what was typed. */
@@ -41,7 +35,7 @@ interface RuleFormProps {
 function RuleForm({ stores, onAdd, onSaved, onCancel }: RuleFormProps) {
   const [text, setText] = useState("");
   // Defaults to the first store, which is the main one when there is one.
-  const [storeId, setStoreId] = useState(stores[0]?.id ?? "");
+  const [storeId, setStoreId] = useState(stores[0].id);
   const [only, setOnly] = useState(true);
   const [failed, setFailed] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -50,27 +44,21 @@ function RuleForm({ stores, onAdd, onSaved, onCancel }: RuleFormProps) {
 
   const names = splitNames(text);
   // The store picked may have been deleted since; fall back rather than send an id that is gone.
-  const chosen = stores.some((store) => store.id === storeId) ? storeId : (stores[0]?.id ?? "");
+  const chosen = stores.some((store) => store.id === storeId) ? storeId : stores[0].id;
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (names.length === 0 || chosen === "" || pending) {
+    if (names.length === 0 || pending) {
       return;
     }
-
-    const submitted = text;
 
     setFailed(false);
     startTransition(async () => {
       try {
         await onAdd({ names, storeId: chosen, only });
-        // The field stays editable while saving, so if it now holds the next ingredients, they
-        // stay. State set after an `await` leaves the transition unless it is wrapped again.
-        startTransition(() => {
-          setText((current) => (current === submitted ? "" : current));
-          onSaved();
-        });
+        // State set after an `await` leaves the transition unless it is wrapped again.
+        startTransition(onSaved);
       } catch {
         setFailed(true);
       }
@@ -127,34 +115,14 @@ function RuleForm({ stores, onAdd, onSaved, onCancel }: RuleFormProps) {
         </span>
       </label>
 
-      {failed ? (
-        <p role="alert" className="text-destructive text-sm">
-          Could not save that. Try again.
-        </p>
-      ) : null}
-
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={names.length === 0 || pending}
-          className="bg-primary text-primary-foreground focus-visible:ring-ring min-h-11 rounded-lg px-4 text-sm font-medium focus-visible:ring-3 focus-visible:outline-none disabled:opacity-40"
-        >
-          Add
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="focus-visible:ring-ring text-muted-foreground min-h-11 rounded-lg px-4 text-sm font-medium focus-visible:ring-3 focus-visible:outline-none"
-        >
-          Cancel
-        </button>
-      </div>
+      <FormFooter
+        error={failed ? "Could not save that. Try again." : null}
+        submitLabel="Add"
+        submitDisabled={names.length === 0 || pending}
+        onCancel={onCancel}
+      />
     </form>
   );
-}
-
-function ruleKind(rule: SettingsRule) {
-  return rule.only ? "Only here" : "Usually here";
 }
 
 interface RuleRowProps {
@@ -186,7 +154,9 @@ function RuleRow({ rule, onDelete }: RuleRowProps) {
             Not deleted — try again
           </span>
         ) : (
-          <span className="text-muted-foreground block text-xs">{ruleKind(rule)}</span>
+          <span className="text-muted-foreground block text-xs">
+            {rule.only ? "Only here" : "Usually here"}
+          </span>
         )}
       </span>
       <button
@@ -194,7 +164,7 @@ function RuleRow({ rule, onDelete }: RuleRowProps) {
         onClick={remove}
         disabled={pending}
         aria-label={`Stop setting a store for ${rule.name}`}
-        className="focus-visible:ring-ring text-muted-foreground flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg focus-visible:ring-3 focus-visible:outline-none disabled:opacity-40"
+        className={cn(PENCIL, "disabled:opacity-40")}
       >
         <Trash2 aria-hidden className="size-4" />
       </button>
@@ -209,10 +179,7 @@ interface RuleListProps {
   onDelete: (id: string) => Promise<void>;
 }
 
-/**
- * Which ingredients come from which store, grouped by store, with no data layer so its behavior
- * is testable without tRPC.
- */
+/** Which ingredients come from which store, with no data layer so it is testable without tRPC. */
 export function RuleList({ rules, stores, onAdd, onDelete }: RuleListProps) {
   const [adding, setAdding] = useState(false);
 

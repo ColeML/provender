@@ -9,8 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 
-/** What this browser can do about push, worked out once it is known to be a browser. */
-export type PushSupport = "checking" | "supported" | "install-first" | "unsupported";
+type PushSupport = "checking" | "supported" | "install-first" | "unsupported";
 
 function isIos() {
   return (
@@ -30,22 +29,16 @@ function isInstalled() {
 /** Nothing here changes while the page is open, so there is nothing to subscribe to. */
 const noChanges = () => () => {};
 
-export function detectPushSupport(): PushSupport {
+function detectPushSupport(): PushSupport {
   // iOS Safari offers push only to an app added to the Home Screen, and in a tab it has no
   // PushManager at all, so this comes before the feature check that would call it unsupported.
   if (isIos() && !isInstalled()) {
     return "install-first";
   }
 
-  if (
-    !("serviceWorker" in navigator) ||
-    !("PushManager" in window) ||
-    !("Notification" in window)
-  ) {
-    return "unsupported";
-  }
-
-  return "supported";
+  return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window
+    ? "supported"
+    : "unsupported";
 }
 
 /** A VAPID key arrives base64url; `subscribe` is only guaranteed to accept the raw bytes. */
@@ -100,7 +93,7 @@ function setRefusedEndpoint(endpoint: string | null) {
  * effect runs after this page's, so a browser's very first visit lands here before it exists.
  * `next dev` registers none, hence the time limit.
  */
-async function registrationSoon() {
+function registrationSoon() {
   return Promise.race([
     navigator.serviceWorker.ready,
     new Promise<undefined>((resolve) => setTimeout(resolve, 3000)),
@@ -188,9 +181,9 @@ export function PushSwitch() {
 
       setWorker("registered");
       setOn(
-        Boolean(subscription) &&
+        subscription !== null &&
           Notification.permission === "granted" &&
-          subscription?.endpoint !== refusedEndpoint(),
+          subscription.endpoint !== refusedEndpoint(),
       );
     };
 
@@ -217,9 +210,8 @@ export function PushSwitch() {
     const existing = await registration.pushManager.getSubscription();
 
     // `subscribe` refuses outright while a subscription made with another key exists, which is
-    // every device after the deployment's keys change.
-    // The push service answers the old endpoint with 403 rather than 410, so its row would
-    // otherwise never be cleaned up.
+    // every device after the deployment's keys change. The push service answers the old endpoint
+    // with 403 rather than 410, so its row would otherwise never be cleaned up.
     if (existing && !sameKey(existing, applicationServerKey)) {
       await unsubscribe.mutateAsync({ endpoint: existing.endpoint });
       await existing.unsubscribe();
@@ -268,67 +260,53 @@ export function PushSwitch() {
     await subscription.unsubscribe();
   }
 
-  async function toggle(checked: boolean) {
-    setBusy(true);
-    setMessage(null);
+  async function test() {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const subscription = await registration?.pushManager.getSubscription();
 
-    try {
-      await (checked ? turnOn() : turnOff());
-    } catch {
+    if (!subscription) {
+      setOn(false);
+      setMessage({ text: "This device isn't subscribed. Turn reminders on again.", error: true });
+
+      return;
+    }
+
+    const result = await sendTest
+      .mutateAsync({ endpoint: subscription.endpoint })
+      // The server has no row for this device: deleted after the push service dropped it, or
+      // moved when this browser subscribed from another household. Either way it needs to
+      // subscribe again.
+      .catch((error: unknown) => {
+        if (isTRPCClientError(error) && error.data?.code === "NOT_FOUND") {
+          return { sent: false as const };
+        }
+
+        throw error;
+      });
+
+    if (result.sent) {
+      setMessage({ text: "Test sent. It should arrive in a few seconds.", error: false });
+    } else {
+      // The browser's subscription is kept: FCM can answer 410 for a token minted seconds
+      // earlier and accept it moments later, so turning back on re-saves the same endpoint
+      // rather than throwing away one that may still work.
+      setRefusedEndpoint(subscription.endpoint);
+      setOn(false);
       setMessage({
-        text: checked
-          ? "Could not turn on reminders. Try again."
-          : "Could not turn off reminders. Try again.",
+        text: "This device is no longer subscribed. Turn reminders on again.",
         error: true,
       });
-    } finally {
-      setBusy(false);
     }
   }
 
-  async function test() {
+  async function run(action: () => Promise<void>, failure: string) {
     setBusy(true);
     setMessage(null);
 
     try {
-      const registration = await navigator.serviceWorker.getRegistration();
-      const subscription = await registration?.pushManager.getSubscription();
-
-      if (!subscription) {
-        setOn(false);
-        setMessage({ text: "This device isn't subscribed. Turn reminders on again.", error: true });
-
-        return;
-      }
-
-      const result = await sendTest
-        .mutateAsync({ endpoint: subscription.endpoint })
-        // The server has no row for this device: deleted after the push service dropped it, or
-        // moved when this browser subscribed from another household. Either way it needs to
-        // subscribe again.
-        .catch((error: unknown) => {
-          if (isTRPCClientError(error) && error.data?.code === "NOT_FOUND") {
-            return { sent: false as const };
-          }
-
-          throw error;
-        });
-
-      if (result.sent) {
-        setMessage({ text: "Test sent. It should arrive in a few seconds.", error: false });
-      } else {
-        // The browser's subscription is kept: FCM can answer 410 for a token minted seconds
-        // earlier and accept it moments later, so turning back on re-saves the same endpoint
-        // rather than throwing away one that may still work.
-        setRefusedEndpoint(subscription.endpoint);
-        setOn(false);
-        setMessage({
-          text: "This device is no longer subscribed. Turn reminders on again.",
-          error: true,
-        });
-      }
+      await action();
     } catch {
-      setMessage({ text: "Could not send a test notification. Try again.", error: true });
+      setMessage({ text: failure, error: true });
     } finally {
       setBusy(false);
     }
@@ -359,7 +337,12 @@ export function PushSwitch() {
           aria-labelledby={labelId}
           aria-describedby={hintId}
           checked={on}
-          onCheckedChange={(checked) => void toggle(checked)}
+          onCheckedChange={(checked) =>
+            void run(
+              checked ? turnOn : turnOff,
+              `Could not turn ${checked ? "on" : "off"} reminders. Try again.`,
+            )
+          }
           disabled={disabled}
           className="data-unchecked:border-muted-foreground after:-inset-y-3"
         />
@@ -375,7 +358,7 @@ export function PushSwitch() {
       {on ? (
         <button
           type="button"
-          onClick={() => void test()}
+          onClick={() => void run(test, "Could not send a test notification. Try again.")}
           disabled={busy}
           className={cn(BUTTON, "border-border mt-2 border")}
         >
