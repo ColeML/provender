@@ -170,10 +170,6 @@ describe("deleting a recipe that has been planned", () => {
     await recordMeal(H, { date: MONDAY, recipeId: "fajitas", title: "Fajitas" }, db);
   });
 
-  it("is allowed, unlike a recipe on a live plan", async () => {
-    await expect(deleteRecipe(H, "fajitas", db)).resolves.toBeUndefined();
-  });
-
   it("leaves the entry readable, since it carries its own title", async () => {
     await deleteRecipe(H, "fajitas", db);
 

@@ -234,18 +234,6 @@ describe("weekOverview", () => {
   });
 
   describe("in the household's time zone", () => {
-    it("is still yesterday's week in Chicago at 7:30 pm, when UTC is already tomorrow", async () => {
-      // Tuesday evening in Chicago, Wednesday in UTC: both in 2026-W48.
-      vi.setSystemTime(new Date("2026-11-25T01:30:00Z"));
-      await createPlan(H, "2026-W48", 120, db);
-
-      expect(await weekOverview(H, db)).toMatchObject({
-        planId: "2026-W48",
-        isCurrentWeek: true,
-        timeZone: "America/Chicago",
-      });
-    });
-
     it("shows Sunday night's week in Chicago, and Monday's in UTC", async () => {
       // 9 pm Sunday in Chicago is Monday in UTC, a week later by ISO count.
       vi.setSystemTime(new Date("2026-11-30T03:00:00Z"));

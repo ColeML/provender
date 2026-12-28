@@ -16,11 +16,10 @@ import { detachHistoryFromDay, historyId } from "./history";
  */
 
 export type Plan = typeof schema.plans.$inferSelect;
-export type PlanDay = typeof schema.planDays.$inferSelect;
-export type PlanDayRecipe = typeof schema.planDayRecipes.$inferSelect;
+type PlanDay = typeof schema.planDays.$inferSelect;
+type PlanDayRecipe = typeof schema.planDayRecipes.$inferSelect;
 
 export type MealSlot = (typeof schema.mealSlot.enumValues)[number];
-export type PlanRecipeRole = (typeof schema.planRecipeRole.enumValues)[number];
 
 export interface PlanDayInput {
   servings: number;
@@ -104,7 +103,7 @@ function assertDateInPlan(planId: string, date: string) {
   }
 }
 
-function requireIsoWeek(planId: string) {
+export function requireIsoWeek(planId: string) {
   const parsed = parseIsoWeek(planId);
 
   if (!parsed) {
@@ -114,67 +113,53 @@ function requireIsoWeek(planId: string) {
   return parsed;
 }
 
-function recipeRows(
+function planKey(householdId: string, planId: string) {
+  return and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId));
+}
+
+/** Matches one day-slot in `plan_days` or `plan_day_recipes`. */
+export function dayKey(
   householdId: string,
+  table: typeof schema.planDays | typeof schema.planDayRecipes,
   planId: string,
   date: string,
   mealSlot: MealSlot,
-  input: PlanDayInput,
 ) {
-  const rows: (typeof schema.planDayRecipes.$inferInsert)[] = [];
-  const base = { householdId, planId, date, mealSlot };
-
-  if (input.main) {
-    rows.push({ ...base, recipeId: input.main, role: "main", position: 0 });
-  }
-
-  if (input.side) {
-    rows.push({ ...base, recipeId: input.side, role: "side", position: 0 });
-  }
-
-  input.extras?.forEach((recipeId, position) => {
-    rows.push({ ...base, recipeId, role: "extra", position });
-  });
-
-  // A recipe holds one role on a day. Two rows with the same recipe share a primary key, so
-  // without this the insert fails with a raw duplicate-key error and the caller gets a 500 that
-  // says nothing about what was wrong with the request.
-  const seen = new Set<string>();
-
-  for (const row of rows) {
-    if (seen.has(row.recipeId)) {
-      throw new DuplicateRecipeError(row.recipeId);
-    }
-
-    seen.add(row.recipeId);
-  }
-
-  return rows;
+  return and(
+    eq(table.householdId, householdId),
+    eq(table.planId, planId),
+    eq(table.date, date),
+    eq(table.mealSlot, mealSlot),
+  );
 }
 
-/** Takes only the fields it reads, so both the inserted rows and the selected ones fit. */
-function groupRecipes(
-  rows: { recipeId: string; role: PlanRecipeRole; position?: number | null }[],
-) {
-  const extras = rows
-    .filter((row) => row.role === "extra")
-    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
-    .map((row) => row.recipeId);
+export const dishRecipe = and(
+  eq(schema.recipes.householdId, schema.planDayRecipes.householdId),
+  eq(schema.recipes.id, schema.planDayRecipes.recipeId),
+);
 
+/** The first item whose key an earlier item already has. */
+export function firstDuplicate<T>(items: T[], keyOf: (item: T) => string) {
+  const keys = items.map(keyOf);
+
+  return items.find((_, index) => keys.indexOf(keys[index]) < index);
+}
+
+function groupRecipes(rows: PlanDayRecipe[]) {
   return {
     main: rows.find((row) => row.role === "main")?.recipeId ?? null,
     side: rows.find((row) => row.role === "side")?.recipeId ?? null,
-    extras,
+    extras: rows
+      .filter((row) => row.role === "extra")
+      .sort((a, b) => a.position - b.position)
+      .map((row) => row.recipeId),
   };
 }
 
 export async function getPlan(householdId: string, planId: string, db: Database = defaultDb) {
   requireIsoWeek(planId);
 
-  const [plan] = await db
-    .select()
-    .from(schema.plans)
-    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)));
+  const plan = await findPlan(householdId, planId, db);
 
   if (!plan) {
     throw new PlanNotFoundError(planId);
@@ -222,10 +207,7 @@ export async function findPlan(householdId: string, planId: string, db: Database
     return undefined;
   }
 
-  const [plan] = await db
-    .select()
-    .from(schema.plans)
-    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)));
+  const [plan] = await db.select().from(schema.plans).where(planKey(householdId, planId));
 
   return plan;
 }
@@ -248,10 +230,7 @@ export async function currentOrLatestPlan(
 ) {
   const thisWeek = isoWeekFor(today ?? (await householdToday(householdId, db)));
 
-  const [current] = await db
-    .select()
-    .from(schema.plans)
-    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, thisWeek)));
+  const current = await findPlan(householdId, thisWeek, db);
 
   if (current) {
     return current;
@@ -298,7 +277,7 @@ export async function createPlan(
   const [plan] = await db
     .insert(schema.plans)
     .values({ householdId, id: planId, budgetTarget: resolved })
-    .onConflictDoNothing({ target: [schema.plans.householdId, schema.plans.id] })
+    .onConflictDoNothing()
     .returning();
 
   if (!plan) {
@@ -332,10 +311,10 @@ export async function upsertPlan(
     .values({ householdId, id: planId, budgetTarget: resolved })
     .onConflictDoUpdate({
       target: [schema.plans.householdId, schema.plans.id],
-      set:
-        typeof budgetTarget === "number"
-          ? { budgetTarget: resolved, updateTime: sql`now()` }
-          : { updateTime: sql`now()` },
+      set: {
+        budgetTarget: typeof budgetTarget === "number" ? resolved : undefined,
+        updateTime: sql`now()`,
+      },
     })
     .returning();
 
@@ -354,7 +333,7 @@ export async function updatePlan(
       budgetTarget: budgetTarget === null ? null : String(budgetTarget),
       updateTime: sql`now()`,
     })
-    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
+    .where(planKey(householdId, planId))
     .returning();
 
   if (!plan) {
@@ -374,31 +353,25 @@ export async function deletePlan(householdId: string, planId: string, db: Databa
     // and the second delete sees the items it wrote.
     const deleted = await tx
       .delete(schema.plans)
-      .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
+      .where(planKey(householdId, planId))
       .returning({ id: schema.plans.id });
 
     if (deleted.length === 0) {
       throw new PlanNotFoundError(planId);
     }
 
+    const items = and(
+      eq(schema.shoppingListItems.householdId, householdId),
+      eq(schema.shoppingListItems.planId, planId),
+    );
+
     await tx
       .delete(schema.shoppingListItems)
-      .where(
-        and(
-          eq(schema.shoppingListItems.householdId, householdId),
-          eq(schema.shoppingListItems.planId, planId),
-          eq(schema.shoppingListItems.source, "plan"),
-        ),
-      );
+      .where(and(items, eq(schema.shoppingListItems.source, "plan")));
     await tx
       .update(schema.shoppingListItems)
       .set({ feedsRecipes: [], updateTime: sql`now()` })
-      .where(
-        and(
-          eq(schema.shoppingListItems.householdId, householdId),
-          eq(schema.shoppingListItems.planId, planId),
-        ),
-      );
+      .where(items);
   });
 }
 
@@ -407,7 +380,7 @@ export interface PreparedDay {
   date: string;
   mealSlot: MealSlot;
   input: PlanDayInput;
-  rows: (typeof schema.planDayRecipes.$inferInsert)[];
+  rows: PlanDayRecipe[];
 }
 
 /**
@@ -425,15 +398,48 @@ export function prepareDay(
 ): PreparedDay {
   assertDateInPlan(planId, date);
 
-  return { date, mealSlot, input, rows: recipeRows(householdId, planId, date, mealSlot, input) };
+  const base = { householdId, planId, date, mealSlot };
+  const rows: PlanDayRecipe[] = [];
+
+  if (input.main) {
+    rows.push({ ...base, recipeId: input.main, role: "main", position: 0 });
+  }
+
+  if (input.side) {
+    rows.push({ ...base, recipeId: input.side, role: "side", position: 0 });
+  }
+
+  input.extras?.forEach((recipeId, position) => {
+    rows.push({ ...base, recipeId, role: "extra", position });
+  });
+
+  // Two rows with the same recipe share a primary key, so without this the insert fails with a raw
+  // duplicate-key error and the caller gets a 500 that says nothing about what was wrong.
+  const repeated = firstDuplicate(rows, (row) => row.recipeId);
+
+  if (repeated) {
+    throw new DuplicateRecipeError(repeated.recipeId);
+  }
+
+  return { date, mealSlot, input, rows };
+}
+
+/** Day writes to one week take turns, so a move cannot land on a dinner saved while it ran. */
+async function lockPlan(householdId: string, planId: string, db: Queryable) {
+  const [plan] = await db
+    .select({ id: schema.plans.id })
+    .from(schema.plans)
+    .where(planKey(householdId, planId))
+    .for("update");
+
+  return plan;
 }
 
 /**
  * Write one day and everything on it, replacing whatever was there.
  *
- * A day is edited as a whole — its main, side and extras change together — so this replaces the
- * recipe rows rather than reconciling them. All of it is one transaction: a day left with its old
- * main and its new side is worse than a failed request.
+ * All of it is one transaction: a day left with its old main and its new side is worse than a
+ * failed request.
  */
 export async function setPlanDay(
   householdId: string,
@@ -457,28 +463,19 @@ export async function writePlanDay(
 ): Promise<PlanDayWithRecipes> {
   const { date, mealSlot, input, rows } = prepared;
 
-  const [plan] = await db
-    .select({ id: schema.plans.id })
-    .from(schema.plans)
-    .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
-    // Day writes to one week take turns, so a move cannot land on a dinner saved while it ran.
-    .for("update");
-
-  if (!plan) {
+  if (!(await lockPlan(householdId, planId, db))) {
     throw new PlanNotFoundError(planId);
   }
 
+  const fields = {
+    servings: input.servings,
+    status: input.status ?? "planned",
+    notes: input.notes ?? null,
+  };
+
   const [day] = await db
     .insert(schema.planDays)
-    .values({
-      householdId,
-      planId,
-      date,
-      mealSlot,
-      servings: input.servings,
-      status: input.status ?? "planned",
-      notes: input.notes ?? null,
-    })
+    .values({ householdId, planId, date, mealSlot, ...fields })
     .onConflictDoUpdate({
       target: [
         schema.planDays.householdId,
@@ -487,9 +484,7 @@ export async function writePlanDay(
         schema.planDays.mealSlot,
       ],
       set: {
-        servings: input.servings,
-        status: input.status ?? "planned",
-        notes: input.notes ?? null,
+        ...fields,
         // The database's clock, matching the column defaults — see the same note in
         // `recipes.ts`. Mixing in the Node process's clock lets skew produce an updateTime
         // earlier than the row's own createTime.
@@ -498,14 +493,9 @@ export async function writePlanDay(
     })
     .returning();
 
-  const dayMatch = and(
-    eq(schema.planDayRecipes.householdId, householdId),
-    eq(schema.planDayRecipes.planId, planId),
-    eq(schema.planDayRecipes.date, date),
-    eq(schema.planDayRecipes.mealSlot, mealSlot),
-  );
-
-  await db.delete(schema.planDayRecipes).where(dayMatch);
+  await db
+    .delete(schema.planDayRecipes)
+    .where(dayKey(householdId, schema.planDayRecipes, planId, date, mealSlot));
 
   if (rows.length > 0) {
     await db.insert(schema.planDayRecipes).values(rows);
@@ -521,14 +511,10 @@ export async function getPlanDay(
   mealSlot: MealSlot,
   db: Queryable = defaultDb,
 ): Promise<PlanDayWithRecipes> {
-  const match = and(
-    eq(schema.planDays.householdId, householdId),
-    eq(schema.planDays.planId, planId),
-    eq(schema.planDays.date, date),
-    eq(schema.planDays.mealSlot, mealSlot),
-  );
-
-  const [day] = await db.select().from(schema.planDays).where(match);
+  const [day] = await db
+    .select()
+    .from(schema.planDays)
+    .where(dayKey(householdId, schema.planDays, planId, date, mealSlot));
 
   if (!day) {
     throw new PlanDayNotFoundError(date, mealSlot);
@@ -537,20 +523,13 @@ export async function getPlanDay(
   const recipes = await db
     .select()
     .from(schema.planDayRecipes)
-    .where(
-      and(
-        eq(schema.planDayRecipes.householdId, householdId),
-        eq(schema.planDayRecipes.planId, planId),
-        eq(schema.planDayRecipes.date, date),
-        eq(schema.planDayRecipes.mealSlot, mealSlot),
-      ),
-    );
+    .where(dayKey(householdId, schema.planDayRecipes, planId, date, mealSlot));
 
   return { ...day, ...groupRecipes(recipes) };
 }
 
 /**
- * Clear one day — what v1's `plan-clear` did.
+ * Clear one day.
  *
  * The row goes away rather than being blanked. An unplanned day is the absence of a row, so
  * readers never have to skip a phantom entry with empty columns.
@@ -577,14 +556,7 @@ export async function deletePlanDay(
 
     const deleted = await tx
       .delete(schema.planDays)
-      .where(
-        and(
-          eq(schema.planDays.householdId, householdId),
-          eq(schema.planDays.planId, planId),
-          eq(schema.planDays.date, date),
-          eq(schema.planDays.mealSlot, mealSlot),
-        ),
-      )
+      .where(dayKey(householdId, schema.planDays, planId, date, mealSlot))
       .returning({ date: schema.planDays.date });
 
     if (deleted.length === 0) {
@@ -606,23 +578,24 @@ export async function movePlanDay(
   assertDateInPlan(planId, to);
 
   await db.transaction(async (tx) => {
-    const slot = and(
-      eq(schema.planDays.householdId, householdId),
-      eq(schema.planDays.planId, planId),
-      eq(schema.planDays.mealSlot, mealSlot),
-    );
+    const write = (date: string, day: PlanDayInput) =>
+      writePlanDay(householdId, planId, prepareDay(householdId, planId, date, mealSlot, day), tx);
+
     // The same lock `writePlanDay` takes, held from before the days are read.
-    await tx
-      .select({ id: schema.plans.id })
-      .from(schema.plans)
-      .where(and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId)))
-      .for("update");
+    await lockPlan(householdId, planId, tx);
 
     // The days too, because clearing one does not lock the week.
     const planned = await tx
       .select({ date: schema.planDays.date })
       .from(schema.planDays)
-      .where(and(slot, inArray(schema.planDays.date, [from, to])))
+      .where(
+        and(
+          eq(schema.planDays.householdId, householdId),
+          eq(schema.planDays.planId, planId),
+          eq(schema.planDays.mealSlot, mealSlot),
+          inArray(schema.planDays.date, [from, to]),
+        ),
+      )
       .orderBy(asc(schema.planDays.date))
       .for("update");
 
@@ -645,22 +618,14 @@ export async function movePlanDay(
       )
       .returning();
 
-    await writePlanDay(
-      householdId,
-      planId,
-      prepareDay(householdId, planId, to, mealSlot, moving),
-      tx,
-    );
+    await write(to, moving);
 
     if (displaced === null) {
-      await tx.delete(schema.planDays).where(and(slot, eq(schema.planDays.date, from)));
+      await tx
+        .delete(schema.planDays)
+        .where(dayKey(householdId, schema.planDays, planId, from, mealSlot));
     } else {
-      await writePlanDay(
-        householdId,
-        planId,
-        prepareDay(householdId, planId, from, mealSlot, displaced),
-        tx,
-      );
+      await write(from, displaced);
     }
 
     if (history.length > 0) {

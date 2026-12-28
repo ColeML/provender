@@ -7,7 +7,7 @@ import { isCalendarDate } from "@server/lib/iso-week";
 import { DEFAULT_NO_REPEAT_DAYS } from "@server/lib/settings";
 
 import { getConfig } from "./config";
-import { InvalidDateError, PlanDayNotFoundError, type MealSlot } from "./plans";
+import { dayKey, InvalidDateError, PlanDayNotFoundError, type MealSlot } from "./plans";
 
 /**
  * What was planned, and how it turned out.
@@ -39,6 +39,20 @@ export function historyId(date: string, recipeId: string) {
   return `${date}-${recipeId}`;
 }
 
+function entryKey(householdId: string, id: string) {
+  return and(eq(schema.mealHistory.householdId, householdId), eq(schema.mealHistory.id, id));
+}
+
+/** The entries one planned day scheduled. An entry detached from its day is not among them. */
+export function scheduledBy(householdId: string, planId: string, date: string, mealSlot: MealSlot) {
+  return and(
+    eq(schema.mealHistory.householdId, householdId),
+    eq(schema.mealHistory.planId, planId),
+    eq(schema.mealHistory.planDate, date),
+    eq(schema.mealHistory.planMealSlot, mealSlot),
+  );
+}
+
 export async function recordMeal(
   householdId: string,
   input: MealHistoryInput,
@@ -50,7 +64,6 @@ export async function recordMeal(
     throw new InvalidDateError(input.date);
   }
 
-  const id = historyId(input.date, input.recipeId);
   const mealSlot = input.mealSlot ?? "dinner";
   const planId = input.planId ?? null;
 
@@ -60,50 +73,35 @@ export async function recordMeal(
     const [day] = await db
       .select({ date: schema.planDays.date })
       .from(schema.planDays)
-      .where(
-        and(
-          eq(schema.planDays.householdId, householdId),
-          eq(schema.planDays.planId, planId),
-          eq(schema.planDays.date, input.date),
-          eq(schema.planDays.mealSlot, mealSlot),
-        ),
-      );
+      .where(dayKey(householdId, schema.planDays, planId, input.date, mealSlot));
 
     if (!day) {
       throw new PlanDayNotFoundError(input.date, mealSlot);
     }
   }
 
+  const fields = {
+    title: input.title,
+    mealSlot,
+    // Left undefined when the caller sent none, so a re-plan keeps the notes already there.
+    notes: input.notes,
+    planId,
+    planDate: planId ? input.date : null,
+    planMealSlot: planId ? mealSlot : null,
+  };
+
   const [entry] = await db
     .insert(schema.mealHistory)
     .values({
       householdId,
-      id,
+      id: historyId(input.date, input.recipeId),
       date: input.date,
       recipeId: input.recipeId,
-      title: input.title,
-      mealSlot,
-      notes: input.notes ?? null,
-      planId,
-      planDate: planId ? input.date : null,
-      planMealSlot: planId ? mealSlot : null,
+      ...fields,
     })
     .onConflictDoUpdate({
       target: [schema.mealHistory.householdId, schema.mealHistory.id],
-      // Re-planning the same dish on the same day refreshes the entry rather than appending a
-      // second one, which is what v1 did and what left the library full of near-duplicates.
-      //
-      // Notes are carried over only when the caller sent them: a re-plan must not wipe notes it
-      // knows nothing about.
-      set: {
-        title: input.title,
-        mealSlot,
-        planId,
-        planDate: planId ? input.date : null,
-        planMealSlot: planId ? mealSlot : null,
-        ...(input.notes === undefined ? {} : { notes: input.notes }),
-        updateTime: sql`now()`,
-      },
+      set: { ...fields, updateTime: sql`now()` },
     })
     .returning();
 
@@ -144,10 +142,7 @@ export async function resolveNoRepeatDays(householdId: string, db: Database) {
 }
 
 export async function getHistoryEntry(householdId: string, id: string, db: Database = defaultDb) {
-  const [entry] = await db
-    .select()
-    .from(schema.mealHistory)
-    .where(and(eq(schema.mealHistory.householdId, householdId), eq(schema.mealHistory.id, id)));
+  const [entry] = await db.select().from(schema.mealHistory).where(entryKey(householdId, id));
 
   if (!entry) {
     throw new MealHistoryNotFoundError(id);
@@ -163,16 +158,13 @@ export async function annotateMeal(
   updateMask: string[],
   db: Database = defaultDb,
 ) {
-  const patch: Record<string, unknown> = { updateTime: sql`now()` };
-
-  if (updateMask.includes("notes")) {
-    patch.notes = fields.notes ?? null;
-  }
-
   const [entry] = await db
     .update(schema.mealHistory)
-    .set(patch)
-    .where(and(eq(schema.mealHistory.householdId, householdId), eq(schema.mealHistory.id, id)))
+    .set({
+      notes: updateMask.includes("notes") ? (fields.notes ?? null) : undefined,
+      updateTime: sql`now()`,
+    })
+    .where(entryKey(householdId, id))
     .returning();
 
   if (!entry) {
@@ -182,12 +174,7 @@ export async function annotateMeal(
   return entry;
 }
 
-/**
- * Forget a meal.
- *
- * v1 had no equivalent, which is why a dinner that was planned and then skipped blocked itself for
- * the whole no-repeat window with no way to take it back.
- */
+/** Forget a meal, so a dinner that was planned and then skipped stops blocking itself. */
 export async function deleteHistoryEntry(
   householdId: string,
   id: string,
@@ -195,7 +182,7 @@ export async function deleteHistoryEntry(
 ) {
   const deleted = await db
     .delete(schema.mealHistory)
-    .where(and(eq(schema.mealHistory.householdId, householdId), eq(schema.mealHistory.id, id)))
+    .where(entryKey(householdId, id))
     .returning({ id: schema.mealHistory.id });
 
   if (deleted.length === 0) {
@@ -203,12 +190,7 @@ export async function deleteHistoryEntry(
   }
 }
 
-/**
- * Detach every history entry a day scheduled, so clearing the day leaves them behind.
- *
- * This is `plan-clear --keep-history`: the link is what cascades, so removing it first is what
- * turns "clear the day and forget it happened" into "clear the day, we ate it anyway".
- */
+/** Detach every history entry a day scheduled, so clearing the day leaves them behind. */
 export async function detachHistoryFromDay(
   householdId: string,
   planId: string,
@@ -219,12 +201,5 @@ export async function detachHistoryFromDay(
   await db
     .update(schema.mealHistory)
     .set({ planId: null, planDate: null, planMealSlot: null })
-    .where(
-      and(
-        eq(schema.mealHistory.householdId, householdId),
-        eq(schema.mealHistory.planId, planId),
-        eq(schema.mealHistory.planDate, date),
-        eq(schema.mealHistory.planMealSlot, mealSlot),
-      ),
-    );
+    .where(scheduledBy(householdId, planId, date, mealSlot));
 }
