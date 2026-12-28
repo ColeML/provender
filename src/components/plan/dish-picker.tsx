@@ -1,5 +1,6 @@
 "use client";
 
+import { utc } from "@server/lib/dates";
 import type { RecipeSummary } from "@server/services/recipes";
 import { X } from "lucide-react";
 import Link from "next/link";
@@ -11,8 +12,6 @@ import { CHIP } from "@/components/ui/chip";
 import { DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { FIELD } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
-
-import { utc } from "./meals";
 
 export interface RecipeChoice extends RecipeSummary {
   tags: string[];

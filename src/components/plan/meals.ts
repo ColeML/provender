@@ -1,3 +1,4 @@
+import { utc } from "@server/lib/dates";
 import type { MealSlot } from "@server/services/plans";
 import type { RecipeSummary } from "@server/services/recipes";
 import type { WeekPlanDay } from "@server/services/week-plan";
@@ -15,10 +16,6 @@ const FULL_DATE = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   timeZone: "UTC",
 });
-
-export function utc(date: string) {
-  return new Date(`${date}T00:00:00Z`);
-}
 
 export function weekday(date: string) {
   return WEEKDAY.format(utc(date));

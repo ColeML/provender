@@ -1,3 +1,5 @@
+import { utc } from "@server/lib/dates";
+
 const MONTH_DAY = new Intl.DateTimeFormat("en-US", {
   month: "short",
   day: "numeric",
@@ -16,8 +18,8 @@ export function weekRange(dates: string[], currentYear: number) {
     return "";
   }
 
-  const start = new Date(first);
-  const end = new Date(last);
+  const start = utc(first);
+  const end = utc(last);
   const startYear = start.getUTCFullYear();
   const endYear = end.getUTCFullYear();
   const endLabel =
