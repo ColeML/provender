@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
+import { utc } from "@/components/plan/meals";
 import { FIELD } from "@/components/ui/field";
 import { useTRPC } from "@/lib/trpc/client";
 
@@ -11,7 +12,7 @@ const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "
 
 /** `Mon 12`. en-US puts the day number first when asked for both parts at once. */
 function dayLabel(date: string) {
-  const parsed = new Date(`${date}T00:00:00Z`);
+  const parsed = utc(date);
 
   return `${WEEKDAY.format(parsed)} ${parsed.getUTCDate()}`;
 }

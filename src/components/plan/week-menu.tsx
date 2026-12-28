@@ -17,6 +17,7 @@ import { weekRange } from "@/lib/week-range";
 
 import { DayLink, dayName } from "./day-link";
 import { DishPicker, SHEET, SHEET_ROW, SheetHeader, type RecipeChoice } from "./dish-picker";
+import { dishesOf } from "./meals";
 
 export interface DayForecast {
   date: string;
@@ -45,10 +46,6 @@ const FOCUS = "focus-visible:ring-ring rounded-sm focus-visible:ring-3 focus-vis
 
 function money(amount: number) {
   return `$${amount.toFixed(2)}`;
-}
-
-function dishesOf(day: WeekPlanDay) {
-  return [day.main, day.side, ...day.extras].filter((recipe) => recipe !== null);
 }
 
 export function WeekMenu({ week, recipes, forecast, defaultServings, today, atDefault }: Props) {
@@ -224,7 +221,7 @@ function DayRow({
   onMove,
 }: DayRowProps) {
   const isToday = day.date === today;
-  const dishes = dishesOf(day);
+  const dishes = dishesOf(day).map((dish) => dish.recipe);
   const cost = dishes.reduce((total, dish) => total + (dish.costEstimate ?? 0), 0);
   const photo = day.main?.imageUrl ?? null;
   // A recipe can hold only one role on a day, so the ones already on it are not offered again.
@@ -413,7 +410,7 @@ function DayActions({
                   <span className="flex-1 text-base font-medium">{dayName(other.date)}</span>{" "}
                   <span className="text-muted-foreground max-w-1/2 text-right text-sm">
                     {other.planned
-                      ? `Swap with ${dishesOf(other)[0]?.title ?? "an empty dinner"}`
+                      ? `Swap with ${dishesOf(other)[0]?.recipe.title ?? "an empty dinner"}`
                       : "Free"}
                   </span>
                 </DialogClose>

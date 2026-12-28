@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { TonightCard } from "@/components/home/tonight-card";
 import { WeekDays } from "@/components/home/week-days";
 import { SaveWeekOffline } from "@/components/offline/service-worker";
+import { utc } from "@/components/plan/meals";
 import { Verse } from "@/components/ui/verse";
 
 import { auth } from "../../../auth";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-const formatDay = (date: string) => DAY.format(new Date(`${date}T00:00:00Z`));
+const formatDay = (date: string) => DAY.format(utc(date));
 
 export default async function Home() {
   const session = await auth();

@@ -223,6 +223,7 @@ describe("the day view", () => {
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("Dinner · potluck");
     expect(screen.getByText(/the meal is what you are bringing/)).toBeInTheDocument();
     expect(screen.getAllByText("Bringing")).toHaveLength(2);
+    expect(screen.queryByText(/tonight/)).not.toBeInTheDocument();
     expect(screen.queryByText(/no dishes are chosen yet/)).not.toBeInTheDocument();
   });
 

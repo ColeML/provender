@@ -7,7 +7,7 @@ import { loginUrl } from "@/lib/login-url";
 
 import { auth } from "../../../auth";
 
-/** The signed-in household, or a redirect to the login page. Every page must await this itself. */
+/** The signed-in household, or a redirect to the login page. */
 export async function requireHousehold() {
   const session = await auth();
 
@@ -28,7 +28,7 @@ export async function askedWeek(searchParams: Promise<{ week?: string }>) {
   return week !== undefined && parseIsoWeek(week) !== undefined ? week : undefined;
 }
 
-/** For share links. Read here because client components render on the server, with no `window`. */
+/** The origin for share links. Client components render on the server first, with no `window`. */
 export async function requestOrigin() {
   const requestHeaders = await headers();
 
