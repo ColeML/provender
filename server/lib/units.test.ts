@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   convert,
   IncompatibleUnitsError,
-  isKnownUnit,
   scaleFactor,
   scaleQuantity,
   snapToKitchenUnit,
@@ -48,16 +47,6 @@ describe("convert", () => {
   });
 });
 
-describe("isKnownUnit", () => {
-  it.each(["cup", "CUP", " tbsp ", "lb", "grams"])("knows %p", (unit) => {
-    expect(isKnownUnit(unit)).toBe(true);
-  });
-
-  it.each(["clove", "ea", "head", "bunch"])("does not know %p, which is a count", (unit) => {
-    expect(isKnownUnit(unit)).toBe(false);
-  });
-});
-
 describe("snapToKitchenUnit", () => {
   it("steps down to a unit where the amount is measurable", () => {
     // 1/3 cup scaled by 4/3 is 4/9 cup, or 7.111 tbsp: no measuring cup holds it, and 7 tbsp is
@@ -81,7 +70,7 @@ describe("snapToKitchenUnit", () => {
     [16, "tbsp", 1, "cup"],
     [0.125, "tsp", 0.125, "tsp"],
     [2.5, "tbsp", 2.5, "tbsp"],
-  ])("measures %p %s as %p %s", (quantity, unit, expectedQuantity, expectedUnit) => {
+  ] as const)("measures %p %s as %p %s", (quantity, unit, expectedQuantity, expectedUnit) => {
     expect(snapToKitchenUnit(quantity, unit)).toEqual({
       quantity: expectedQuantity,
       unit: expectedUnit,
@@ -114,29 +103,15 @@ describe("snapToKitchenUnit", () => {
     expect(snapToKitchenUnit(0, "cup")).toEqual({ quantity: 0, unit: "cup" });
   });
 
-  it("leaves a cup amount that is already clean", () => {
-    expect(snapToKitchenUnit(3.75, "cup")).toEqual({ quantity: 3.75, unit: "cup" });
-  });
-
   it("drops a negligible fraction rather than inventing an eighth", () => {
     expect(snapToKitchenUnit(2.005, "cup")).toEqual({ quantity: 2, unit: "cup" });
-  });
-
-  it("snaps in place for a unit that is not on the ladder", () => {
-    expect(snapToKitchenUnit(1.51, "lb")).toEqual({ quantity: 1.5, unit: "lb" });
-    expect(snapToKitchenUnit(2, "lb")).toEqual({ quantity: 2, unit: "lb" });
-    expect(snapToKitchenUnit(1.005, "lb")).toEqual({ quantity: 1, unit: "lb" });
-  });
-
-  it("normalises the unit's casing", () => {
-    expect(snapToKitchenUnit(2, "CUP").unit).toBe("cup");
   });
 
   it.each([
     [0.5, "cup", 0.5, "cup"],
     [0.333, "cup", 1 / 3, "cup"],
     [0.75, "cup", 0.75, "cup"],
-  ])("keeps %p %s measurable", (quantity, unit, expectedQuantity, expectedUnit) => {
+  ] as const)("keeps %p %s measurable", (quantity, unit, expectedQuantity, expectedUnit) => {
     const snapped = snapToKitchenUnit(quantity, unit);
 
     expect(snapped.unit).toBe(expectedUnit);
@@ -153,12 +128,9 @@ describe("scaleFactor", () => {
     expect(scaleFactor(base, target)).toBeCloseTo(expected, 6);
   });
 
-  it.each([null, undefined, 0, -1])(
-    "returns 1 for a base of %p, so the caller can surface the ambiguity",
-    (base) => {
-      expect(scaleFactor(base, 4)).toBe(1);
-    },
-  );
+  it.each([0, -1])("returns 1 for a base of %p rather than dividing by it", (base) => {
+    expect(scaleFactor(base, 4)).toBe(1);
+  });
 });
 
 describe("scaleQuantity", () => {

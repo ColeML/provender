@@ -18,21 +18,12 @@ export type RecipeShare = typeof schema.recipeShares.$inferSelect;
 
 /** Raised when a recipe already has a live share (AIP-133 → ALREADY_EXISTS). */
 export class ShareExistsError extends Error {
-  constructor(readonly recipeId: string) {
+  constructor(recipeId: string) {
     super(`${recipeId} is already shared`);
   }
 }
 
-/** 256 bits, so the token is not worth guessing at. base64url keeps it safe in a path segment. */
-function mintToken() {
-  return randomBytes(32).toString("base64url");
-}
-
 export async function createShare(householdId: string, recipeId: string, db: Database = defaultDb) {
-  // Resolve the recipe first so an unknown id is a NOT_FOUND rather than a foreign key violation,
-  // which the handler would have no way to tell from a genuine failure.
-  await getRecipe(householdId, recipeId, db);
-
   // Insert-then-check, as in `createRecipe`: a SELECT followed by an INSERT lets two callers both
   // find nothing and both insert, and the loser fails on the unique index instead of ALREADY_EXISTS.
   let share;
@@ -40,15 +31,15 @@ export async function createShare(householdId: string, recipeId: string, db: Dat
   try {
     [share] = await db
       .insert(schema.recipeShares)
-      .values({ token: mintToken(), householdId, recipeId })
+      // 256 bits, so the token is not worth guessing at.
+      .values({ token: randomBytes(32).toString("base64url"), householdId, recipeId })
       .onConflictDoNothing({
         target: [schema.recipeShares.householdId, schema.recipeShares.recipeId],
       })
       .returning();
   } catch (error) {
-    // The recipe can be deleted between the check above and this insert, and the foreign key is
-    // what refuses the row. Re-resolving turns that into the NOT_FOUND the caller expects rather
-    // than a 500, and rethrows anything else untouched.
+    // The foreign key refuses an unknown recipe. Resolving it here turns that into the NOT_FOUND the
+    // caller expects rather than a 500, and anything else is rethrown untouched.
     await getRecipe(householdId, recipeId, db);
 
     throw error;
@@ -90,7 +81,7 @@ export async function deleteShare(
         eq(schema.recipeShares.token, token),
       ),
     )
-    .returning();
+    .returning({ token: schema.recipeShares.token });
 
   return revoked.length > 0;
 }
@@ -105,27 +96,24 @@ export async function deleteShare(
  * The household on the row is read *out* of the token, never matched against one supplied.
  */
 export async function getSharedRecipe(token: string, db: Database = defaultDb) {
-  const [share] = await db
-    .select()
+  const [shared] = await db
+    .select({ recipe: schema.recipes })
     .from(schema.recipeShares)
+    .innerJoin(
+      schema.recipes,
+      and(
+        eq(schema.recipes.householdId, schema.recipeShares.householdId),
+        eq(schema.recipes.id, schema.recipeShares.recipeId),
+      ),
+    )
     .where(eq(schema.recipeShares.token, token));
 
-  if (!share) {
+  if (!shared) {
     return null;
   }
 
-  const [recipe] = await db
-    .select()
-    .from(schema.recipes)
-    .where(
-      and(eq(schema.recipes.householdId, share.householdId), eq(schema.recipes.id, share.recipeId)),
-    );
-
-  if (!recipe) {
-    return null;
-  }
-
-  const ingredients = await listIngredients(share.householdId, share.recipeId, db);
+  const { recipe } = shared;
+  const ingredients = await listIngredients(recipe.householdId, recipe.id, db);
 
   return { recipe, ingredients };
 }

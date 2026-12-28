@@ -48,7 +48,7 @@ function parseAmount(inner: string) {
 
   return {
     quantity,
-    unit: unit === undefined ? null : unit.trim().toLowerCase(),
+    unit: unit?.toLowerCase() ?? null,
     ...(link.length > 0 && { ingredient }),
   };
 }
@@ -95,9 +95,7 @@ export function malformedQuantity(step: string): string | null {
     }
   }
 
-  const stray = /\{[^{}]*|\}/.exec(step.replace(MARKED, ""));
-
-  return stray === null ? null : stray[0];
+  return /\{[^{}]*|\}/.exec(step.replace(MARKED, ""))?.[0] ?? null;
 }
 
 /** How a step link and an ingredient name are compared: trimmed, ignoring case. */

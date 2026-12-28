@@ -1,20 +1,16 @@
 import "server-only";
 
 import { db as defaultDb, schema, type Database, type Queryable } from "@server/db";
-import { ingredientKey, parseStep, unknownLink, type StepPart } from "@server/lib/step-quantities";
+import { slug } from "@server/lib/slug";
+import { ingredientKey, parseStep, unknownLink } from "@server/lib/step-quantities";
 import { scaleFactor, scaleQuantity, type ScalingKind } from "@server/lib/units";
 import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
 
 /**
  * The recipe library.
  *
- * As with every service here, the tRPC procedures and the REST handlers are thin callers of these
- * functions — see `coding-standards.md`.
- *
- * `householdId` is the required first parameter on every exported function. The failure that
- * matters is not a wrong query but a forgotten one: a function that omits the household filter
- * returns every household's rows and looks entirely normal in review. Requiring it moves that
- * mistake to compile time.
+ * Every function that queries takes `householdId` first, so forgetting the household filter fails
+ * to compile instead of returning every household's rows. See `coding-standards.md`.
  */
 
 export type Recipe = typeof schema.recipes.$inferSelect;
@@ -46,7 +42,7 @@ export interface RecipeInput {
 
 /** Raised when a caller tries to create a recipe whose id is taken (AIP-133 → ALREADY_EXISTS). */
 export class RecipeExistsError extends Error {
-  constructor(readonly recipeId: string) {
+  constructor(recipeId: string) {
     super(`A recipe named ${recipeId} already exists`);
   }
 }
@@ -60,10 +56,7 @@ export class InvalidPageTokenError extends Error {
 
 /** Raised when same-named ingredients of one recipe differ in scaling (→ INVALID_ARGUMENT). */
 export class ScalingConflictError extends Error {
-  constructor(
-    readonly ingredientName: string,
-    kinds: readonly [ScalingKind, ScalingKind],
-  ) {
+  constructor(ingredientName: string, kinds: readonly [ScalingKind, ScalingKind]) {
     super(
       `Every ${ingredientName} in a recipe must have the same scaling, not both ${kinds[0]} and ${kinds[1]}`,
     );
@@ -72,7 +65,7 @@ export class ScalingConflictError extends Error {
 
 /** Raised when a step's brace links to no ingredient of its recipe (→ INVALID_ARGUMENT). */
 export class StepLinkError extends Error {
-  constructor(readonly brace: string) {
+  constructor(brace: string) {
     super(
       `${brace} names no ingredient of this recipe. The name after the | must match an ` +
         "ingredient's name, ignoring case.",
@@ -105,37 +98,29 @@ export class IngredientExistsError extends Error {
 
 /** Raised when a recipe id does not resolve (→ NOT_FOUND). */
 export class RecipeNotFoundError extends Error {
-  constructor(readonly recipeId: string) {
+  constructor(recipeId: string) {
     super(`No recipe named ${recipeId}`);
   }
 }
 
-/**
- * Units are compared, not just displayed — the shopping list merges by (name, unit), so `Tbsp` and
- * `tbsp` would look like two different products. v1's data contains both.
- */
-function normalizeUnit(unit: string | null | undefined) {
-  const trimmed = unit?.trim();
-
-  return trimmed ? trimmed.toLowerCase() : null;
+function isRecipe(householdId: string, recipeId: string) {
+  return and(eq(schema.recipes.householdId, householdId), eq(schema.recipes.id, recipeId));
 }
 
-/**
- * `<recipe_id>_<name-slug>`, suffixed when a recipe uses the same ingredient twice.
- *
- * Kept from v1 so ids survive the migration and stay readable in a resource name.
- */
-function ingredientId(recipeId: string, name: string, taken: Set<string>) {
-  const slug =
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-|-$/g, "") || "item";
+function isIngredientOf(householdId: string, recipeId: string) {
+  return and(
+    eq(schema.ingredients.householdId, householdId),
+    eq(schema.ingredients.recipeId, recipeId),
+  );
+}
 
-  let candidate = `${recipeId}_${slug}`;
+/** `<recipe_id>_<name-slug>`, suffixed when a recipe uses the same ingredient twice. */
+function ingredientId(recipeId: string, name: string, taken: Set<string>) {
+  const base = `${recipeId}_${slug(name)}`;
+  let candidate = base;
 
   for (let suffix = 2; taken.has(candidate); suffix += 1) {
-    candidate = `${recipeId}_${slug}-${suffix}`;
+    candidate = `${base}-${suffix}`;
   }
 
   taken.add(candidate);
@@ -150,9 +135,9 @@ export function assertConsistentScaling(
 
   for (const { name, scaling } of ingredients) {
     const key = ingredientKey(name);
-    const seen = kinds.get(key);
+    const seen = kinds.get(key) ?? scaling;
 
-    if (seen !== undefined && seen !== scaling) {
+    if (seen !== scaling) {
       throw new ScalingConflictError(name.trim(), [seen, scaling]);
     }
 
@@ -161,7 +146,7 @@ export function assertConsistentScaling(
 }
 
 /** Lowercased, so `Sauce` and `sauce` are one group. */
-export function normalizeGroup(group: string | null | undefined) {
+function normalizeGroup(group: string | null | undefined) {
   return group?.trim().replace(/\s+/g, " ").toLowerCase() || null;
 }
 
@@ -224,20 +209,15 @@ function ingredientRows(
     id: ingredientId(recipeId, input.name, taken),
     recipeId,
     name: input.name,
-    quantity:
-      input.quantity === null || input.quantity === undefined ? null : String(input.quantity),
-    unit: normalizeUnit(input.unit),
+    quantity: input.quantity?.toString() ?? null,
+    // The shopping list merges by (name, unit), so `Tbsp` and `tbsp` must be stored alike.
+    unit: input.unit?.trim().toLowerCase() || null,
     category: input.category,
     notes: input.notes?.trim() || null,
     scaling: input.scaling,
     ingredientGroup: normalizeGroup(input.group),
     position: startPosition + index,
   }));
-}
-
-export interface ListOptions {
-  pageSize?: number;
-  pageToken?: string;
 }
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -281,7 +261,7 @@ export interface RecipeSummary {
 
 export async function listRecipes(
   householdId: string,
-  options: ListOptions = {},
+  options: { pageSize?: number; pageToken?: string } = {},
   db: Database = defaultDb,
 ) {
   const pageSize = Math.min(Math.max(options.pageSize ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
@@ -292,27 +272,22 @@ export async function listRecipes(
     .select()
     .from(schema.recipes)
     .where(
-      after
-        ? and(eq(schema.recipes.householdId, householdId), gt(schema.recipes.id, after))
-        : eq(schema.recipes.householdId, householdId),
+      and(
+        eq(schema.recipes.householdId, householdId),
+        after ? gt(schema.recipes.id, after) : undefined,
+      ),
     )
     .orderBy(asc(schema.recipes.id))
     .limit(pageSize + 1);
 
-  const page = rows.slice(0, pageSize);
-  const last = page.at(-1);
-
   return {
-    recipes: page,
-    nextPageToken: rows.length > pageSize && last ? encodeToken(last.id) : undefined,
+    recipes: rows.slice(0, pageSize),
+    nextPageToken: rows.length > pageSize ? encodeToken(rows[pageSize - 1].id) : undefined,
   };
 }
 
 export async function getRecipe(householdId: string, recipeId: string, db: Database = defaultDb) {
-  const [recipe] = await db
-    .select()
-    .from(schema.recipes)
-    .where(and(eq(schema.recipes.householdId, householdId), eq(schema.recipes.id, recipeId)));
+  const [recipe] = await db.select().from(schema.recipes).where(isRecipe(householdId, recipeId));
 
   if (!recipe) {
     throw new RecipeNotFoundError(recipeId);
@@ -321,25 +296,13 @@ export async function getRecipe(householdId: string, recipeId: string, db: Datab
   return recipe;
 }
 
-/**
- * Every recipe in the library, following the page token to exhaustion.
- *
- * For the screens that show the whole library rather than a page of it. `listRecipes` caps a page
- * at `MAX_PAGE_SIZE`, so a caller that asks for one big page and ignores the token silently loses
- * everything past it — and a search over that page reports a real recipe as missing.
- */
+/** Every recipe in the library, for a screen that shows more than a page of it. */
 export async function allRecipes(householdId: string, db: Database = defaultDb) {
-  const recipes: Recipe[] = [];
-  let pageToken: string | undefined;
-
-  do {
-    const page = await listRecipes(householdId, { pageSize: MAX_PAGE_SIZE, pageToken }, db);
-
-    recipes.push(...page.recipes);
-    pageToken = page.nextPageToken;
-  } while (pageToken !== undefined);
-
-  return recipes;
+  return db
+    .select()
+    .from(schema.recipes)
+    .where(eq(schema.recipes.householdId, householdId))
+    .orderBy(asc(schema.recipes.id));
 }
 
 export async function listIngredients(
@@ -350,53 +313,35 @@ export async function listIngredients(
   return db
     .select()
     .from(schema.ingredients)
-    .where(
-      and(
-        eq(schema.ingredients.householdId, householdId),
-        eq(schema.ingredients.recipeId, recipeId),
-      ),
-    )
+    .where(isIngredientOf(householdId, recipeId))
     .orderBy(asc(schema.ingredients.position));
 }
 
-/**
- * The recipes behind a set of ids, for a screen that holds ids and needs to show names.
- *
- * Returns a map rather than an array because every caller is doing a lookup, and an empty set of
- * ids skips the query — `inArray` with an empty list is not valid SQL in every dialect.
- */
+/** The recipes behind a set of ids, keyed by id, for a screen that needs to show names. */
 export async function recipesByIds(
   householdId: string,
   ids: readonly string[],
   db: Queryable = defaultDb,
 ) {
-  const wanted = [...new Set(ids)];
-
-  if (wanted.length === 0) {
+  if (ids.length === 0) {
     return new Map<string, RecipeSummary>();
   }
 
   const rows = await db
     .select({
-      id: schema.recipes.id,
+      recipeId: schema.recipes.id,
       title: schema.recipes.title,
       imageUrl: schema.recipes.imageUrl,
       costEstimate: schema.recipes.costEstimate,
       totalMin: schema.recipes.totalMin,
     })
     .from(schema.recipes)
-    .where(and(eq(schema.recipes.householdId, householdId), inArray(schema.recipes.id, wanted)));
+    .where(and(eq(schema.recipes.householdId, householdId), inArray(schema.recipes.id, ids)));
 
   return new Map(
     rows.map((row) => [
-      row.id,
-      {
-        recipeId: row.id,
-        title: row.title,
-        imageUrl: row.imageUrl,
-        costEstimate: row.costEstimate === null ? null : Number(row.costEstimate),
-        totalMin: row.totalMin,
-      },
+      row.recipeId,
+      { ...row, costEstimate: row.costEstimate === null ? null : Number(row.costEstimate) },
     ]),
   );
 }
@@ -416,6 +361,20 @@ export async function createRecipe(
   db: Database = defaultDb,
 ) {
   return db.transaction((tx) => insertRecipe(householdId, recipeId, input, ingredients, tx));
+}
+
+function optionalColumns(input: Partial<RecipeInput>) {
+  return {
+    sourceUrl: input.sourceUrl ?? null,
+    imageUrl: input.imageUrl ?? null,
+    prepMin: input.prepMin ?? null,
+    cookMin: input.cookMin ?? null,
+    totalMin: input.totalMin ?? null,
+    costEstimate: input.costEstimate?.toString() ?? null,
+    tags: input.tags ?? [],
+    instructions: input.instructions ?? [],
+    prepAhead: normalizeNotes(input.prepAhead ?? []),
+  };
 }
 
 /** The write itself, so a caller committing a whole week can run it in its own transaction. */
@@ -439,19 +398,8 @@ export async function insertRecipe(
       householdId,
       id: recipeId,
       title: input.title,
-      sourceUrl: input.sourceUrl ?? null,
-      imageUrl: input.imageUrl ?? null,
       baseServings: input.baseServings,
-      prepMin: input.prepMin ?? null,
-      cookMin: input.cookMin ?? null,
-      totalMin: input.totalMin ?? null,
-      costEstimate:
-        input.costEstimate === null || input.costEstimate === undefined
-          ? null
-          : String(input.costEstimate),
-      tags: input.tags ?? [],
-      instructions: input.instructions ?? [],
-      prepAhead: normalizeNotes(input.prepAhead ?? []),
+      ...optionalColumns(input),
     })
     .onConflictDoNothing({ target: [schema.recipes.householdId, schema.recipes.id] })
     .returning();
@@ -504,89 +452,58 @@ export async function updateRecipe(
   db: Database = defaultDb,
 ) {
   const fields = new Set(updateMask);
+  // An omitted body field under a mask that names it means "clear it", `ingredients` included.
+  const replacement = fields.has("ingredients") ? (ingredients ?? []) : undefined;
 
-  if (fields.has("ingredients")) {
-    assertConsistentScaling(ingredients ?? []);
-    assertContiguousGroups(ingredients ?? []);
+  if (replacement) {
+    assertConsistentScaling(replacement);
+    assertContiguousGroups(replacement);
   }
 
-  return db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select()
-      .from(schema.recipes)
-      .where(and(eq(schema.recipes.householdId, householdId), eq(schema.recipes.id, recipeId)));
+  const columns = {
+    title: input.title,
+    baseServings: input.baseServings,
+    ...optionalColumns(input),
+    rating: input.rating ?? null,
+    notes: normalizeNotes(input.notes ?? []),
+  };
 
-    if (!existing) {
+  return db.transaction(async (tx) => {
+    const [recipe] = await tx
+      .update(schema.recipes)
+      .set({
+        ...Object.fromEntries(Object.entries(columns).filter(([field]) => fields.has(field))),
+        // The database's clock, matching the column defaults. Mixing in the Node process's clock
+        // lets skew produce an updateTime earlier than the row's own createTime.
+        updateTime: sql`now()`,
+      })
+      .where(isRecipe(householdId, recipeId))
+      .returning();
+
+    if (!recipe) {
       throw new RecipeNotFoundError(recipeId);
     }
 
-    // Either side of a link can change, so check the pair the recipe will hold after this write.
-    if (fields.has("instructions") || fields.has("ingredients")) {
-      assertStepLinks(
-        fields.has("instructions") ? (input.instructions ?? []) : existing.instructions,
-        fields.has("ingredients")
-          ? (ingredients ?? [])
-          : await tx
-              .select({ name: schema.ingredients.name })
-              .from(schema.ingredients)
-              .where(
-                and(
-                  eq(schema.ingredients.householdId, householdId),
-                  eq(schema.ingredients.recipeId, recipeId),
-                ),
-              ),
-      );
-    }
-
-    // The database's clock, matching the column defaults. Mixing in the Node process's clock
-    // lets skew produce an updateTime earlier than the row's own createTime.
-    const patch: Record<string, unknown> = { updateTime: sql`now()` };
-
-    if (fields.has("title") && input.title !== undefined) patch.title = input.title;
-    if (fields.has("sourceUrl")) patch.sourceUrl = input.sourceUrl ?? null;
-    if (fields.has("imageUrl")) patch.imageUrl = input.imageUrl ?? null;
-    if (fields.has("baseServings") && input.baseServings !== undefined)
-      patch.baseServings = input.baseServings;
-    if (fields.has("prepMin")) patch.prepMin = input.prepMin ?? null;
-    if (fields.has("cookMin")) patch.cookMin = input.cookMin ?? null;
-    if (fields.has("totalMin")) patch.totalMin = input.totalMin ?? null;
-    if (fields.has("costEstimate"))
-      patch.costEstimate =
-        input.costEstimate === null || input.costEstimate === undefined
-          ? null
-          : String(input.costEstimate);
-    if (fields.has("tags")) patch.tags = input.tags ?? [];
-    if (fields.has("instructions")) patch.instructions = input.instructions ?? [];
-    if (fields.has("rating")) patch.rating = input.rating ?? null;
-    if (fields.has("notes")) patch.notes = normalizeNotes(input.notes ?? []);
-    if (fields.has("prepAhead")) patch.prepAhead = normalizeNotes(input.prepAhead ?? []);
-
-    const [recipe] = await tx
-      .update(schema.recipes)
-      .set(patch)
-      .where(and(eq(schema.recipes.householdId, householdId), eq(schema.recipes.id, recipeId)))
-      .returning();
-
-    if (fields.has("ingredients")) {
-      // An omitted body field under a mask that names it means "clear it", the same as every
-      // other field here. Skipping the delete when `ingredients` is absent would make this the one
-      // field where naming it in the mask does nothing.
-      const replacement = ingredients ?? [];
-
-      await tx
-        .delete(schema.ingredients)
-        .where(
-          and(
-            eq(schema.ingredients.householdId, householdId),
-            eq(schema.ingredients.recipeId, recipeId),
-          ),
-        );
+    if (replacement) {
+      await tx.delete(schema.ingredients).where(isIngredientOf(householdId, recipeId));
 
       if (replacement.length > 0) {
         await tx
           .insert(schema.ingredients)
           .values(ingredientRows(householdId, recipeId, replacement));
       }
+    }
+
+    // Either side of a link can change, so check the pair the recipe holds after this write.
+    if (replacement || fields.has("instructions")) {
+      assertStepLinks(
+        recipe.instructions,
+        replacement ??
+          (await tx
+            .select({ name: schema.ingredients.name })
+            .from(schema.ingredients)
+            .where(isIngredientOf(householdId, recipeId))),
+      );
     }
 
     return recipe;
@@ -600,7 +517,7 @@ export async function deleteRecipe(
 ) {
   const deleted = await db
     .delete(schema.recipes)
-    .where(and(eq(schema.recipes.householdId, householdId), eq(schema.recipes.id, recipeId)))
+    .where(isRecipe(householdId, recipeId))
     .returning({ id: schema.recipes.id });
 
   if (deleted.length === 0) {
@@ -617,13 +534,7 @@ export async function getIngredient(
   const [ingredient] = await db
     .select()
     .from(schema.ingredients)
-    .where(
-      and(
-        eq(schema.ingredients.householdId, householdId),
-        eq(schema.ingredients.recipeId, recipeId),
-        eq(schema.ingredients.id, id),
-      ),
-    );
+    .where(and(isIngredientOf(householdId, recipeId), eq(schema.ingredients.id, id)));
 
   return ingredient;
 }
@@ -647,7 +558,7 @@ export async function addIngredient(
     const [recipe] = await tx
       .select({ id: schema.recipes.id })
       .from(schema.recipes)
-      .where(and(eq(schema.recipes.householdId, householdId), eq(schema.recipes.id, recipeId)))
+      .where(isRecipe(householdId, recipeId))
       .for("update");
 
     if (!recipe) {
@@ -655,33 +566,31 @@ export async function addIngredient(
     }
 
     const existing = await tx
-      .select()
+      .select({
+        id: schema.ingredients.id,
+        name: schema.ingredients.name,
+        scaling: schema.ingredients.scaling,
+        group: schema.ingredients.ingredientGroup,
+      })
       .from(schema.ingredients)
-      .where(
-        and(
-          eq(schema.ingredients.householdId, householdId),
-          eq(schema.ingredients.recipeId, recipeId),
-        ),
-      )
+      .where(isIngredientOf(householdId, recipeId))
       .orderBy(asc(schema.ingredients.position));
 
     const group = normalizeGroup(input.group);
     const key = ingredientKey(input.name);
 
-    if (existing.some((row) => row.ingredientGroup === group && ingredientKey(row.name) === key)) {
+    if (existing.some((row) => row.group === group && ingredientKey(row.name) === key)) {
       throw new IngredientExistsError(input.name, group);
     }
 
     assertConsistentScaling([...existing, input]);
-    assertContiguousGroups([
-      ...existing.map((row) => ({ name: row.name, group: row.ingredientGroup })),
-      input,
-    ]);
+    assertContiguousGroups([...existing, input]);
 
     const taken = new Set(existing.map((row) => row.id));
-    const [row] = ingredientRows(householdId, recipeId, [input], taken, existing.length);
-
-    const [created] = await tx.insert(schema.ingredients).values(row).returning();
+    const [created] = await tx
+      .insert(schema.ingredients)
+      .values(ingredientRows(householdId, recipeId, [input], taken, existing.length))
+      .returning();
 
     return created;
   });
@@ -694,10 +603,7 @@ export async function deleteIngredient(
   db: Database = defaultDb,
 ) {
   return db.transaction(async (tx) => {
-    const ofRecipe = and(
-      eq(schema.ingredients.householdId, householdId),
-      eq(schema.ingredients.recipeId, recipeId),
-    );
+    const ofRecipe = isIngredientOf(householdId, recipeId);
 
     const deleted = await tx
       .delete(schema.ingredients)
@@ -711,7 +617,7 @@ export async function deleteIngredient(
     const [recipe] = await tx
       .select({ instructions: schema.recipes.instructions })
       .from(schema.recipes)
-      .where(and(eq(schema.recipes.householdId, householdId), eq(schema.recipes.id, recipeId)));
+      .where(isRecipe(householdId, recipeId));
 
     assertStepLinks(
       recipe.instructions,
@@ -722,26 +628,6 @@ export async function deleteIngredient(
   });
 }
 
-export interface ScaledIngredient {
-  name: string;
-  quantity: number | null;
-  unit: string | null;
-  category: Ingredient["category"];
-  notes: string | null;
-  scaling: ScalingKind;
-  group: string | null;
-}
-
-export interface ScaledRecipe {
-  recipeId: string;
-  baseServings: number;
-  targetServings: number;
-  factor: number;
-  ingredients: ScaledIngredient[];
-  /** Each step split into text and marked amounts, the amounts scaled as an ingredient is. */
-  instructions: StepPart[][];
-}
-
 /**
  * A recipe's ingredients and marked step amounts at a different serving count, writing nothing.
  *
@@ -750,7 +636,7 @@ export interface ScaledRecipe {
  * to, and scales linearly when it links to none.
  *
  * Volume quantities are snapped to something a kitchen can measure, which may change the unit
- * (`4/9 cup` becomes `7⅛ tbsp`). An ingredient with no quantity — "salt, to taste" — passes
+ * (`4/9 cup` becomes `7 tbsp`). An ingredient with no quantity — "salt, to taste" — passes
  * through untouched.
  */
 export async function scaleRecipe(
@@ -758,9 +644,11 @@ export async function scaleRecipe(
   recipeId: string,
   targetServings: number,
   db: Database = defaultDb,
-): Promise<ScaledRecipe> {
-  const recipe = await getRecipe(householdId, recipeId, db);
-  const ingredients = await listIngredients(householdId, recipeId, db);
+) {
+  const [recipe, ingredients] = await Promise.all([
+    getRecipe(householdId, recipeId, db),
+    listIngredients(householdId, recipeId, db),
+  ]);
   const factor = scaleFactor(recipe.baseServings, targetServings);
   const kinds = new Map(ingredients.map(({ name, scaling }) => [ingredientKey(name), scaling]));
 
@@ -769,36 +657,18 @@ export async function scaleRecipe(
     baseServings: recipe.baseServings,
     targetServings,
     factor,
-    ingredients: ingredients.map((ingredient) => {
-      if (ingredient.quantity === null) {
-        return {
-          name: ingredient.name,
-          quantity: null,
-          unit: ingredient.unit,
-          category: ingredient.category,
-          notes: ingredient.notes,
-          scaling: ingredient.scaling,
-          group: ingredient.ingredientGroup,
-        };
-      }
-
-      const scaled = scaleQuantity(
-        Number(ingredient.quantity),
-        ingredient.unit,
-        factor,
-        ingredient.scaling,
-      );
-
-      return {
-        name: ingredient.name,
-        quantity: scaled.quantity,
-        unit: scaled.unit,
-        category: ingredient.category,
-        notes: ingredient.notes,
-        scaling: ingredient.scaling,
-        group: ingredient.ingredientGroup,
-      };
-    }),
+    ingredients: ingredients.map(
+      ({ name, quantity, unit, category, notes, scaling, ingredientGroup }) => ({
+        name,
+        ...(quantity === null
+          ? { quantity, unit }
+          : scaleQuantity(Number(quantity), unit, factor, scaling)),
+        category,
+        notes,
+        scaling,
+        group: ingredientGroup,
+      }),
+    ),
     instructions: recipe.instructions.map((step) =>
       parseStep(step).map((part) =>
         typeof part === "string"
@@ -807,9 +677,7 @@ export async function scaleRecipe(
               part.quantity,
               part.unit,
               factor,
-              (part.ingredient === undefined
-                ? undefined
-                : kinds.get(ingredientKey(part.ingredient))) ?? "linear",
+              (part.ingredient && kinds.get(ingredientKey(part.ingredient))) || "linear",
             ),
       ),
     ),
