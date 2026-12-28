@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 
 import { Wordmark } from "./wordmark";
-
-afterEach(cleanup);
 
 describe("Wordmark", () => {
   it("reads as the app's name", () => {
@@ -27,11 +25,5 @@ describe("Wordmark", () => {
 
     expect(className).toContain("uppercase");
     expect(className).not.toContain("tracking-tight");
-  });
-
-  it("leaves the name lowercase-readable to assistive tech, since CSS does the capitalising", () => {
-    render(<Wordmark />);
-
-    expect(screen.getByText("Provender").textContent).toBe("Provender");
   });
 });

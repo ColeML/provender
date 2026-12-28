@@ -23,14 +23,14 @@ interface Props {
   week?: string;
 }
 
-function SurfaceLink({ surface: { href, Icon, label }, week }: Props) {
+function SurfaceLink({ surface: { href, Icon, label, carriesWeek }, week }: Props) {
   const pathname = usePathname();
   const isPage = pathname === href;
   const isOpen = isPage || pathname.startsWith(`${href}/`);
 
   return (
     <Link
-      href={week === undefined ? href : `${href}?week=${week}`}
+      href={carriesWeek && week !== undefined ? `${href}?week=${week}` : href}
       aria-current={isPage ? "page" : isOpen}
       className={cn(
         "focus-visible:ring-ring flex h-14 min-w-11 flex-col items-center justify-center gap-1 rounded-sm px-1 text-xs focus-visible:ring-3 focus-visible:outline-none sm:min-w-14",
@@ -81,11 +81,7 @@ export function SurfaceLinks() {
   return (
     <>
       {SURFACES.map((surface) => (
-        <SurfaceLink
-          key={surface.href}
-          surface={surface}
-          week={surface.carriesWeek ? carried : undefined}
-        />
+        <SurfaceLink key={surface.href} surface={surface} week={carried} />
       ))}
     </>
   );
