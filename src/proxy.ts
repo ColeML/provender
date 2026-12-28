@@ -36,29 +36,24 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Segment-wise, not a raw prefix: `startsWith("/login")` would also admit `/loginish`.
-  const ungated = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
+  const matches = (path: string) => pathname === path || pathname.startsWith(`${path}/`);
 
-  if ([...PUBLIC_PATHS, ...JSON_PATHS].some(ungated)) {
-    // Only this proxy may set the requested path, so a client's copy never reaches a route.
-    const headers = new Headers(request.headers);
-
-    headers.delete(REQUESTED_PATH_HEADER);
-
-    return NextResponse.next({ request: { headers } });
-  }
-
-  const hasSession = SESSION_COOKIES.some((name) => request.cookies.has(name));
-
+  const isUngated = [...PUBLIC_PATHS, ...JSON_PATHS].some(matches);
   const requested = pathname + request.nextUrl.search;
 
-  if (hasSession) {
-    // Unverified, so the page's own `auth()` may still turn this visitor away. Pass the path on
-    // so that redirect can carry a `from` as well (#93).
-    const forwarded = new Headers(request.headers);
+  if (isUngated || SESSION_COOKIES.some((name) => request.cookies.has(name))) {
+    const headers = new Headers(request.headers);
 
-    forwarded.set(REQUESTED_PATH_HEADER, requested);
+    // Only this proxy may set the requested path, so a client's copy never reaches a route.
+    headers.delete(REQUESTED_PATH_HEADER);
 
-    return NextResponse.next({ request: { headers: forwarded } });
+    if (!isUngated) {
+      // The cookie is unverified, so the page's own `auth()` may still turn this visitor away.
+      // Pass the path on so that redirect can carry a `from` as well.
+      headers.set(REQUESTED_PATH_HEADER, requested);
+    }
+
+    return NextResponse.next({ request: { headers } });
   }
 
   const url = new URL("/login", request.url);

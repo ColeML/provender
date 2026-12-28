@@ -29,27 +29,10 @@ export async function hashPassword(password: string): Promise<string> {
  * exception thrown from inside an Auth.js `authorize` callback is not a denial.
  */
 export async function verifyPassword(password: string, stored: string | undefined) {
-  if (!stored) {
-    return false;
-  }
+  // Bad hex decodes to a short or empty buffer rather than throwing, so the lengths catch it.
+  const [salt, expected] = (stored ?? "").split(":").map((part) => Buffer.from(part, "hex"));
 
-  const [saltHex, keyHex] = stored.split(":");
-
-  if (!saltHex || !keyHex) {
-    return false;
-  }
-
-  let expected: Buffer;
-  let salt: Buffer;
-
-  try {
-    expected = Buffer.from(keyHex, "hex");
-    salt = Buffer.from(saltHex, "hex");
-  } catch {
-    return false;
-  }
-
-  if (expected.length !== KEY_LENGTH || salt.length === 0) {
+  if (salt.length === 0 || expected?.length !== KEY_LENGTH) {
     return false;
   }
 

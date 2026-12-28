@@ -2,7 +2,7 @@ import "server-only";
 
 import { db as defaultDb, schema, type Database } from "@server/db";
 import { logError } from "@server/lib/log";
-import { eq, lt, sql } from "drizzle-orm";
+import { eq, lt, sql, type SQL } from "drizzle-orm";
 
 /**
  * How many sign-in attempts one client address gets, and over how long.
@@ -46,15 +46,13 @@ export type LoginVerdict = "allowed" | "throttled" | "unavailable";
  * ten failures with no address header lock out every other unidentified client for the window.
  */
 export function clientAddress(request: Request | undefined): string {
-  const realIp = request?.headers.get("x-real-ip")?.trim();
+  const headers = request?.headers;
 
-  if (realIp) {
-    return realIp;
-  }
-
-  const forwarded = request?.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-
-  return forwarded ? forwarded : "unknown";
+  return (
+    headers?.get("x-real-ip")?.trim() ||
+    headers?.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown"
+  );
 }
 
 /**
@@ -91,12 +89,9 @@ export async function registerLoginAttempt(
       })
       .returning({ attemptCount: schema.loginAttempts.attemptCount });
 
+    // A counting upsert that returns nothing has not counted anything, whatever the client did.
     if (!row) {
-      // Also fail closed, and also as the deployment's doing: a counting upsert that returns
-      // nothing has not counted anything, whatever the client did.
-      logError("auth.throttle_unavailable", { operation: "count", message: "no row returned" });
-
-      return "unavailable";
+      throw new Error("no row returned");
     }
 
     verdict = row.attemptCount > MAX_ATTEMPTS ? "throttled" : "allowed";
@@ -113,21 +108,21 @@ export async function registerLoginAttempt(
   // per address forever. Caught separately from the count, and after the verdict is decided,
   // because housekeeping is not part of the decision: sharing the `try` above would let a failed
   // delete refuse an attempt the count had just allowed.
-  try {
-    await db.delete(schema.loginAttempts).where(lt(schema.loginAttempts.windowStart, floor));
-  } catch (caught) {
-    logError("auth.throttle_cleanup_failed", { operation: "prune", message: reason(caught) });
-  }
+  await deleteAttempts("prune", lt(schema.loginAttempts.windowStart, floor), db);
 
   return verdict;
 }
 
 /** Forget a client's attempts, so signing in restores its full allowance. */
 export async function clearLoginAttempts(client: string, db: Database = defaultDb): Promise<void> {
+  await deleteAttempts("clear", eq(schema.loginAttempts.client, client), db);
+}
+
+async function deleteAttempts(operation: "prune" | "clear", where: SQL, db: Database) {
   try {
-    await db.delete(schema.loginAttempts).where(eq(schema.loginAttempts.client, client));
+    await db.delete(schema.loginAttempts).where(where);
   } catch (caught) {
-    logError("auth.throttle_cleanup_failed", { operation: "clear", message: reason(caught) });
+    logError("auth.throttle_cleanup_failed", { operation, message: reason(caught) });
   }
 }
 
