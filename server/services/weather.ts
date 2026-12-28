@@ -1,7 +1,6 @@
 import "server-only";
 
-import type { Database } from "@server/db";
-import { db as defaultDb } from "@server/db";
+import { db as defaultDb, type Database } from "@server/db";
 import { US_STATES, WMO_CONDITIONS } from "@server/lib/weather-codes";
 import { z } from "zod";
 
@@ -10,9 +9,9 @@ import { getConfig } from "./config";
 /**
  * The forecast, from Open-Meteo.
  *
- * Free and keyless, which is why it was chosen in v1 and why nothing here needs a secret. The
- * planner uses it to bias the menu — cold and wet toward soups and braises, hot toward the grill
- * and no oven — so the shape it returns is what a menu decision needs, not what the API sends.
+ * Free and keyless. The planner uses it to bias the menu — cold and wet toward soups and braises,
+ * hot toward the grill and no oven — so the shape it returns is what a menu decision needs, not
+ * what the API sends.
  */
 
 const GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search";
@@ -20,7 +19,7 @@ const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 
 const TIMEOUT_MS = 15_000;
 
-export interface DayForecast {
+interface DayForecast {
   date: string;
   high: number | null;
   low: number | null;
@@ -54,13 +53,20 @@ export class NoLocationConfiguredError extends Error {
   }
 }
 
-async function fetchJson(url: string, params: Record<string, string>) {
-  const query = new URLSearchParams(params);
-
+/**
+ * Validated rather than cast, so a field Open-Meteo renames fails here with a clear error instead
+ * of becoming the string "undefined" in the next query.
+ */
+async function fetchParsed<T>(
+  source: string,
+  schema: z.ZodType<T>,
+  url: string,
+  params: Record<string, string>,
+): Promise<T> {
   let response: Response;
 
   try {
-    response = await fetch(`${url}?${query}`, {
+    response = await fetch(`${url}?${new URLSearchParams(params)}`, {
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { accept: "application/json" },
     });
@@ -74,16 +80,15 @@ async function fetchJson(url: string, params: Record<string, string>) {
     throw new WeatherUnavailableError(`HTTP ${response.status}`);
   }
 
-  return response.json() as Promise<Record<string, unknown>>;
+  const parsed = schema.safeParse(await response.json());
+
+  if (!parsed.success) {
+    throw new WeatherUnavailableError(`the ${source} returned an unexpected shape`);
+  }
+
+  return parsed.data;
 }
 
-/**
- * Validated rather than cast.
- *
- * Everything inbound in this codebase is parsed with zod; a third party's response deserves the
- * same. Without it a renamed field becomes `undefined`, then the string "undefined" in the next
- * query, and the failure surfaces as a confusing upstream error instead of a clear one.
- */
 const GeocodeResponseSchema = z.object({
   results: z
     .array(
@@ -118,58 +123,39 @@ const ForecastResponseSchema = z.object({
  *
  * The geocoder returns `admin1` spelled out, so an abbreviation is expanded before comparing.
  *
- * Matched exactly, not as a substring. v1 used `includes`, which makes a two-letter code match
- * places it has nothing to do with — "Edmond, OK" picks Yokohama, because "yokohama" contains
- * "ok". The hint exists to disambiguate, so a wrong match is worse than no hint at all.
+ * Matched exactly, not as a substring: "yokohama" contains "ok", so "Edmond, OK" would pick it. The
+ * hint exists to disambiguate, so a wrong match is worse than no hint at all.
  */
 function matchesHint(result: GeocodeResult, hint: string) {
-  const candidates = [result.admin1, result.country, result.country_code]
-    .filter(Boolean)
-    .map((value) => String(value).trim().toLowerCase());
+  const wanted = [hint, US_STATES[hint.toUpperCase()] ?? hint].map((name) => name.toLowerCase());
 
-  const wanted = new Set(
-    [hint.trim().toLowerCase(), (US_STATES[hint.trim().toUpperCase()] ?? "").toLowerCase()].filter(
-      Boolean,
-    ),
+  return [result.admin1, result.country, result.country_code].some(
+    (value) => value !== undefined && wanted.includes(value.trim().toLowerCase()),
   );
-
-  return candidates.some((candidate) => wanted.has(candidate));
 }
 
 export async function geocode(location: string) {
   // `"Edmond, OK"` is searched as `Edmond`, and `OK` picks from the candidates: the geocoder
   // matches on city name only and returns nothing for the full string.
-  const parts = location
+  const [city = location, ...hints] = location
     .split(",")
     .map((part) => part.trim())
     .filter(Boolean);
-  const city = parts[0] ?? location;
-  const hints = parts.slice(1);
 
-  const parsed = GeocodeResponseSchema.safeParse(
-    await fetchJson(GEOCODE_URL, { name: city, count: "10", format: "json" }),
-  );
-
-  if (!parsed.success) {
-    throw new WeatherUnavailableError("the geocoder returned an unexpected shape");
-  }
-
-  const results = parsed.data.results ?? [];
+  const { results = [] } = await fetchParsed("geocoder", GeocodeResponseSchema, GEOCODE_URL, {
+    name: city,
+    count: "10",
+    format: "json",
+  });
 
   if (results.length === 0) {
     throw new LocationNotFoundError(location);
   }
 
-  let best = results[0];
-
-  for (const hint of hints) {
-    const match = results.find((result) => matchesHint(result, hint));
-
-    if (match) {
-      best = match;
-      break;
-    }
-  }
+  const best =
+    hints
+      .map((hint) => results.find((result) => matchesHint(result, hint)))
+      .find((match) => match !== undefined) ?? results[0];
 
   return {
     latitude: best.latitude,
@@ -200,7 +186,7 @@ export async function getForecast(
   const days = Math.min(Math.max(options.days ?? 7, 1), 16);
   const place = await geocode(location);
 
-  const body = await fetchJson(FORECAST_URL, {
+  const { daily = {} } = await fetchParsed("forecast", ForecastResponseSchema, FORECAST_URL, {
     latitude: String(place.latitude),
     longitude: String(place.longitude),
     daily: "temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code",
@@ -209,30 +195,16 @@ export async function getForecast(
     forecast_days: String(days),
   });
 
-  const parsed = ForecastResponseSchema.safeParse(body);
-
-  if (!parsed.success) {
-    throw new WeatherUnavailableError("the forecast returned an unexpected shape");
-  }
-
-  const daily = parsed.data.daily ?? {};
-  const dates = daily.time ?? [];
-
   return {
     location: place.name,
-    days: dates.map((date, index) => {
-      const code = daily.weather_code?.[index];
-
-      return {
-        date,
-        high: daily.temperature_2m_max?.[index] ?? null,
-        low: daily.temperature_2m_min?.[index] ?? null,
-        precipChance: daily.precipitation_probability_max?.[index] ?? null,
-        // An unmapped code is reported as unknown rather than dropped: the planner can still see
-        // the temperature, and a missing day would look like a shorter forecast.
-        conditions:
-          code === null || code === undefined ? "unknown" : (WMO_CONDITIONS[code] ?? "unknown"),
-      };
-    }),
+    days: (daily.time ?? []).map((date, index) => ({
+      date,
+      high: daily.temperature_2m_max?.[index] ?? null,
+      low: daily.temperature_2m_min?.[index] ?? null,
+      precipChance: daily.precipitation_probability_max?.[index] ?? null,
+      // An unmapped code is reported as unknown rather than dropped: the planner can still see
+      // the temperature, and a missing day would look like a shorter forecast.
+      conditions: WMO_CONDITIONS[daily.weather_code?.[index] ?? -1] ?? "unknown",
+    })),
   };
 }
