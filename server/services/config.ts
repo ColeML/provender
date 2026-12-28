@@ -23,7 +23,7 @@ export type Config = Record<string, string>;
 
 export async function getConfig(householdId: string, db: Queryable = defaultDb): Promise<Config> {
   const rows = await db
-    .select()
+    .select({ key: schema.config.key, value: schema.config.value })
     .from(schema.config)
     .where(eq(schema.config.householdId, householdId));
 
@@ -44,15 +44,15 @@ const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
 /** Checked here rather than in either transport, so REST and tRPC refuse the same values. */
 function checkSetting(key: string, value: string) {
-  const setting = findSetting(key);
-
   // An empty value reads as unset everywhere it is used, so it stays allowed for every kind.
   if (value === "") {
     return;
   }
 
+  const setting = findSetting(key);
+
   if (setting?.kind === "count") {
-    const max = setting.max;
+    const { max } = setting;
 
     if (!WHOLE_NUMBER.test(value) || (max !== undefined && Number(value) > max)) {
       const range = max === undefined ? "of 1 or more" : `from 1 to ${max}`;
