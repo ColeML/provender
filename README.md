@@ -123,7 +123,5 @@ Use `pnpm`, never `npm` or `yarn`.
 
 ## History
 
-v1 was a Python CLI over a Google Sheet, retired in #42. Its design is in
-[`PLAN.md`](PLAN.md) and its optional phone front end in [`APPSHEET.md`](APPSHEET.md),
-both archived. The code is on the `legacy/python-cli` branch and the `v1-python-sheets`
-tag.
+v1 was a Python CLI over a Google Sheet, retired in #42. Its code and design documents are at
+the [`v1-python-sheets`](https://github.com/ColeML/provender/tree/v1-python-sheets) tag.
