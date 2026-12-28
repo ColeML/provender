@@ -9,8 +9,6 @@ export function emulateDevice(scheme: Scheme) {
     value: (query: string) => ({
       matches: mediaMatches(query, scheme),
       media: query,
-      addEventListener: () => {},
-      removeEventListener: () => {},
       addListener: () => {},
       removeListener: () => {},
     }),
