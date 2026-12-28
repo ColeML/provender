@@ -93,7 +93,8 @@ interface TickBoxProps {
 
 /**
  * A checkbox whose tick is a sibling drawn over the box, so its color can follow the theme: a white
- * tick baked into a background image disappears against dark mode's pale `primary`.
+ * tick baked into a background image disappears against dark mode's pale `primary`. The focus ring
+ * stays on the input, which suppresses the browser's own outline.
  */
 function TickBox({ checked, onChange, size, describedBy, disabled }: TickBoxProps) {
   const sizing = TICK_SIZES[size];

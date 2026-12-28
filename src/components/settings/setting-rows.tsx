@@ -329,7 +329,7 @@ export function ListSettingRow({ setting, value, onSave }: SettingRowProps) {
   const items = splitNames(value ?? "");
   const noun = setting.label.toLowerCase();
 
-  /** Focuses the row at `index`, or the one before it when that row is gone, or Add when none is. */
+  /** Focuses row `index`, else the one before, else Add. */
   function focusRow(buttons: Buttons, index: number) {
     (buttons[index] ?? buttons[index - 1] ?? addButton.current)?.focus();
   }
@@ -344,8 +344,7 @@ export function ListSettingRow({ setting, value, onSave }: SettingRowProps) {
     }
   }, [value]);
 
-  // A layout effect, because React can run a passive one a task after the form has already closed,
-  // leaving focus on the page in between.
+  // A layout effect: a passive one can run a task late, leaving focus on the page meanwhile.
   useLayoutEffect(() => {
     // The control that opened the form is gone, so focus would otherwise fall back to the page.
     if (open !== null) {
