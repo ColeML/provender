@@ -1,9 +1,14 @@
 import "server-only";
 
 import { type Database, db as defaultDb } from "@server/db";
-import { isoWeekFor, parseIsoWeek, weekDates } from "@server/lib/iso-week";
+import { isoWeekFor, weekDates } from "@server/lib/iso-week";
 import { MEAL_ORDER } from "@server/db/schema/plans";
-import { getPlan, InvalidPlanIdError, type MealSlot } from "@server/services/plans";
+import {
+  getPlan,
+  requireIsoWeek,
+  type MealSlot,
+  type PlanDayWithRecipes,
+} from "@server/services/plans";
 import { recipesByIds, type RecipeSummary } from "@server/services/recipes";
 
 export interface WeekPlanDay {
@@ -28,35 +33,26 @@ export interface WeekPlan {
   estimatedCost: number;
 }
 
-/** A date with no row for that slot. An unplanned day is the absence of a row, not an empty one. */
-function unplanned(date: string, mealSlot: MealSlot): WeekPlanDay {
-  return {
-    date,
-    mealSlot,
-    planned: false,
-    servings: null,
-    status: "unplanned",
-    notes: null,
-    main: null,
-    side: null,
-    extras: [],
-  };
-}
+/** Name and price the recipes on some days. */
+async function withRecipes(householdId: string, days: PlanDayWithRecipes[], db: Database) {
+  const recipes = await recipesByIds(
+    householdId,
+    days.flatMap((day) => [day.main, day.side, ...day.extras]).filter((id) => id !== null),
+    db,
+  );
+  const find = (id: string | null) => (id === null ? null : (recipes.get(id) ?? null));
 
-type PlanDayRow = Awaited<ReturnType<typeof getPlan>>["days"][number];
-
-function decorate(day: PlanDayRow, recipes: Map<string, RecipeSummary>): WeekPlanDay {
-  return {
+  return days.map((day): WeekPlanDay => ({
     date: day.date,
     mealSlot: day.mealSlot,
     planned: true,
     servings: day.servings,
     status: day.status,
     notes: day.notes,
-    main: day.main === null ? null : (recipes.get(day.main) ?? null),
-    side: day.side === null ? null : (recipes.get(day.side) ?? null),
-    extras: day.extras.map((id) => recipes.get(id)).filter((recipe) => recipe !== undefined),
-  };
+    main: find(day.main),
+    side: find(day.side),
+    extras: day.extras.map(find).filter((recipe) => recipe !== null),
+  }));
 }
 
 /**
@@ -66,19 +62,14 @@ function decorate(day: PlanDayRow, recipes: Map<string, RecipeSummary>): WeekPla
  * screen has room for all of them, and dropping a planned lunch there would lose it silently.
  */
 export async function daySlots(householdId: string, date: string, db: Database = defaultDb) {
-  const planId = isoWeekFor(date);
-  const { days } = await getPlan(householdId, planId, db);
-  const onThisDate = days.filter((day) => day.date === date);
-
-  const recipes = await recipesByIds(
+  const { days } = await getPlan(householdId, isoWeekFor(date), db);
+  const slots = await withRecipes(
     householdId,
-    onThisDate.flatMap((day) => [day.main, day.side, ...day.extras]).filter((id) => id !== null),
+    days.filter((day) => day.date === date),
     db,
   );
 
-  return onThisDate
-    .map((day) => decorate(day, recipes))
-    .sort((a, b) => MEAL_ORDER.indexOf(a.mealSlot) - MEAL_ORDER.indexOf(b.mealSlot));
+  return slots.sort((a, b) => MEAL_ORDER.indexOf(a.mealSlot) - MEAL_ORDER.indexOf(b.mealSlot));
 }
 
 /**
@@ -92,31 +83,31 @@ export async function weekPlan(
   planId: string,
   db: Database = defaultDb,
 ): Promise<WeekPlan> {
-  const isoWeek = parseIsoWeek(planId);
-
-  if (!isoWeek) {
-    throw new InvalidPlanIdError(planId);
-  }
-
+  const dates = weekDates(requireIsoWeek(planId));
   const { plan, days } = await getPlan(householdId, planId, db);
 
   // Dinners only. The page has one row per date, and lunches are leftovers here — a lunch
   // would silently claim a row that belongs to that day's dinner.
-  const dinners = new Map(days.filter((day) => day.mealSlot === "dinner").map((d) => [d.date, d]));
-
-  const recipes = await recipesByIds(
+  const dinners = await withRecipes(
     householdId,
-    [...dinners.values()]
-      .flatMap((day) => [day.main, day.side, ...day.extras])
-      .filter((id) => id !== null),
+    days.filter((day) => day.mealSlot === "dinner"),
     db,
   );
 
-  const planDays = weekDates(isoWeek).map((date): WeekPlanDay => {
-    const day = dinners.get(date);
-
-    return day ? decorate(day, recipes) : unplanned(date, "dinner");
-  });
+  const planDays = dates.map(
+    (date): WeekPlanDay =>
+      dinners.find((day) => day.date === date) ?? {
+        date,
+        mealSlot: "dinner",
+        planned: false,
+        servings: null,
+        status: "unplanned",
+        notes: null,
+        main: null,
+        side: null,
+        extras: [],
+      },
+  );
 
   return {
     planId,

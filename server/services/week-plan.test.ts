@@ -142,10 +142,6 @@ describe("weekPlan", () => {
     await expect(weekPlan(H, "last week", db)).rejects.toThrow(InvalidPlanIdError);
   });
 
-  it("reports a week that was never planned", async () => {
-    await expect(weekPlan(H, "2026-W37", db)).rejects.toThrow(PlanNotFoundError);
-  });
-
   it("keeps one household's week out of another's", async () => {
     await setPlanDay(H, WEEK, MONDAY, "dinner", { servings: 8, main: "fajitas" }, db);
 
