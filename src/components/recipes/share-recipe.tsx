@@ -17,12 +17,7 @@ interface ControlProps {
 }
 
 /**
- * The share control, with no data layer.
- *
  * An icon beside the title that opens a popover, so the cook view keeps its screen for the recipe.
- * Split from the wrapper below so the behaviour that matters — what the link reads as, what the
- * clipboard receives, that a second click cannot mint twice — is testable without standing up
- * tRPC.
  */
 export function ShareControl({ origin, token, pending, onShare, onRevoke }: ControlProps) {
   return (
@@ -49,11 +44,7 @@ export function ShareControl({ origin, token, pending, onShare, onRevoke }: Cont
             <button
               type="button"
               disabled={pending}
-              onClick={() => {
-                if (!pending) {
-                  onShare();
-                }
-              }}
+              onClick={onShare}
               className="bg-primary text-primary-foreground focus-visible:ring-ring min-h-11 rounded-lg px-3 text-sm focus-visible:ring-3 focus-visible:outline-none disabled:opacity-40"
             >
               Create link
@@ -156,12 +147,7 @@ export function LinkPanel({
 interface Props {
   recipeId: string;
   token: string | null;
-  /**
-   * Passed down from the server rather than read off `window`.
-   *
-   * A client component is server-rendered before it ever reaches a browser, so touching
-   * `window.location` here throws `window is not defined` and 500s the whole recipe page.
-   */
+  /** Passed down because this also renders on the server, where reading `window.location` throws. */
   origin: string;
 }
 

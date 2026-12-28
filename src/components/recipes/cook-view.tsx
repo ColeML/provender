@@ -4,7 +4,7 @@ import { parseStep } from "@server/lib/step-quantities";
 import type { ScalingKind } from "@server/lib/units";
 import { useQuery } from "@tanstack/react-query";
 import { Pencil } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { useWakeLock } from "@/hooks/use-wake-lock";
@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
 import { AddTimer } from "./add-timer";
 import { type DraftHandle, RecipeNotes, RecipePrepAhead } from "./recipe-notes";
 import { RecipePhoto } from "./recipe-photo";
-import { RecipeRating } from "./recipe-rating";
-import { StepText } from "./step-text";
+import { RatingStars, RecipeRating } from "./recipe-rating";
+import { Step } from "./step";
 import { StepTimers } from "./step-timer";
 
 /**
@@ -59,8 +59,9 @@ export interface CookRecipe {
  */
 export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: ReactNode }) {
   const trpc = useTRPC();
-  const [multiplier, setMultiplier] = useState<number>(1);
+  const [multiplier, setMultiplier] = useState(1);
   const servings = recipe.baseServings * multiplier;
+  const rescaled = servings !== recipe.baseServings;
   // Row positions, not ids: a rescale rebuilds every id, and the list order never changes.
   const [gathered, setGathered] = useState<ReadonlySet<number>>(new Set());
   const [editing, setEditing] = useState(false);
@@ -72,26 +73,23 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
 
   const scaled = useQuery({
     ...trpc.recipes.scale.queryOptions({ recipeId: recipe.recipeId, targetServings: servings }),
-    enabled: servings !== recipe.baseServings,
+    enabled: rescaled,
   });
 
-  // The stored list until a different count is asked for, so the first paint needs no request.
-  const ingredients =
-    servings === recipe.baseServings
-      ? recipe.ingredients
-      : (scaled.data?.ingredients.map((ingredient, index) => ({
-          id: `${ingredient.name}-${index}`,
-          ...ingredient,
-        })) ?? recipe.ingredients);
+  // A disabled query still returns cached data, which can predate a change to the stored servings.
+  const scaledRecipe = rescaled ? scaled.data : undefined;
 
-  const steps =
-    servings === recipe.baseServings
-      ? recipe.instructions.map(parseStep)
-      : (scaled.data?.instructions ?? recipe.instructions.map(parseStep));
+  const ingredients =
+    scaledRecipe?.ingredients.map((ingredient, index) => ({
+      id: `${ingredient.name}-${index}`,
+      ...ingredient,
+    })) ?? recipe.ingredients;
+
+  const steps = scaledRecipe?.instructions ?? recipe.instructions.map(parseStep);
 
   // The amounts on screen belong to a different serving count than the one displayed. Saying so
   // matters more here than anywhere else in the app: these are numbers someone measures by.
-  const stale = servings !== recipe.baseServings && scaled.isPending;
+  const stale = rescaled && scaled.isPending;
   const stepsStale = stale && steps.some((parts) => parts.some((part) => typeof part !== "string"));
 
   const curved =
@@ -123,19 +121,21 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
     }
   }
 
-  const time = recipe.totalMin === null ? null : `${recipe.totalMin} min`;
-
-  const stars =
-    editing || recipe.rating === null ? null : (
-      <RecipeRating recipeId={recipe.recipeId} initialRating={recipe.rating} editable={false} />
-    );
-
-  const source =
+  const meta = [
+    recipe.totalMin === null ? null : `${recipe.totalMin} min`,
+    editing || recipe.rating === null ? null : <RatingStars key="rating" rating={recipe.rating} />,
     recipe.sourceUrl === null ? null : (
-      <a href={recipe.sourceUrl} rel="noreferrer noopener" target="_blank" className="underline">
+      <a
+        key="source"
+        href={recipe.sourceUrl}
+        rel="noreferrer noopener"
+        target="_blank"
+        className="underline"
+      >
         source
       </a>
-    );
+    ),
+  ].filter((part) => part !== null);
 
   return (
     <main className="mx-auto max-w-2xl p-4">
@@ -143,16 +143,14 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-3xl font-semibold">{recipe.title}</h1>
 
-          {time === null && stars === null && source === null ? null : (
+          {meta.length === 0 ? null : (
             <p className="text-muted-foreground mt-1 text-sm">
-              {[time, stars, source]
-                .filter((part) => part !== null)
-                .map((part, index) => (
-                  <span key={index}>
-                    {index === 0 ? null : " · "}
-                    {part}
-                  </span>
-                ))}
+              {meta.map((part, index) => (
+                <span key={index}>
+                  {index === 0 ? null : " · "}
+                  {part}
+                </span>
+              ))}
             </p>
           )}
         </div>
@@ -178,21 +176,19 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
 
       <RecipePhoto src={recipe.imageUrl} title={recipe.title} />
 
+      {editing ? <RecipeRating recipeId={recipe.recipeId} initialRating={recipe.rating} /> : null}
+
+      {/* Above the ingredients: the night before needs it, and it does not scale. */}
+      <RecipePrepAhead
+        recipeId={recipe.recipeId}
+        prepAhead={recipe.prepAhead}
+        editing={editing}
+        draft={prepAheadDraft}
+      />
+
       {editing ? (
-        <>
-          <RecipeRating recipeId={recipe.recipeId} initialRating={recipe.rating} editable />
-          <RecipePrepAhead
-            recipeId={recipe.recipeId}
-            prepAhead={recipe.prepAhead}
-            editing
-            draft={prepAheadDraft}
-          />
-          <RecipeNotes recipeId={recipe.recipeId} notes={recipe.notes} editing draft={notesDraft} />
-        </>
-      ) : (
-        // Above the ingredients and steps: it is what the night before needs, and it does not scale.
-        <RecipePrepAhead recipeId={recipe.recipeId} prepAhead={recipe.prepAhead} editing={false} />
-      )}
+        <RecipeNotes recipeId={recipe.recipeId} notes={recipe.notes} editing draft={notesDraft} />
+      ) : null}
 
       <section aria-labelledby="ingredients" className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-x-2">
@@ -271,72 +267,62 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
         {groupRuns(ingredients).map((run) => {
           const label = run.group === null ? null : groupLabel(run.group);
 
-          const list = (
-            <ul
-              key={run.start}
-              aria-busy={stale}
-              aria-label={label ?? "Ingredients"}
-              className={cn("divide-border mt-1 divide-y", stale && "opacity-40")}
-            >
-              {run.items.map((ingredient, offset) => {
-                const index = run.start + offset;
-                const checked = gathered.has(index);
+          return (
+            <Fragment key={run.start}>
+              {label === null ? null : (
+                <h3 className={cn("mt-6 text-base font-semibold", stale && "opacity-40")}>
+                  {label}
+                </h3>
+              )}
 
-                return (
-                  <li key={ingredient.id}>
-                    <label className="active:bg-muted flex min-h-11 w-full items-center gap-3 py-2 text-lg">
-                      <Checkbox
-                        checked={checked}
-                        onCheckedChange={(next) =>
-                          setGathered((current) => {
-                            const updated = new Set(current);
+              <ul
+                aria-busy={stale}
+                aria-label={label ?? "Ingredients"}
+                className={cn("divide-border mt-1 divide-y", stale && "opacity-40")}
+              >
+                {run.items.map((ingredient, offset) => {
+                  const index = run.start + offset;
+                  const checked = gathered.has(index);
+                  const crossedOff = checked && "text-muted-foreground line-through";
 
-                            if (next) {
-                              updated.add(index);
-                            } else {
-                              updated.delete(index);
-                            }
+                  return (
+                    <li key={ingredient.id}>
+                      <label className="active:bg-muted flex min-h-11 w-full items-center gap-3 py-2 text-lg">
+                        <Checkbox
+                          checked={checked}
+                          onCheckedChange={() =>
+                            setGathered((current) => {
+                              const updated = new Set(current);
 
-                            return updated;
-                          })
-                        }
-                        className="border-muted-foreground focus-visible:ring-ring size-5 border-2"
-                      />
+                              if (!updated.delete(index)) {
+                                updated.add(index);
+                              }
 
-                      <span
-                        className={cn(
-                          "min-w-0 flex-1",
-                          checked && "text-muted-foreground line-through",
-                        )}
-                      >
-                        {ingredient.name}
-                        {ingredient.notes === null ? null : (
-                          <span className="text-muted-foreground text-sm"> {ingredient.notes}</span>
-                        )}
-                      </span>
+                              return updated;
+                            })
+                          }
+                          className="border-muted-foreground focus-visible:ring-ring size-5 border-2"
+                        />
 
-                      <span
-                        className={cn(
-                          "shrink-0 font-mono",
-                          checked && "text-muted-foreground line-through",
-                        )}
-                      >
-                        {formatQuantity(ingredient.quantity, ingredient.unit)}
-                      </span>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          );
+                        <span className={cn("min-w-0 flex-1", crossedOff)}>
+                          {ingredient.name}
+                          {ingredient.notes === null ? null : (
+                            <span className="text-muted-foreground text-sm">
+                              {" "}
+                              {ingredient.notes}
+                            </span>
+                          )}
+                        </span>
 
-          return label === null ? (
-            list
-          ) : (
-            <div key={run.start}>
-              <h3 className={cn("mt-6 text-base font-semibold", stale && "opacity-40")}>{label}</h3>
-              {list}
-            </div>
+                        <span className={cn("shrink-0 font-mono", crossedOff)}>
+                          {formatQuantity(ingredient.quantity, ingredient.unit)}
+                        </span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Fragment>
           );
         })}
       </section>
@@ -359,25 +345,18 @@ export function CookView({ recipe, actions }: { recipe: CookRecipe; actions?: Re
             {/* Keyed on position, not text: steps repeat — `pizza` says "Rest" twice — and this
                 list is never reordered, so the index is the stable identity. */}
             {steps.map((parts, index) => (
-              <li key={index} className="flex gap-3">
-                <span
-                  aria-hidden
-                  className="text-muted-foreground w-6 shrink-0 pt-0.5 text-right font-mono text-base"
-                >
-                  {index + 1}
-                </span>
-
-                <StepText
-                  parts={parts}
-                  renderText={(text, part) => (
-                    <StepTimers
-                      text={text}
-                      id={`${recipe.recipeId}:${index}:${part}`}
-                      label={`Step ${index + 1} · ${recipe.title}`}
-                    />
-                  )}
-                />
-              </li>
+              <Step
+                key={index}
+                number={index + 1}
+                parts={parts}
+                renderText={(text, part) => (
+                  <StepTimers
+                    text={text}
+                    id={`${recipe.recipeId}:${index}:${part}`}
+                    label={`Step ${index + 1} · ${recipe.title}`}
+                  />
+                )}
+              />
             ))}
           </ol>
         </section>

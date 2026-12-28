@@ -15,8 +15,8 @@ export function useLongPress(
   onLongPress: () => void,
   { delay = 500, tolerance = 10 }: Options = {},
 ) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const origin = useRef<{ x: number; y: number } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const origin = useRef({ x: 0, y: 0 });
   const touched = useRef(false);
   const latest = useRef(onLongPress);
 
@@ -25,12 +25,7 @@ export function useLongPress(
   });
 
   function cancel() {
-    if (timer.current !== null) {
-      clearTimeout(timer.current);
-    }
-
-    timer.current = null;
-    origin.current = null;
+    clearTimeout(timer.current);
   }
 
   useEffect(() => cancel, []);
@@ -47,9 +42,6 @@ export function useLongPress(
       touched.current = event.pointerType === "touch";
       origin.current = { x: event.clientX, y: event.clientY };
       timer.current = setTimeout(() => {
-        timer.current = null;
-        origin.current = null;
-
         // Chrome blocks vibrate and logs an error until the page has had a tap, and a touch
         // still held down does not count as one yet.
         if ("vibrate" in navigator && navigator.userActivation?.hasBeenActive) {
@@ -60,12 +52,9 @@ export function useLongPress(
       }, delay);
     },
     onPointerMove(event: PointerEvent) {
-      const start = origin.current;
+      const { x, y } = origin.current;
 
-      if (
-        start !== null &&
-        Math.hypot(event.clientX - start.x, event.clientY - start.y) > tolerance
-      ) {
+      if (Math.hypot(event.clientX - x, event.clientY - y) > tolerance) {
         cancel();
       }
     },
@@ -74,7 +63,7 @@ export function useLongPress(
     onPointerLeave: cancel,
     onClick(event: MouseEvent) {
       if (event.detail === 0) {
-        latest.current();
+        onLongPress();
       }
     },
     onContextMenu(event: MouseEvent) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { type SyntheticEvent, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { FIELD } from "@/components/ui/field";
@@ -17,7 +17,11 @@ export function AddTimer() {
   const { start } = useTimers();
   const [open, setOpen] = useState(false);
 
-  function submit(form: FormData) {
+  function submit(event: SyntheticEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const form = new FormData(event.currentTarget);
+
     unlockChime();
     start({
       id: `manual-${Date.now()}`,
@@ -39,13 +43,7 @@ export function AddTimer() {
       </button>
 
       {open ? (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit(new FormData(event.currentTarget));
-          }}
-          className="flex w-full items-end gap-2 pb-2"
-        >
+        <form onSubmit={submit} className="flex w-full items-end gap-2 pb-2">
           <label className="text-muted-foreground flex w-20 flex-col gap-1 text-sm">
             Minutes
             <input

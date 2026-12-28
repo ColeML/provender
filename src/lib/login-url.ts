@@ -20,24 +20,14 @@ const SAME_ORIGIN = "https://provender.invalid";
  * origin, so `/\t/evil.test` is off-site while passing any prefix check.
  */
 export function isInternalPath(path: string): boolean {
-  if (!path.startsWith("/")) {
-    return false;
-  }
-
-  try {
-    return new URL(path, SAME_ORIGIN).origin === SAME_ORIGIN;
-  } catch {
-    return false;
-  }
+  return path.startsWith("/") && URL.parse(path, SAME_ORIGIN)?.origin === SAME_ORIGIN;
 }
 
 /** Where to send a signed-out visitor, remembering the page they asked for. */
 export async function loginUrl(): Promise<string> {
   const requested = (await headers()).get(REQUESTED_PATH_HEADER);
 
-  if (!requested || !isInternalPath(requested)) {
-    return "/login";
-  }
-
-  return `/login?from=${encodeURIComponent(requested)}`;
+  return requested && isInternalPath(requested)
+    ? `/login?from=${encodeURIComponent(requested)}`
+    : "/login";
 }

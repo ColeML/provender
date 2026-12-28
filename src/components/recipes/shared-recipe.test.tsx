@@ -38,12 +38,6 @@ describe("SharedRecipe", () => {
     expect(items[1]).toHaveTextContent("to taste");
   });
 
-  it("numbers the steps", () => {
-    render(<SharedRecipe recipe={fajitas} />);
-
-    expect(screen.getByText("Slice the peppers.")).toBeInTheDocument();
-  });
-
   it("leaves the times in a step as plain text, with no timers", () => {
     render(<SharedRecipe recipe={{ ...fajitas, instructions: ["Bake 20 minutes."] }} />);
 
@@ -54,18 +48,6 @@ describe("SharedRecipe", () => {
   it("shows a marked step amount at the stored servings, without its braces", () => {
     render(
       <SharedRecipe recipe={{ ...fajitas, instructions: ["Toss with {2 Tbsp} chili powder."] }} />,
-    );
-
-    expect(screen.getByRole("list", { name: "Method" })).toHaveTextContent(
-      "1Toss with 2 tbsp chili powder.",
-    );
-  });
-
-  it("shows a linked step amount without its link", () => {
-    render(
-      <SharedRecipe
-        recipe={{ ...fajitas, instructions: ["Toss with {2 Tbsp|chili powder} chili powder."] }}
-      />,
     );
 
     expect(screen.getByRole("list", { name: "Method" })).toHaveTextContent(

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { RecipeRating } from "./recipe-rating";
+import { RatingStars, RecipeRating } from "./recipe-rating";
 
 const mutate = vi.fn();
 
@@ -28,7 +28,7 @@ function renderRating(initialRating: number | null) {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}
     >
-      <RecipeRating recipeId="fajitas" initialRating={initialRating} editable />
+      <RecipeRating recipeId="fajitas" initialRating={initialRating} />
     </QueryClientProvider>,
   );
 
@@ -43,32 +43,27 @@ beforeEach(() => {
   mutate.mockReset().mockResolvedValue({});
 });
 
-afterEach(cleanup);
+it("reads the stored rating as 'Rated N of 5', with no buttons", () => {
+  render(<RatingStars rating={4} />);
 
-describe("the read-only rating", () => {
-  function renderReadOnly(initialRating: number | null) {
-    return render(
-      <QueryClientProvider client={new QueryClient()}>
-        <RecipeRating recipeId="fajitas" initialRating={initialRating} editable={false} />
-      </QueryClientProvider>,
-    );
-  }
-
-  it("reads the stored rating as 'Rated N of 5', with no buttons", () => {
-    renderReadOnly(4);
-
-    expect(screen.getByText("Rated 4 of 5")).toHaveClass("sr-only");
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-
-  it("shows nothing when the recipe is unrated", () => {
-    const { container } = renderReadOnly(null);
-
-    expect(container).toBeEmptyDOMElement();
-  });
+  expect(screen.getByText("Rated 4 of 5")).toHaveClass("sr-only");
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
 describe("rating a recipe", () => {
+  function deferWrites() {
+    const writes: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+
+    mutate.mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          writes.push({ resolve: () => resolve({}), reject });
+        }),
+    );
+
+    return writes;
+  }
+
   it("shows the stored rating as the pressed star", () => {
     renderRating(4);
 
@@ -106,14 +101,7 @@ describe("rating a recipe", () => {
   });
 
   it("reverts to the last saved rating, not a superseded tap, when both writes fail", async () => {
-    const rejecters: Array<(error: Error) => void> = [];
-
-    mutate.mockImplementation(
-      () =>
-        new Promise((_resolve, reject) => {
-          rejecters.push(reject);
-        }),
-    );
+    const writes = deferWrites();
     const user = renderRating(2);
 
     await user.click(star(3));
@@ -121,26 +109,13 @@ describe("rating a recipe", () => {
 
     // The scope serializes writes for this recipe, so the second tap's mutationFn does not run
     // until the first settles.
-    rejecters[0](new Error("offline"));
-    await waitFor(() => expect(rejecters).toHaveLength(2));
-    rejecters[1](new Error("offline"));
+    writes[0].reject(new Error("offline"));
+    await waitFor(() => expect(writes).toHaveLength(2));
+    writes[1].reject(new Error("offline"));
 
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     expect(star(2)).toHaveAttribute("aria-pressed", "true");
   });
-
-  function deferWrites() {
-    const writes: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
-
-    mutate.mockImplementation(
-      () =>
-        new Promise((resolve, reject) => {
-          writes.push({ resolve: () => resolve({}), reject });
-        }),
-    );
-
-    return writes;
-  }
 
   it("reverts to an earlier tap that saved when a later tap fails", async () => {
     const writes = deferWrites();
