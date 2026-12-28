@@ -1,18 +1,11 @@
 // @vitest-environment jsdom
+import { weekDates } from "@server/lib/iso-week";
 import type { WeekOverview } from "@server/services/overview";
 import type { DishPrep } from "@server/services/prep";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const W37 = [
-  "2026-09-07",
-  "2026-09-08",
-  "2026-09-09",
-  "2026-09-10",
-  "2026-09-11",
-  "2026-09-12",
-  "2026-09-13",
-];
+const W37 = weekDates({ year: 2026, week: 37 });
 
 const overview = vi.fn<() => Promise<WeekOverview>>();
 const prepFor = vi.fn<(householdId: string, date: string) => Promise<DishPrep[]>>();
@@ -40,11 +33,11 @@ const day = (o: Partial<Day> & { date: string }): Day => ({
   ...o,
 });
 
-/** A Server Component is an async function returning JSX, so awaiting it gives something to render. */
-async function renderHome(week: Partial<WeekOverview>) {
+/** The current week, 2026-W37, with nothing planned on it, except where `week` says otherwise. */
+async function renderHome(week: Partial<WeekOverview> = {}) {
   overview.mockResolvedValue({
-    planId: null,
-    isCurrentWeek: false,
+    planId: "2026-W37",
+    isCurrentWeek: true,
     timeZone: "America/Chicago",
     dates: W37,
     days: [],
@@ -80,8 +73,6 @@ afterEach(() => {
 describe("the home screen", () => {
   it("names every meal by its slot, dinner included", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [
         day({ date: "2026-09-07", mealSlot: "breakfast", mainRecipeId: "oats", mainTitle: "Oats" }),
         day({ date: "2026-09-07", mealSlot: "lunch", mainRecipeId: "soup", mainTitle: "Soup" }),
@@ -96,8 +87,6 @@ describe("the home screen", () => {
 
   it("lists only the meals that are planned, not every slot", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [day({ date: "2026-09-07", mainRecipeId: "ziti", mainTitle: "Ziti" })],
     });
 
@@ -110,8 +99,6 @@ describe("the home screen", () => {
 
   it("links a day's header to its plan page, even with no dinner", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [
         day({ date: "2026-09-07", mealSlot: "lunch", mainRecipeId: "soup", mainTitle: "Soup" }),
       ],
@@ -133,8 +120,6 @@ describe("the home screen", () => {
 
   it("lists each day's main, linked to the recipe", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [
         day({ date: "2026-09-07", mainRecipeId: "fajitas", mainTitle: "Chicken Fajitas" }),
         day({ date: "2026-09-08", mainRecipeId: "ziti", mainTitle: "Baked Ziti" }),
@@ -151,8 +136,6 @@ describe("the home screen", () => {
 
   it("shows a meal's time, photo, and sides linked to their recipes", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [
         day({
           date: "2026-09-07",
@@ -177,19 +160,19 @@ describe("the home screen", () => {
   });
 
   it("counts what is left to buy, and links to the list", async () => {
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true, outstandingItems: 12 });
+    await renderHome({ outstandingItems: 12 });
 
     expect(screen.getByRole("link", { name: "12 items to buy" })).toHaveAttribute("href", "/shop");
   });
 
   it("does not pluralize a single item", async () => {
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true, outstandingItems: 1 });
+    await renderHome({ outstandingItems: 1 });
 
     expect(screen.getByRole("link", { name: "1 item to buy" })).toBeInTheDocument();
   });
 
   it("says so when the shopping is done", async () => {
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true, outstandingItems: 0 });
+    await renderHome({ outstandingItems: 0 });
 
     expect(screen.getByText(/nothing left to buy/)).toBeInTheDocument();
   });
@@ -202,8 +185,6 @@ describe("the home screen", () => {
 
   it("names the status for a day with no main, so a potluck reads as one", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [
         day({
           date: "2026-09-07",
@@ -219,8 +200,6 @@ describe("the home screen", () => {
 
   it("adds an unusual status to a meal that has a main", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [
         day({
           date: "2026-09-07",
@@ -236,33 +215,16 @@ describe("the home screen", () => {
 
   it("falls back to the recipe id when a title is missing", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [day({ date: "2026-09-07", mainRecipeId: "mystery", mainTitle: null })],
     });
 
     expect(screen.getByRole("link", { name: "mystery" })).toBeInTheDocument();
   });
 
-  it("shows the week as a date range", async () => {
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true });
-
-    expect(screen.getByText(/Sep 7 – Sep 13/)).toBeInTheDocument();
-  });
-
   it("writes a week that crosses the year with each end's own month", async () => {
     await renderHome({
       planId: "2026-W53",
-      isCurrentWeek: true,
-      dates: [
-        "2026-12-28",
-        "2026-12-29",
-        "2026-12-30",
-        "2026-12-31",
-        "2027-01-01",
-        "2027-01-02",
-        "2027-01-03",
-      ],
+      dates: weekDates({ year: 2026, week: 53 }),
     });
 
     expect(screen.getByText(/Dec 28 – Jan 3/)).toBeInTheDocument();
@@ -270,8 +232,6 @@ describe("the home screen", () => {
 
   it("draws all seven days, and offers to plan the empty ones", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [day({ date: "2026-09-07", mainRecipeId: "ziti", mainTitle: "Ziti" })],
     });
 
@@ -284,8 +244,6 @@ describe("the home screen", () => {
 
   it("does not call a day with only a lunch unplanned", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [
         day({ date: "2026-09-07", mealSlot: "lunch", mainRecipeId: "soup", mainTitle: "Soup" }),
       ],
@@ -299,8 +257,6 @@ describe("the home screen", () => {
 
   it("puts a date's meals in one row", async () => {
     await renderHome({
-      planId: "2026-W37",
-      isCurrentWeek: true,
       days: [
         day({ date: "2026-09-07", mealSlot: "breakfast", mainRecipeId: "oats", mainTitle: "Oats" }),
         day({ date: "2026-09-07", mealSlot: "dinner", mainRecipeId: "ziti", mainTitle: "Ziti" }),
@@ -317,7 +273,7 @@ describe("the home screen", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-09T12:00:00Z"));
 
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true });
+    await renderHome();
 
     expect(dayRow("Wednesday, Sep 9")).toHaveAttribute("aria-current", "date");
     expect(dayRow("Monday, Sep 7")).toHaveClass("text-muted-foreground");
@@ -331,7 +287,7 @@ describe("the home screen", () => {
     // 8pm Wednesday in Chicago, already Thursday in UTC.
     vi.setSystemTime(new Date("2026-09-10T01:00:00Z"));
 
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true, timeZone: "America/Chicago" });
+    await renderHome({ timeZone: "America/Chicago" });
 
     expect(dayRow("Wednesday, Sep 9")).toHaveAttribute("aria-current", "date");
   });
@@ -341,7 +297,7 @@ describe("the home screen", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-10T01:00:00Z"));
 
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true, timeZone: "UTC" });
+    await renderHome({ timeZone: "UTC" });
 
     expect(dayRow("Thursday, Sep 10")).toHaveAttribute("aria-current", "date");
     expect(dayRow("Wednesday, Sep 9")).toHaveClass("text-muted-foreground");
@@ -351,7 +307,7 @@ describe("the home screen", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-16T12:00:00Z"));
 
-    await renderHome({ planId: "2026-W37", isCurrentWeek: false });
+    await renderHome({ isCurrentWeek: false });
 
     expect(document.querySelector('[aria-current="date"]')).toBeNull();
     expect(screen.getByRole("link", { name: "Sunday, Sep 13" }).closest("li")).toHaveClass(
@@ -360,7 +316,7 @@ describe("the home screen", () => {
   });
 
   it("closes a planned week with a verse", async () => {
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true });
+    await renderHome();
 
     expect(screen.getByText("Matthew 6:11 · CSB")).toBeInTheDocument();
   });
@@ -381,7 +337,7 @@ describe("saving the week for offline", () => {
   });
 
   it("asks the service worker for the home page, each day, and every recipe the week links to", async () => {
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true, recipeIds: ["ziti", "rice"] });
+    await renderHome({ recipeIds: ["ziti", "rice"] });
 
     await waitFor(() =>
       expect(postMessage).toHaveBeenCalledWith({
@@ -396,7 +352,7 @@ describe("saving the week for offline", () => {
       { slot: "dinner", recipeId: "ziti", title: "Ziti", tasks: ["Thaw the sausage."] },
       { slot: "breakfast", recipeId: "oats", title: "Oats", tasks: ["Soak the oats."] },
     ]);
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true, recipeIds: ["ziti"] });
+    await renderHome({ recipeIds: ["ziti"] });
 
     await waitFor(() =>
       expect(postMessage).toHaveBeenCalledWith({
@@ -418,7 +374,7 @@ describe("the Tonight card", () => {
   const TONIGHT = { name: "Tonight, for tomorrow" };
 
   it("reads the prep for the household's tomorrow", async () => {
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true });
+    await renderHome();
 
     expect(prepFor).toHaveBeenCalledWith("loewer", "2026-09-08");
   });
@@ -427,7 +383,7 @@ describe("the Tonight card", () => {
     prepFor.mockResolvedValue([
       { slot: "dinner", recipeId: "fajitas", title: "Fajitas", tasks: ["Marinate the chicken."] },
     ]);
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true });
+    await renderHome();
 
     const card = screen.getByRole("region", TONIGHT);
 
@@ -439,7 +395,7 @@ describe("the Tonight card", () => {
   });
 
   it("shows no card when nothing tomorrow needs prep", async () => {
-    await renderHome({ planId: "2026-W37", isCurrentWeek: true });
+    await renderHome();
 
     expect(screen.queryByRole("region", TONIGHT)).not.toBeInTheDocument();
   });

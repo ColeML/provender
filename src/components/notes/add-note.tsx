@@ -4,6 +4,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
+import { utc } from "@/components/plan/meals";
 import { FIELD } from "@/components/ui/field";
 import { useTRPC } from "@/lib/trpc/client";
 
@@ -11,7 +12,7 @@ const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "
 
 /** `Mon 12`. en-US puts the day number first when asked for both parts at once. */
 function dayLabel(date: string) {
-  const parsed = new Date(`${date}T00:00:00Z`);
+  const parsed = utc(date);
 
   return `${WEEKDAY.format(parsed)} ${parsed.getUTCDate()}`;
 }
@@ -31,7 +32,6 @@ export function DayOptions({ dates }: { dates: string[] }) {
 }
 
 interface NoteFormProps {
-  /** The week's seven dates, which are the only days a note can name. */
   dates: string[];
   /** Rejects when the note was not saved, so the form keeps what was typed. */
   onAdd: (note: { date: string | null; body: string }) => Promise<void>;
@@ -58,18 +58,14 @@ export function NoteForm({ dates, onAdd }: NoteFormProps) {
       return;
     }
 
-    const submitted = draft;
-
     setFailed(false);
     startTransition(async () => {
       try {
-        await onAdd({ date: submitted.date === "" ? null : submitted.date, body: submitted.body });
+        await onAdd({ date: draft.date === "" ? null : draft.date, body: draft.body });
         // State set after an `await` leaves the transition unless it is wrapped again. The field
         // stays editable while saving, so if it now holds the next note, that note keeps its day.
         startTransition(() => {
-          setDraft((current) =>
-            current.body === submitted.body ? { body: "", date: "" } : current,
-          );
+          setDraft((current) => (current.body === draft.body ? { body: "", date: "" } : current));
         });
       } catch {
         setFailed(true);

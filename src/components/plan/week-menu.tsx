@@ -17,11 +17,11 @@ import { weekRange } from "@/lib/week-range";
 
 import { DayLink, dayName } from "./day-link";
 import { DishPicker, SHEET, SHEET_ROW, SheetHeader, type RecipeChoice } from "./dish-picker";
+import { dishesOf } from "./meals";
 
 export interface DayForecast {
   date: string;
   high: number | null;
-  low: number | null;
   conditions: string;
 }
 
@@ -37,6 +37,8 @@ interface Props {
   atDefault: boolean;
 }
 
+type DishChange = Partial<Pick<WeekPlanDay, "main" | "side" | "extras">>;
+
 /** Writes run one at a time, so a move cannot land before an earlier edit to the day it moves onto. */
 const IN_ORDER = { id: "plan-week" };
 
@@ -44,10 +46,6 @@ const FOCUS = "focus-visible:ring-ring rounded-sm focus-visible:ring-3 focus-vis
 
 function money(amount: number) {
   return `$${amount.toFixed(2)}`;
-}
-
-function dishesOf(day: WeekPlanDay) {
-  return [day.main, day.side, ...day.extras].filter((recipe) => recipe !== null);
 }
 
 export function WeekMenu({ week, recipes, forecast, defaultServings, today, atDefault }: Props) {
@@ -87,10 +85,7 @@ export function WeekMenu({ week, recipes, forecast, defaultServings, today, atDe
     });
   }
 
-  function change(
-    day: WeekPlanDay,
-    dishes: Partial<Pick<WeekPlanDay, "main" | "side" | "extras">>,
-  ) {
+  function change(day: WeekPlanDay, dishes: DishChange) {
     const servings = day.servings ?? defaultServings;
     const status = day.planned ? day.status : "planned";
     const next = { ...day, ...dishes, planned: true, servings, status };
@@ -208,7 +203,7 @@ interface DayRowProps {
   defaultServings: number;
   today: string;
   saving: boolean;
-  onChange: (dishes: Partial<Pick<WeekPlanDay, "main" | "side" | "extras">>) => void;
+  onChange: (dishes: DishChange) => void;
   onClear: () => void;
   onMove: (to: WeekPlanDay) => void;
 }
@@ -226,7 +221,7 @@ function DayRow({
   onMove,
 }: DayRowProps) {
   const isToday = day.date === today;
-  const dishes = dishesOf(day);
+  const dishes = dishesOf(day).map((dish) => dish.recipe);
   const cost = dishes.reduce((total, dish) => total + (dish.costEstimate ?? 0), 0);
   const photo = day.main?.imageUrl ?? null;
   // A recipe can hold only one role on a day, so the ones already on it are not offered again.
@@ -329,9 +324,9 @@ function DayRow({
           </div>
         ) : null}
 
-        {day.notes === null || day.notes.trim() === "" ? null : (
+        {day.notes?.trim() ? (
           <p className="text-muted-foreground mt-2 line-clamp-2 text-sm">{day.notes}</p>
-        )}
+        ) : null}
       </div>
     </li>
   );
@@ -415,7 +410,7 @@ function DayActions({
                   <span className="flex-1 text-base font-medium">{dayName(other.date)}</span>{" "}
                   <span className="text-muted-foreground max-w-1/2 text-right text-sm">
                     {other.planned
-                      ? `Swap with ${dishesOf(other)[0]?.title ?? "an empty dinner"}`
+                      ? `Swap with ${dishesOf(other)[0]?.recipe.title ?? "an empty dinner"}`
                       : "Free"}
                   </span>
                 </DialogClose>

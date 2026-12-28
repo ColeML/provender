@@ -1,9 +1,7 @@
-import { householdForSession } from "@server/auth/household";
 import { findSetting, SETTINGS, type SettingSection } from "@server/lib/settings";
 import { getConfig } from "@server/services/config";
 import { krogerConfigured } from "@server/services/kroger";
 import { listIngredientStores, listStores } from "@server/services/stores";
-import { redirect } from "next/navigation";
 
 import { IngredientStores } from "@/components/settings/ingredient-stores";
 import { KrogerStoreRow } from "@/components/settings/kroger-store-row";
@@ -11,12 +9,10 @@ import { PushSwitch } from "@/components/settings/push-switch";
 import { SettingRows, type SettingRowData } from "@/components/settings/setting-rows";
 import { Stores } from "@/components/settings/stores";
 import { ThemePicker } from "@/components/theme/theme-picker";
-import { loginUrl } from "@/lib/login-url";
 import { CSB_NOTICE } from "@/lib/verses";
 
-import { auth } from "../../../../auth";
+import { requireHousehold } from "../request";
 
-/** Live data, and read at request time — see the note on the home page. */
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Settings — Provender" };
@@ -42,25 +38,17 @@ function Section({
 }
 
 export default async function Settings() {
-  const session = await auth();
-
-  if (!session?.user) {
-    redirect(await loginUrl());
-  }
-
-  const householdId = householdForSession(session);
+  const householdId = await requireHousehold();
   const [config, stores, rules] = await Promise.all([
     getConfig(householdId),
     listStores(householdId),
     listIngredientStores(householdId),
   ]);
 
-  const rowsIn = (section: SettingSection, keys?: string[]): SettingRowData[] =>
+  // `KrogerStoreRow` draws the `krogerStore` setting itself.
+  const rowsIn = (section: SettingSection): SettingRowData[] =>
     SETTINGS.filter(
-      (setting) =>
-        setting.section === section &&
-        !setting.hidden &&
-        (keys === undefined || keys.includes(setting.key)),
+      (setting) => setting.section === section && !setting.hidden && setting.kind !== "krogerStore",
     ).map((setting) => ({ setting, value: config[setting.key] }));
 
   const other: SettingRowData[] = Object.keys(config)
@@ -97,7 +85,7 @@ export default async function Settings() {
       </Section>
 
       <Section id="shopping" title="Shopping">
-        <SettingRows rows={rowsIn("shopping", ["pantry_staples"])} />
+        <SettingRows rows={rowsIn("shopping")} />
 
         <section aria-labelledby="stores-heading">
           <h3 id="stores-heading" className="mt-8 text-base font-semibold">

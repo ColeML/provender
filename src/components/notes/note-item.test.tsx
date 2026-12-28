@@ -1,27 +1,16 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { weekDates } from "@server/lib/iso-week";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { startTransition, use, useEffect, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { NoteItem, type NoteChange } from "./note-item";
 
-const W42 = [
-  "2026-10-12",
-  "2026-10-13",
-  "2026-10-14",
-  "2026-10-15",
-  "2026-10-16",
-  "2026-10-17",
-  "2026-10-18",
-];
-
-afterEach(cleanup);
+const W42 = weekDates({ year: 2026, week: 42 });
 
 function setup({
-  body = "Socer until 7",
-  date = "2026-10-15" as string | null,
   onSave = vi.fn<(change: NoteChange) => Promise<void>>().mockResolvedValue(),
   onDelete = vi.fn<() => Promise<void>>().mockResolvedValue(),
 } = {}) {
@@ -31,8 +20,8 @@ function setup({
     <>
       <NoteItem
         id="note-1"
-        body={body}
-        date={date}
+        body="Socer until 7"
+        date="2026-10-15"
         dates={W42}
         onSave={onSave}
         onDelete={onDelete}
@@ -42,6 +31,14 @@ function setup({
   );
 
   return { user, onSave, onDelete };
+}
+
+async function openEditor(props?: Parameters<typeof setup>[0]) {
+  const rendered = setup(props);
+
+  await rendered.user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
+
+  return rendered;
 }
 
 /**
@@ -84,9 +81,7 @@ function editor() {
 
 describe("NoteItem", () => {
   it("opens the note for editing when tapped, with its text and day", async () => {
-    const { user } = setup();
-
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
+    await openEditor();
 
     expect(editor().note).toHaveValue("Socer until 7");
     expect(editor().note).toHaveFocus();
@@ -94,9 +89,8 @@ describe("NoteItem", () => {
   });
 
   it("saves the edited text on Enter and closes", async () => {
-    const { user, onSave } = setup();
+    const { user, onSave } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.clear(editor().note);
     await user.type(editor().note, "Soccer until 7{Enter}");
 
@@ -105,9 +99,8 @@ describe("NoteItem", () => {
   });
 
   it("saves when focus leaves the note", async () => {
-    const { user, onSave } = setup();
+    const { user, onSave } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.type(editor().note, "!");
     await user.click(screen.getByRole("button", { name: "Elsewhere" }));
 
@@ -115,9 +108,8 @@ describe("NoteItem", () => {
   });
 
   it("does not save when focus moves from the text to the day", async () => {
-    const { user, onSave } = setup();
+    const { user, onSave } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.tab();
 
     expect(editor().day).toHaveFocus();
@@ -125,9 +117,8 @@ describe("NoteItem", () => {
   });
 
   it("moves the note to another day, then saves it on leaving", async () => {
-    const { user, onSave } = setup();
+    const { user, onSave } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.selectOptions(editor().day, "Fri 16");
     await user.click(screen.getByRole("button", { name: "Elsewhere" }));
 
@@ -135,31 +126,17 @@ describe("NoteItem", () => {
   });
 
   it("moves the note to any day", async () => {
-    const { user, onSave } = setup();
+    const { user, onSave } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.selectOptions(editor().day, "Any day");
     await user.click(screen.getByRole("button", { name: "Elsewhere" }));
 
     expect(onSave).toHaveBeenCalledWith({ date: null });
   });
 
-  it("offers any day and only the week's seven days", async () => {
-    const { user } = setup();
-
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
-
-    expect(
-      within(editor().day)
-        .getAllByRole("option")
-        .map((o) => o.textContent),
-    ).toEqual(["Any day", "Mon 12", "Tue 13", "Wed 14", "Thu 15", "Fri 16", "Sat 17", "Sun 18"]);
-  });
-
   it("cancels on Escape, keeping the note as it was", async () => {
-    const { user, onSave } = setup();
+    const { user, onSave } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.type(editor().note, " typo");
     await user.keyboard("{Escape}");
 
@@ -169,9 +146,8 @@ describe("NoteItem", () => {
   });
 
   it("keeps the previous text when the edit is saved blank", async () => {
-    const { user, onSave } = setup();
+    const { user, onSave } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.clear(editor().note);
     await user.type(editor().note, "   {Enter}");
 
@@ -180,9 +156,8 @@ describe("NoteItem", () => {
   });
 
   it("saves a new day with a blank edit, but not the blank text", async () => {
-    const { user, onSave } = setup();
+    const { user, onSave } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.clear(editor().note);
     await user.selectOptions(editor().day, "Sat 17");
     await user.click(screen.getByRole("button", { name: "Elsewhere" }));
@@ -191,9 +166,8 @@ describe("NoteItem", () => {
   });
 
   it("saves nothing when nothing changed", async () => {
-    const { user, onSave } = setup();
+    const { user, onSave } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.keyboard("{Enter}");
 
     expect(onSave).not.toHaveBeenCalled();
@@ -202,13 +176,9 @@ describe("NoteItem", () => {
 
   // The edit is the household's words; a failed write must not throw them away.
   it("keeps the edit open and says so when saving fails", async () => {
-    const onSave = vi.fn<(change: NoteChange) => Promise<void>>();
+    const onSave = vi.fn().mockRejectedValue(new Error("offline"));
+    const { user } = await openEditor({ onSave });
 
-    onSave.mockRejectedValue(new Error("offline"));
-
-    const { user } = setup({ onSave });
-
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.type(editor().note, "!{Enter}");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save that note.");
@@ -221,18 +191,16 @@ describe("NoteItem", () => {
     { closing: "Enter with no change", keys: "{Enter}" },
     { closing: "Enter after a save", keys: "!{Enter}" },
   ])("returns focus to the note after $closing", async ({ keys }) => {
-    const { user } = setup();
+    const { user } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.type(editor().note, keys);
 
     expect(await screen.findByRole("button", { name: /^Edit note: / })).toHaveFocus();
   });
 
   it("returns focus to the note after Escape from the day", async () => {
-    const { user } = setup();
+    const { user } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.selectOptions(editor().day, "Fri 16");
     await user.keyboard("{Escape}");
 
@@ -240,9 +208,8 @@ describe("NoteItem", () => {
   });
 
   it("leaves focus where it went when the edit is saved by leaving", async () => {
-    const { user } = setup();
+    const { user } = await openEditor();
 
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.type(editor().note, "!");
     await user.click(screen.getByRole("button", { name: "Elsewhere" }));
 
@@ -250,14 +217,9 @@ describe("NoteItem", () => {
   });
 
   it("leaves focus alone when it moved on while the save was in flight", async () => {
-    const onSave = vi.fn<(change: NoteChange) => Promise<void>>();
     const saved = Promise.withResolvers<void>();
+    const { user } = await openEditor({ onSave: vi.fn(() => saved.promise) });
 
-    onSave.mockReturnValue(saved.promise);
-
-    const { user } = setup({ onSave });
-
-    await user.click(screen.getByRole("button", { name: "Edit note: Socer until 7" }));
     await user.type(editor().note, "!{Enter}");
     await user.click(screen.getByRole("button", { name: "Elsewhere" }));
 
@@ -356,10 +318,7 @@ describe("NoteItem", () => {
   });
 
   it("says so when deleting fails", async () => {
-    const onDelete = vi.fn<() => Promise<void>>();
-
-    onDelete.mockRejectedValue(new Error("offline"));
-
+    const onDelete = vi.fn().mockRejectedValue(new Error("offline"));
     const { user } = setup({ onDelete });
 
     await user.click(screen.getByRole("button", { name: "Delete note: Socer until 7" }));

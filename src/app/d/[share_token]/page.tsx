@@ -1,11 +1,12 @@
-import type { RecipeSummary } from "@server/services/recipes";
 import { getSharedDay } from "@server/services/day-shares";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { SharedDay, type SharedDish } from "@/components/plan/shared-day";
+import { dishesOf } from "@/components/plan/meals";
+import { SharedDay } from "@/components/plan/shared-day";
 
-/** Live data, and read at request time — see the note on the home page. */
+import { ingredientView } from "../../ingredient-view";
+
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
@@ -27,32 +28,6 @@ export default async function Shared({ params }: { params: Promise<{ share_token
     notFound();
   }
 
-  const dish = (role: SharedDish["role"], summary: RecipeSummary | null): SharedDish[] => {
-    const recipe = summary === null ? undefined : shared.recipes[summary.recipeId];
-
-    if (recipe === undefined) {
-      return [];
-    }
-
-    return [
-      {
-        role,
-        title: recipe.title,
-        baseServings: recipe.baseServings,
-        totalMin: recipe.totalMin,
-        instructions: recipe.instructions,
-        ingredients: recipe.ingredients.map((ingredient) => ({
-          id: ingredient.id,
-          name: ingredient.name,
-          quantity: ingredient.quantity === null ? null : Number(ingredient.quantity),
-          unit: ingredient.unit,
-          notes: ingredient.notes,
-          group: ingredient.ingredientGroup,
-        })),
-      },
-    ];
-  };
-
   return (
     <SharedDay
       day={{
@@ -60,11 +35,20 @@ export default async function Shared({ params }: { params: Promise<{ share_token
         meals: shared.slots.map((slot) => ({
           mealSlot: slot.mealSlot,
           notes: slot.notes,
-          dishes: [
-            ...dish("Main", slot.main),
-            ...dish("Side", slot.side),
-            ...slot.extras.flatMap((extra) => dish("Extra", extra)),
-          ],
+          dishes: dishesOf(slot).flatMap(({ role, recipe: { recipeId } }) => {
+            const recipe = shared.recipes[recipeId];
+
+            return recipe === undefined
+              ? []
+              : {
+                  role,
+                  title: recipe.title,
+                  baseServings: recipe.baseServings,
+                  totalMin: recipe.totalMin,
+                  instructions: recipe.instructions,
+                  ingredients: recipe.ingredients.map(ingredientView),
+                };
+          }),
         })),
       }}
     />

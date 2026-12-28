@@ -9,9 +9,7 @@ const OPTIONS = [
   { value: "system", label: "Match device" },
 ];
 
-function subscribeToNothing() {
-  return () => {};
-}
+const subscribe = () => () => {};
 
 /**
  * Light, dark, or the device's setting, kept on this device by next-themes.
@@ -22,7 +20,7 @@ function subscribeToNothing() {
 export function ThemePicker() {
   const { theme, setTheme } = useTheme();
   const mounted = useSyncExternalStore(
-    subscribeToNothing,
+    subscribe,
     () => true,
     () => false,
   );

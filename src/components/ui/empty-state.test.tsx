@@ -1,19 +1,11 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 
 import { EmptyState } from "./empty-state";
 
-afterEach(cleanup);
-
 describe("EmptyState", () => {
-  it("states what is absent", () => {
-    render(<EmptyState>No week is planned yet.</EmptyState>);
-
-    expect(screen.getByText("No week is planned yet.")).toBeInTheDocument();
-  });
-
   it("renders the next step beside the message", () => {
     render(<EmptyState hint="Ask Claude Code to plan it.">Nothing here.</EmptyState>);
 

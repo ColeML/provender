@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 const params = { current: new URLSearchParams() };
 const pathname = { current: "/plan" };
@@ -12,8 +12,6 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { BareSurfaceLinks, SurfaceLinks } = await import("./surface-links");
-
-afterEach(cleanup);
 
 function renderAt(query: string, path = "/plan") {
   params.current = new URLSearchParams(query);

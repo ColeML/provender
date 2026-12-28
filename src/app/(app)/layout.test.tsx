@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({
@@ -9,8 +9,6 @@ vi.mock("next/navigation", () => ({
 }));
 
 const { default: AppLayout } = await import("./layout");
-
-afterEach(cleanup);
 
 describe("the app header", () => {
   it("reaches settings from a gear named for screen readers, not a text tab", () => {

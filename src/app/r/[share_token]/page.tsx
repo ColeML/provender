@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 
 import { SharedRecipe } from "@/components/recipes/shared-recipe";
 
-/** Live data, and read at request time — see the note on the home page. */
+import { ingredientView } from "../../ingredient-view";
+
 export const dynamic = "force-dynamic";
 
 /**
@@ -39,14 +40,7 @@ export default async function Shared({ params }: { params: Promise<{ share_token
         imageUrl: shared.recipe.imageUrl,
         prepAhead: shared.recipe.prepAhead,
         instructions: shared.recipe.instructions,
-        ingredients: shared.ingredients.map((ingredient) => ({
-          id: ingredient.id,
-          name: ingredient.name,
-          quantity: ingredient.quantity === null ? null : Number(ingredient.quantity),
-          unit: ingredient.unit,
-          notes: ingredient.notes,
-          group: ingredient.ingredientGroup,
-        })),
+        ingredients: shared.ingredients.map(ingredientView),
       }}
     />
   );

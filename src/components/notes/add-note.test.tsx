@@ -1,26 +1,16 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { weekDates } from "@server/lib/iso-week";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ComponentProps } from "react";
+import { describe, expect, it, vi } from "vitest";
 
 import { NoteForm } from "./add-note";
 
-const W42 = [
-  "2026-10-12",
-  "2026-10-13",
-  "2026-10-14",
-  "2026-10-15",
-  "2026-10-16",
-  "2026-10-17",
-  "2026-10-18",
-];
+const W42 = weekDates({ year: 2026, week: 42 });
 
-afterEach(cleanup);
-
-function setup(onAdd = vi.fn<(note: { date: string | null; body: string }) => Promise<void>>()) {
-  onAdd.mockResolvedValue();
-
+function setup(onAdd = vi.fn<ComponentProps<typeof NoteForm>["onAdd"]>().mockResolvedValue()) {
   const user = userEvent.setup();
 
   render(<NoteForm dates={W42} onAdd={onAdd} />);
@@ -80,13 +70,8 @@ describe("NoteForm", () => {
   });
 
   it("keeps what was typed while the previous note was still saving", async () => {
-    const onAdd = vi.fn<(note: { date: string | null; body: string }) => Promise<void>>();
     const saved = Promise.withResolvers<void>();
-    const user = userEvent.setup();
-
-    onAdd.mockReturnValue(saved.promise);
-    render(<NoteForm dates={W42} onAdd={onAdd} />);
-
+    const { user, onAdd } = setup(vi.fn(() => saved.promise));
     const note = screen.getByRole("textbox", { name: "Note" });
 
     await user.type(note, "Pot roast{Enter}");
@@ -104,13 +89,8 @@ describe("NoteForm", () => {
 
   // The day belongs to the note being typed, so it is kept with that note, not reset on its own.
   it("keeps the day with a note typed while the previous one was saving", async () => {
-    const onAdd = vi.fn<(note: { date: string | null; body: string }) => Promise<void>>();
     const saved = Promise.withResolvers<void>();
-    const user = userEvent.setup();
-
-    onAdd.mockReturnValue(saved.promise);
-    render(<NoteForm dates={W42} onAdd={onAdd} />);
-
+    const { user } = setup(vi.fn(() => saved.promise));
     const note = screen.getByRole("textbox", { name: "Note" });
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Day" }), "Thu 15");
@@ -127,11 +107,7 @@ describe("NoteForm", () => {
 
   // The note is the household's words; a failed write must not throw them away.
   it("keeps the note and says so when saving fails", async () => {
-    const onAdd = vi.fn<(note: { date: string | null; body: string }) => Promise<void>>();
-    const user = userEvent.setup();
-
-    onAdd.mockRejectedValue(new Error("offline"));
-    render(<NoteForm dates={W42} onAdd={onAdd} />);
+    const { user } = setup(vi.fn().mockRejectedValue(new Error("offline")));
 
     await user.type(screen.getByRole("textbox", { name: "Note" }), "Pot roast{Enter}");
 

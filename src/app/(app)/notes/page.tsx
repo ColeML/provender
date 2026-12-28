@@ -1,8 +1,6 @@
-import { householdForSession } from "@server/auth/household";
 import { isoWeekFor, parseIsoWeek, shiftIsoWeek, weekDates } from "@server/lib/iso-week";
 import { householdToday } from "@server/services/today";
 import { listWeekNotes, type WeekNote } from "@server/services/week-notes";
-import { redirect } from "next/navigation";
 
 import { AddNote } from "@/components/notes/add-note";
 import { WeekNoteItem } from "@/components/notes/note-item";
@@ -10,13 +8,11 @@ import { DayLink, dayName } from "@/components/plan/day-link";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Verse } from "@/components/ui/verse";
 import { WeekNav } from "@/components/ui/week-nav";
-import { loginUrl } from "@/lib/login-url";
 import { cn } from "@/lib/utils";
 import { weekRange } from "@/lib/week-range";
 
-import { auth } from "../../../../auth";
+import { askedWeek, requireHousehold } from "../request";
 
-/** Live data, and read at request time — see the note on the home page. */
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "Notes — Provender" };
@@ -26,20 +22,12 @@ export default async function Notes({
 }: {
   searchParams: Promise<{ week?: string }>;
 }) {
-  const session = await auth();
-
-  if (!session?.user) {
-    redirect(await loginUrl());
-  }
-
-  const householdId = householdForSession(session);
-  const { week } = await searchParams;
+  const householdId = await requireHousehold();
   // The same UTC clock `/plan` reads, so the two tabs move to a new week at the same moment.
   const today = new Date();
   const currentWeek = isoWeekFor(today.toISOString().slice(0, 10));
   const nextWeek = shiftIsoWeek(currentWeek, 1) ?? currentWeek;
-  // `?week=` is user-editable, so a typo falls back to the default view rather than an error.
-  const weekId = week !== undefined && parseIsoWeek(week) !== undefined ? week : nextWeek;
+  const weekId = (await askedWeek(searchParams)) ?? nextWeek;
   const parsedWeek = parseIsoWeek(weekId);
   const dates = parsedWeek === undefined ? [] : weekDates(parsedWeek);
   const isNextWeek = weekId === nextWeek;

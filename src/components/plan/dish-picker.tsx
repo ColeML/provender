@@ -12,6 +12,8 @@ import { DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { FIELD } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
 
+import { utc } from "./meals";
+
 export interface RecipeChoice extends RecipeSummary {
   tags: string[];
   /** The latest date in the household's meal history, as `YYYY-MM-DD`. */
@@ -23,7 +25,6 @@ interface Props {
   current: RecipeSummary | null;
   recipes: RecipeChoice[];
   onPick: (recipe: RecipeSummary) => void;
-  /** Called from the current dish's Remove button. */
   onRemove?: () => void;
 }
 
@@ -39,9 +40,7 @@ function facts({ totalMin, costEstimate, lastPlanned }: RecipeChoice) {
   return [
     totalMin === null ? null : `${totalMin} min`,
     costEstimate === null ? null : `$${costEstimate.toFixed(2)}`,
-    lastPlanned === null
-      ? null
-      : `last planned ${DAY.format(new Date(`${lastPlanned}T00:00:00Z`))}`,
+    lastPlanned === null ? null : `last planned ${DAY.format(utc(lastPlanned))}`,
   ]
     .filter((fact) => fact !== null)
     .join(" · ");

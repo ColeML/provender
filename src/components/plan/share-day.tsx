@@ -55,11 +55,7 @@ export function ShareDayControl({ origin, share, pending, onShare }: ControlProp
             <button
               type="button"
               disabled={pending}
-              onClick={() => {
-                if (!pending) {
-                  onShare();
-                }
-              }}
+              onClick={onShare}
               className="bg-primary text-primary-foreground focus-visible:ring-ring min-h-11 rounded-lg px-3 text-sm focus-visible:ring-3 focus-visible:outline-none disabled:opacity-40"
             >
               Create link

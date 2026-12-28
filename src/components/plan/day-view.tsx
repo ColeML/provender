@@ -1,9 +1,10 @@
-import type { RecipeSummary } from "@server/services/recipes";
 import type { WeekPlanDay } from "@server/services/week-plan";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { RecipeThumbnail } from "@/components/recipes/recipe-photo";
+
+import { type Dish, dishesOf, fullDate, SLOT_LABELS, weekday } from "./meals";
 
 export interface DayWeather {
   high: number | null;
@@ -22,47 +23,6 @@ interface Props {
   actions?: ReactNode;
 }
 
-const SLOT_LABELS: Record<string, string> = {
-  breakfast: "Breakfast",
-  lunch: "Lunch",
-  dinner: "Dinner",
-};
-
-const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" });
-const FULL_DATE = new Intl.DateTimeFormat("en-US", {
-  month: "long",
-  day: "numeric",
-  year: "numeric",
-  timeZone: "UTC",
-});
-
-function utc(date: string) {
-  return new Date(`${date}T00:00:00Z`);
-}
-
-interface Dish {
-  role: string;
-  recipe: RecipeSummary;
-}
-
-function dishesOf(day: WeekPlanDay): Dish[] {
-  const dishes: Dish[] = [];
-
-  if (day.main !== null) {
-    dishes.push({ role: "Main", recipe: day.main });
-  }
-
-  if (day.side !== null) {
-    dishes.push({ role: "Side", recipe: day.side });
-  }
-
-  for (const extra of day.extras) {
-    dishes.push({ role: "Extra", recipe: extra });
-  }
-
-  return dishes;
-}
-
 function summarizeWeather({ high, low, precipChance, conditions }: DayWeather) {
   const temperatures = [high, low]
     .filter((value) => value !== null)
@@ -75,36 +35,44 @@ function summarizeWeather({ high, low, precipChance, conditions }: DayWeather) {
 }
 
 /** "4 servings · 45 min (2 of 3 timed)", leaving out every part with no value. */
-function mealMeta(slot: WeekPlanDay, dishes: Dish[], potluck: boolean) {
-  const timed = dishes.filter((dish) => dish.recipe.totalMin !== null);
-  const totalMin = timed.reduce((total, dish) => total + (dish.recipe.totalMin ?? 0), 0);
-
-  const servings =
-    slot.servings === null ? null : `${slot.servings} serving${slot.servings === 1 ? "" : "s"}`;
-  let time: string | null = null;
-  if (timed.length === dishes.length && timed.length > 0) {
-    time = `${totalMin} min`;
-  } else if (timed.length > 0) {
-    time = `${totalMin} min (${timed.length} of ${dishes.length} timed)`;
-  }
+function mealMeta({ servings, status }: WeekPlanDay, dishes: Dish[], potluck: boolean) {
+  const times = dishes.map((dish) => dish.recipe.totalMin).filter((min) => min !== null);
+  const totalMin = times.reduce((total, min) => total + min, 0);
+  const untimed =
+    times.length === dishes.length ? "" : ` (${times.length} of ${dishes.length} timed)`;
+  const shownStatus = status.trim();
   // Planned is every meal's default, and a potluck heading already says potluck.
-  const status = slot.status.trim();
-  const shownStatus =
-    status === "" ||
-    status.toLowerCase() === "planned" ||
-    (potluck && status.toLowerCase() === "potluck")
-      ? null
-      : status;
+  const unsaid = ["", "planned", ...(potluck ? ["potluck"] : [])];
 
-  return [servings, time, shownStatus].filter((part) => part !== null).join(" · ");
+  return [
+    servings === null ? null : `${servings} serving${servings === 1 ? "" : "s"}`,
+    times.length === 0 ? null : `${totalMin} min${untimed}`,
+    unsaid.includes(shownStatus.toLowerCase()) ? null : shownStatus,
+  ]
+    .filter((part) => part !== null)
+    .join(" · ");
 }
 
 export function DayView({ planId, date, slots, weather, actions }: Props) {
-  if (slots.length === 0) {
-    return (
-      <main className="mx-auto max-w-2xl p-4 pb-16">
-        <DayHeading planId={planId} date={date} weather={weather} actions={actions} />
+  return (
+    <main className="mx-auto max-w-2xl p-4 pb-16">
+      <Link href={`/plan?week=${planId}`} className="text-muted-foreground text-sm underline">
+        {planId}
+      </Link>
 
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-semibold">{weekday(date)}</h1>
+
+        {actions}
+      </div>
+
+      <p className="text-muted-foreground mt-1 text-sm">
+        {[fullDate(date), weather === null ? "" : summarizeWeather(weather)]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+
+      {slots.length === 0 ? (
         <p className="mt-8 text-base">
           Nothing is planned for this day.{" "}
           <Link href={`/plan?week=${planId}`} className="underline">
@@ -112,17 +80,9 @@ export function DayView({ planId, date, slots, weather, actions }: Props) {
           </Link>
           .
         </p>
-      </main>
-    );
-  }
-
-  return (
-    <main className="mx-auto max-w-2xl p-4 pb-16">
-      <DayHeading planId={planId} date={date} weather={weather} actions={actions} />
-
-      {slots.map((slot) => (
-        <Meal key={slot.mealSlot} slot={slot} />
-      ))}
+      ) : (
+        slots.map((slot) => <Meal key={slot.mealSlot} slot={slot} />)
+      )}
     </main>
   );
 }
@@ -132,7 +92,7 @@ function Meal({ slot }: { slot: WeekPlanDay }) {
   const dishes = dishesOf(slot);
   // A single dish and no main is a potluck whether it was stored as the side or as an extra.
   const potluck = slot.main === null && dishes.length > 0;
-  const label = SLOT_LABELS[slot.mealSlot] ?? slot.mealSlot;
+  const label = SLOT_LABELS[slot.mealSlot];
   const meta = mealMeta(slot, dishes, potluck);
 
   return (
@@ -182,45 +142,13 @@ function Meal({ slot }: { slot: WeekPlanDay }) {
         </ul>
       )}
 
-      {slot.notes === null || slot.notes.trim() === "" ? null : (
+      {slot.notes?.trim() ? (
         <section className="mt-6">
           <h3 className="text-muted-foreground text-xs">Notes</h3>
 
           <p className="mt-1 text-base whitespace-pre-line">{slot.notes}</p>
         </section>
-      )}
+      ) : null}
     </section>
-  );
-}
-
-function DayHeading({
-  planId,
-  date,
-  weather,
-  actions,
-}: {
-  planId: string;
-  date: string;
-  weather: DayWeather | null;
-  actions: ReactNode;
-}) {
-  return (
-    <>
-      <Link href={`/plan?week=${planId}`} className="text-muted-foreground text-sm underline">
-        {planId}
-      </Link>
-
-      <div className="mt-2 flex items-center justify-between gap-3">
-        <h1 className="font-display text-3xl font-semibold">{WEEKDAY.format(utc(date))}</h1>
-
-        {actions}
-      </div>
-
-      <p className="text-muted-foreground mt-1 text-sm">
-        {[FULL_DATE.format(utc(date)), weather === null ? "" : summarizeWeather(weather)]
-          .filter(Boolean)
-          .join(" · ")}
-      </p>
-    </>
   );
 }

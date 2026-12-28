@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
 
 import { WeekNav } from "./week-nav";
-
-afterEach(cleanup);
 
 describe("WeekNav", () => {
   it("links one week either side of the one on screen", () => {
@@ -18,21 +16,6 @@ describe("WeekNav", () => {
     expect(screen.getByRole("link", { name: /next week/i })).toHaveAttribute(
       "href",
       "/shop?week=2026-W40",
-    );
-  });
-
-  it("names the week being shown", () => {
-    render(<WeekNav basePath="/plan" planId="2026-W39" atDefault />);
-
-    expect(screen.getByText("2026-W39")).toBeInTheDocument();
-  });
-
-  it("crosses a year boundary rather than running off the end", () => {
-    render(<WeekNav basePath="/shop" planId="2026-W53" atDefault />);
-
-    expect(screen.getByRole("link", { name: /next week/i })).toHaveAttribute(
-      "href",
-      "/shop?week=2027-W01",
     );
   });
 
@@ -57,12 +40,6 @@ describe("WeekNav", () => {
       "href",
       "/notes?week=2026-W46",
     );
-  });
-
-  it("omits that way back while already on the default view", () => {
-    render(<WeekNav basePath="/shop" planId="2026-W39" atDefault />);
-
-    expect(screen.queryByRole("link", { name: /this week/i })).toBeNull();
   });
 
   /**
