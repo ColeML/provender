@@ -19,10 +19,6 @@ import { recipes } from "./recipes";
 /**
  * Which meal a day-slot is for.
  *
- * Every one of v1's 7 plan rows and 61 history rows is `dinner` — lunches are leftovers, per the
- * household's own preferences. The slot is half the day key, so the values have to exist before
- * anything can use them: adding one later means re-keying the table.
- *
  * Declared in the order Postgres holds them, which is creation order rather than meal order —
  * `breakfast` was added last. Never sort on this column to get a day's reading order; use
  * `MEAL_ORDER`, which says what the order actually is.
@@ -41,7 +37,7 @@ export const plans = pgTable(
     householdId: text("household_id")
       .notNull()
       .references(() => households.id, { onDelete: "cascade" }),
-    /** The ISO week, e.g. `2026-W36` — which is exactly the Monday-to-Sunday shape v1 plans use. */
+    /** The ISO week, e.g. `2026-W36`. */
     id: text("id").notNull(),
     /**
      * Copied from Config when the plan is created rather than read live, so the number the week was
@@ -63,7 +59,7 @@ export const planDays = pgTable(
     mealSlot: mealSlot("meal_slot").notNull().default("dinner"),
     /** Per-day, not per-plan: a potluck Thursday is 27 servings while the rest of the week is 8. */
     servings: integer("servings").notNull(),
-    /** Free text, and open on purpose — v1 has `planned` and `potluck`, and invents more. */
+    /** Free text, and open on purpose: `planned`, `potluck`, and whatever the planner needs next. */
     status: text("status").notNull().default("planned"),
     /** Why the day looks the way it does: the forecast, the equipment, what the kids will eat. */
     notes: text("notes"),
@@ -71,8 +67,7 @@ export const planDays = pgTable(
     updateTime: timestamp("update_time", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    // A day-slot is the unit: one dinner per date. An unplanned day is the absence of a row, not
-    // a row with empty columns — which is what v1's seven fixed slots forced.
+    // A day-slot is the unit: one dinner per date. An unplanned day is the absence of a row.
     primaryKey({ columns: [table.householdId, table.planId, table.date, table.mealSlot] }),
     foreignKey({
       columns: [table.householdId, table.planId],

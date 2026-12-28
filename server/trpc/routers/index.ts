@@ -16,15 +16,7 @@ import {
   KrogerRejectedRequestError,
   KrogerUnavailableError,
 } from "@server/services/kroger";
-import { listHistory } from "@server/services/history";
-import {
-  deletePlanDay,
-  getPlan,
-  InvalidPlanIdError,
-  movePlanDay,
-  setPlanDay,
-} from "@server/services/plans";
-import { weekPlan } from "@server/services/week-plan";
+import { deletePlanDay, InvalidPlanIdError, movePlanDay, setPlanDay } from "@server/services/plans";
 import { listPrices } from "@server/services/prices";
 import {
   PushNotConfiguredError,
@@ -34,31 +26,14 @@ import {
   unsubscribeDevice,
   vapidPublicKey,
 } from "@server/services/push";
-import { getForecast } from "@server/services/weather";
-import {
-  addItem,
-  deleteItem,
-  estimatedTotal,
-  listItems,
-  needItem,
-  shoppingWeek,
-  updateItem,
-} from "@server/services/shopping";
-import {
-  getRecipe,
-  listIngredients,
-  listRecipes,
-  scaleRecipe,
-  updateRecipe,
-} from "@server/services/recipes";
+import { addItem, deleteItem, needItem, updateItem } from "@server/services/shopping";
+import { listRecipes, scaleRecipe, updateRecipe } from "@server/services/recipes";
 import { createShare, deleteShare } from "@server/services/shares";
 import {
   createStore,
   deleteIngredientStore,
   deleteStore,
   IngredientStoreNotFoundError,
-  listIngredientStores,
-  listStores,
   setIngredientStore,
   storeId,
   StoreExistsError,
@@ -72,97 +47,53 @@ import {
   DateOutsideWeekError,
   deleteWeekNote,
   InvalidWeekIdError,
-  listWeekNotes,
   updateWeekNote,
   WeekNoteNotFoundError,
 } from "@server/services/week-notes";
 import { TRPCError } from "@trpc/server";
-
 import { z } from "zod";
 
 import { protectedProcedure, router } from "../init";
 
-/** The caller's mistake, so a 400 or 404 rather than the 500 tRPC gives any thrown error. */
-function rejectBadNote(error: unknown): never {
-  if (error instanceof WeekNoteNotFoundError) {
-    throw new TRPCError({ code: "NOT_FOUND", message: error.message, cause: error });
-  }
+const ERROR_CODES = new Map<unknown, TRPCError["code"]>([
+  [WeekNoteNotFoundError, "NOT_FOUND"],
+  [InvalidWeekIdError, "BAD_REQUEST"],
+  [DateOutsideWeekError, "BAD_REQUEST"],
+  [BlankNoteError, "BAD_REQUEST"],
+  [InvalidPlanIdError, "BAD_REQUEST"],
+  [StoreExistsError, "CONFLICT"],
+  [StoreNotFoundError, "NOT_FOUND"],
+  [IngredientStoreNotFoundError, "NOT_FOUND"],
+  [UnknownStoreError, "BAD_REQUEST"],
+  [InvalidSettingError, "BAD_REQUEST"],
+  [PushNotConfiguredError, "PRECONDITION_FAILED"],
+  [PushSubscriptionNotFoundError, "NOT_FOUND"],
+  // The page tells these three apart: fix the deployment, fix the request, or retry.
+  [KrogerNotConfiguredError, "PRECONDITION_FAILED"],
+  [KrogerRejectedRequestError, "BAD_REQUEST"],
+  [KrogerUnavailableError, "SERVICE_UNAVAILABLE"],
+]);
 
-  if (
-    error instanceof InvalidWeekIdError ||
-    error instanceof DateOutsideWeekError ||
-    error instanceof BlankNoteError
-  ) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: error.message, cause: error });
-  }
+/**
+ * Turn an expected service error into its tRPC code rather than the 500 tRPC gives any thrown error.
+ *
+ * Attached per procedure rather than as middleware, so a procedure without it still answers and logs
+ * one of these as a 500.
+ */
+function rejectKnown(error: unknown): never {
+  const code = error instanceof Error && ERROR_CODES.get(error.constructor);
 
-  throw error;
-}
-
-/** The same mapping for a shopping item: a week that is not one, or a bad store. */
-function rejectBadItem(error: unknown): never {
-  if (error instanceof InvalidPlanIdError) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: error.message, cause: error });
-  }
-
-  return rejectBadStore(error);
-}
-
-/** The same mapping for stores: a name taken, or a store that is not there. */
-function rejectBadStore(error: unknown): never {
-  if (error instanceof StoreExistsError) {
-    throw new TRPCError({ code: "CONFLICT", message: error.message, cause: error });
-  }
-
-  if (error instanceof StoreNotFoundError || error instanceof IngredientStoreNotFoundError) {
-    throw new TRPCError({ code: "NOT_FOUND", message: error.message, cause: error });
-  }
-
-  if (error instanceof UnknownStoreError) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: error.message, cause: error });
-  }
-
-  throw error;
-}
-
-function rejectBadSetting(error: unknown): never {
-  if (error instanceof InvalidSettingError) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: error.message, cause: error });
-  }
-
-  throw error;
-}
-
-function rejectPushFailure(error: unknown): never {
-  if (error instanceof PushNotConfiguredError) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message, cause: error });
-  }
-
-  if (error instanceof PushSubscriptionNotFoundError) {
-    throw new TRPCError({ code: "NOT_FOUND", message: error.message, cause: error });
-  }
-
-  throw error;
-}
-
-/** The three cases the REST route tells apart: fix the deployment, fix the request, or retry. */
-function rejectKrogerFailure(error: unknown): never {
-  if (error instanceof KrogerNotConfiguredError) {
-    throw new TRPCError({ code: "PRECONDITION_FAILED", message: error.message, cause: error });
-  }
-
-  if (error instanceof KrogerRejectedRequestError) {
-    throw new TRPCError({ code: "BAD_REQUEST", message: error.message, cause: error });
-  }
-
-  if (error instanceof KrogerUnavailableError) {
-    throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: error.message, cause: error });
+  if (code) {
+    throw new TRPCError({ code, message: error.message, cause: error });
   }
 
   throw error;
 }
 
 const AisleSchema = z.enum(schema.ingredientCategory.enumValues);
+
+const ItemKey = z.object({ planId: z.string().min(1), itemId: z.string().min(1) });
+const RecipeKey = z.object({ recipeId: z.string().min(1) });
 
 /**
  * The application router. Every procedure the client can call is reachable from here, and its
@@ -177,12 +108,12 @@ export const appRouter = router({
     set: protectedProcedure
       .input(z.object({ key: z.string().min(1), value: z.string() }))
       .mutation(({ ctx, input }) =>
-        setConfigValue(ctx.householdId, input.key, input.value, ctx.db).catch(rejectBadSetting),
+        setConfigValue(ctx.householdId, input.key, input.value, ctx.db).catch(rejectKnown),
       ),
     setValues: protectedProcedure
       .input(z.object({ values: z.record(z.string().min(1), z.string()) }))
       .mutation(({ ctx, input }) =>
-        setConfigValues(ctx.householdId, input.values, ctx.db).catch(rejectBadSetting),
+        setConfigValues(ctx.householdId, input.values, ctx.db).catch(rejectKnown),
       ),
     delete: protectedProcedure
       .input(z.object({ key: z.string().min(1) }))
@@ -191,9 +122,7 @@ export const appRouter = router({
   kroger: router({
     findLocations: protectedProcedure
       .input(z.object({ zipCode: z.string().regex(/^\d{5}$/, "Enter a 5-digit ZIP code.") }))
-      .query(({ ctx, input }) =>
-        findLocations(ctx.householdId, { zipCode: input.zipCode }).catch(rejectKrogerFailure),
-      ),
+      .query(({ ctx, input }) => findLocations(ctx.householdId, input).catch(rejectKnown)),
   }),
   /**
    * This device's Web Push subscription. A device is named by its endpoint, and the household is
@@ -218,46 +147,13 @@ export const appRouter = router({
     sendTest: protectedProcedure
       .input(z.object({ endpoint: z.string().min(1) }))
       .mutation(({ ctx, input }) =>
-        sendTestPush(ctx.householdId, input.endpoint, ctx.db).catch(rejectPushFailure),
-      ),
-  }),
-  mealHistory: router({
-    list: protectedProcedure
-      .input(z.object({ withinDays: z.number().int().positive().optional() }).optional())
-      .query(({ ctx, input }) =>
-        listHistory(ctx.householdId, { withinDays: input?.withinDays }, ctx.db),
+        sendTestPush(ctx.householdId, input.endpoint, ctx.db).catch(rejectKnown),
       ),
   }),
   prices: router({
     list: protectedProcedure.query(({ ctx }) => listPrices(ctx.householdId, ctx.db)),
   }),
-  weather: router({
-    get: protectedProcedure
-      .input(
-        z.object({ location: z.string().optional(), days: z.number().int().optional() }).optional(),
-      )
-      .query(({ ctx, input }) => getForecast(ctx.householdId, input ?? {}, ctx.db)),
-  }),
   shoppingList: router({
-    get: protectedProcedure
-      .input(z.object({ planId: z.string().min(1) }))
-      .query(async ({ ctx, input }) => {
-        const items = await listItems(ctx.householdId, input.planId, ctx.db);
-
-        return { items, estimatedTotal: estimatedTotal(items) };
-      }),
-    /** What the /shop screen loads: the week to shop for, and its list. */
-    current: protectedProcedure.query(async ({ ctx }) => {
-      const { planId, plan } = await shoppingWeek(ctx.householdId, ctx.db);
-      const items = await listItems(ctx.householdId, planId, ctx.db);
-
-      return {
-        planId,
-        budgetTarget: plan?.budgetTarget ? Number(plan.budgetTarget) : null,
-        items,
-        estimatedTotal: estimatedTotal(items),
-      };
-    }),
     /** Something the shopper is out of, which no recipe called for. */
     addItem: protectedProcedure
       .input(
@@ -271,71 +167,32 @@ export const appRouter = router({
           storeId: z.string().min(1).nullable().optional(),
         }),
       )
-      .mutation(({ ctx, input }) =>
-        addItem(
-          ctx.householdId,
-          input.planId,
-          {
-            name: input.itemName,
-            quantity: input.quantity,
-            unit: input.unit,
-            category: input.category,
-            estCost: input.estCost,
-            storeId: input.storeId,
-          },
-          ctx.db,
-        ).catch(rejectBadItem),
+      .mutation(({ ctx, input: { planId, itemName: name, ...item } }) =>
+        addItem(ctx.householdId, planId, { name, ...item }, ctx.db).catch(rejectKnown),
       ),
     /** Only a manual item — the service refuses a plan item, which a rebuild would re-add. */
     deleteItem: protectedProcedure
-      .input(z.object({ planId: z.string().min(1), itemId: z.string().min(1) }))
+      .input(ItemKey)
       .mutation(({ ctx, input }) =>
         deleteItem(ctx.householdId, input.planId, input.itemId, ctx.db),
       ),
     /** Buy more of a manual item. A plan item gets an extra row instead, which a rebuild keeps. */
     setQuantity: protectedProcedure
-      .input(
-        z.object({
-          planId: z.string().min(1),
-          itemId: z.string().min(1),
-          quantity: z.number().positive().max(9999),
-        }),
-      )
+      .input(ItemKey.extend({ quantity: z.number().positive().max(9999) }))
       .mutation(({ ctx, input }) =>
-        updateItem(
-          ctx.householdId,
-          input.planId,
-          input.itemId,
-          { quantity: input.quantity },
-          ["quantity"],
-          ctx.db,
-        ),
+        updateItem(ctx.householdId, input.planId, input.itemId, input, ["quantity"], ctx.db),
       ),
     // The optimistic toggle the /shop screen fires on every tap.
     setPurchased: protectedProcedure
-      .input(
-        z.object({
-          planId: z.string().min(1),
-          itemId: z.string().min(1),
-          purchased: z.boolean(),
-        }),
-      )
+      .input(ItemKey.extend({ purchased: z.boolean() }))
       .mutation(({ ctx, input }) =>
-        updateItem(
-          ctx.householdId,
-          input.planId,
-          input.itemId,
-          { purchased: input.purchased },
-          ["purchased"],
-          ctx.db,
-        ),
+        updateItem(ctx.householdId, input.planId, input.itemId, input, ["purchased"], ctx.db),
       ),
     needItem: protectedProcedure
-      .input(z.object({ planId: z.string().min(1), itemId: z.string().min(1) }))
+      .input(ItemKey)
       .mutation(({ ctx, input }) => needItem(ctx.householdId, input.planId, input.itemId, ctx.db)),
   }),
   stores: router({
-    list: protectedProcedure.query(({ ctx }) => listStores(ctx.householdId, ctx.db)),
     /** The id is the name's slug, so the settings screen never asks for one. */
     create: protectedProcedure
       .input(
@@ -346,7 +203,7 @@ export const appRouter = router({
         }),
       )
       .mutation(({ ctx, input }) =>
-        createStore(ctx.householdId, storeId(input.name), input, ctx.db).catch(rejectBadStore),
+        createStore(ctx.householdId, storeId(input.name), input, ctx.db).catch(rejectKnown),
       ),
     update: protectedProcedure
       .input(
@@ -364,16 +221,15 @@ export const appRouter = router({
           .filter(([, value]) => value !== undefined)
           .map(([field]) => field);
 
-        return updateStore(ctx.householdId, id, fields, mask, ctx.db).catch(rejectBadStore);
+        return updateStore(ctx.householdId, id, fields, mask, ctx.db).catch(rejectKnown);
       }),
     remove: protectedProcedure
       .input(z.object({ storeId: z.string().min(1) }))
       .mutation(({ ctx, input }) =>
-        deleteStore(ctx.householdId, input.storeId, ctx.db).catch(rejectBadStore),
+        deleteStore(ctx.householdId, input.storeId, ctx.db).catch(rejectKnown),
       ),
   }),
   ingredientStores: router({
-    list: protectedProcedure.query(({ ctx }) => listIngredientStores(ctx.householdId, ctx.db)),
     set: protectedProcedure
       .input(
         z.object({
@@ -383,22 +239,15 @@ export const appRouter = router({
         }),
       )
       .mutation(({ ctx, input }) =>
-        setIngredientStore(ctx.householdId, input, ctx.db).catch(rejectBadStore),
+        setIngredientStore(ctx.householdId, input, ctx.db).catch(rejectKnown),
       ),
     remove: protectedProcedure
       .input(z.object({ ingredientId: z.string().min(1) }))
       .mutation(({ ctx, input }) =>
-        deleteIngredientStore(ctx.householdId, input.ingredientId, ctx.db).catch(rejectBadStore),
+        deleteIngredientStore(ctx.householdId, input.ingredientId, ctx.db).catch(rejectKnown),
       ),
   }),
   plans: router({
-    get: protectedProcedure
-      .input(z.object({ planId: z.string().min(1) }))
-      .query(({ ctx, input }) => getPlan(ctx.householdId, input.planId, ctx.db)),
-    /** What the /plan page loads: seven dates with their recipes named and priced. */
-    week: protectedProcedure
-      .input(z.object({ planId: z.string().min(1) }))
-      .query(({ ctx, input }) => weekPlan(ctx.householdId, input.planId, ctx.db)),
     setDay: protectedProcedure
       .input(
         z.object({
@@ -412,11 +261,9 @@ export const appRouter = router({
           extras: z.array(z.string().min(1)).optional(),
         }),
       )
-      .mutation(({ ctx, input }) => {
-        const { planId, date, ...day } = input;
-
-        return setPlanDay(ctx.householdId, planId, date, "dinner", day, ctx.db);
-      }),
+      .mutation(({ ctx, input: { planId, date, ...day } }) =>
+        setPlanDay(ctx.householdId, planId, date, "dinner", day, ctx.db),
+      ),
     clearDay: protectedProcedure
       .input(z.object({ planId: z.string().min(1), date: z.string().min(1) }))
       .mutation(({ ctx, input }) =>
@@ -438,11 +285,6 @@ export const appRouter = router({
       .mutation(({ ctx, input }) => createDayShare(ctx.householdId, input.date, ctx.db)),
   }),
   weekNotes: router({
-    list: protectedProcedure
-      .input(z.object({ weekId: z.string().min(1) }))
-      .query(({ ctx, input }) =>
-        listWeekNotes(ctx.householdId, input.weekId, ctx.db).catch(rejectBadNote),
-      ),
     add: protectedProcedure
       .input(
         z.object({
@@ -451,11 +293,9 @@ export const appRouter = router({
           body: z.string(),
         }),
       )
-      .mutation(({ ctx, input }) => {
-        const { weekId, ...note } = input;
-
-        return addWeekNote(ctx.householdId, weekId, note, ctx.db).catch(rejectBadNote);
-      }),
+      .mutation(({ ctx, input: { weekId, ...note } }) =>
+        addWeekNote(ctx.householdId, weekId, note, ctx.db).catch(rejectKnown),
+      ),
     update: protectedProcedure
       .input(
         z.object({
@@ -465,34 +305,23 @@ export const appRouter = router({
           body: z.string().optional(),
         }),
       )
-      .mutation(({ ctx, input }) => {
-        const { weekId, noteId, ...update } = input;
-
-        return updateWeekNote(ctx.householdId, weekId, noteId, update, ctx.db).catch(rejectBadNote);
-      }),
+      .mutation(({ ctx, input: { weekId, noteId, ...update } }) =>
+        updateWeekNote(ctx.householdId, weekId, noteId, update, ctx.db).catch(rejectKnown),
+      ),
     remove: protectedProcedure
       .input(z.object({ weekId: z.string().min(1), noteId: z.string().min(1) }))
       .mutation(({ ctx, input }) =>
-        deleteWeekNote(ctx.householdId, input.weekId, input.noteId, ctx.db).catch(rejectBadNote),
+        deleteWeekNote(ctx.householdId, input.weekId, input.noteId, ctx.db).catch(rejectKnown),
       ),
   }),
   recipes: router({
     list: protectedProcedure
       .input(z.object({ pageSize: z.number().int().positive().max(200).optional() }).optional())
-      .query(({ ctx, input }) =>
-        listRecipes(ctx.householdId, { pageSize: input?.pageSize }, ctx.db),
-      ),
-    get: protectedProcedure
-      .input(z.object({ recipeId: z.string().min(1) }))
-      .query(({ ctx, input }) => getRecipe(ctx.householdId, input.recipeId, ctx.db)),
-    ingredients: protectedProcedure
-      .input(z.object({ recipeId: z.string().min(1) }))
-      .query(({ ctx, input }) => listIngredients(ctx.householdId, input.recipeId, ctx.db)),
+      .query(({ ctx, input }) => listRecipes(ctx.householdId, input, ctx.db)),
     /** The cook view's scale control. Writes nothing — the stored recipe keeps its servings. */
     scale: protectedProcedure
       .input(
-        z.object({
-          recipeId: z.string().min(1),
+        RecipeKey.extend({
           // Halves, not whole servings only: the cook view offers ½×, so a 5-serving recipe halves
           // to 2.5.
           targetServings: z.number().multipleOf(0.5).positive().max(500),
@@ -502,51 +331,25 @@ export const appRouter = router({
         scaleRecipe(ctx.householdId, input.recipeId, input.targetServings, ctx.db),
       ),
     setRating: protectedProcedure
-      .input(
-        z.object({
-          recipeId: z.string().min(1),
-          rating: z.number().int().min(1).max(5).nullable(),
-        }),
-      )
+      .input(RecipeKey.extend({ rating: z.number().int().min(1).max(5).nullable() }))
       .mutation(({ ctx, input }) =>
-        updateRecipe(
-          ctx.householdId,
-          input.recipeId,
-          ["rating"],
-          { rating: input.rating },
-          undefined,
-          ctx.db,
-        ),
+        updateRecipe(ctx.householdId, input.recipeId, ["rating"], input, undefined, ctx.db),
       ),
     setNotes: protectedProcedure
-      .input(z.object({ recipeId: z.string().min(1), notes: z.array(z.string()) }))
+      .input(RecipeKey.extend({ notes: z.array(z.string()) }))
       .mutation(({ ctx, input }) =>
-        updateRecipe(
-          ctx.householdId,
-          input.recipeId,
-          ["notes"],
-          { notes: input.notes },
-          undefined,
-          ctx.db,
-        ),
+        updateRecipe(ctx.householdId, input.recipeId, ["notes"], input, undefined, ctx.db),
       ),
     setPrepAhead: protectedProcedure
-      .input(z.object({ recipeId: z.string().min(1), prepAhead: z.array(z.string()) }))
+      .input(RecipeKey.extend({ prepAhead: z.array(z.string()) }))
       .mutation(({ ctx, input }) =>
-        updateRecipe(
-          ctx.householdId,
-          input.recipeId,
-          ["prepAhead"],
-          { prepAhead: input.prepAhead },
-          undefined,
-          ctx.db,
-        ),
+        updateRecipe(ctx.householdId, input.recipeId, ["prepAhead"], input, undefined, ctx.db),
       ),
     share: protectedProcedure
-      .input(z.object({ recipeId: z.string().min(1) }))
+      .input(RecipeKey)
       .mutation(({ ctx, input }) => createShare(ctx.householdId, input.recipeId, ctx.db)),
     revokeShare: protectedProcedure
-      .input(z.object({ recipeId: z.string().min(1), token: z.string().min(1) }))
+      .input(RecipeKey.extend({ token: z.string().min(1) }))
       .mutation(({ ctx, input }) =>
         deleteShare(ctx.householdId, input.recipeId, input.token, ctx.db),
       ),

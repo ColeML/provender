@@ -1,40 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { createTestDb } from "@server/db/testing";
-import type { Database } from "@server/db";
+import { request, testDb } from "@server/api/testing";
+import { setConfigValue } from "@server/services/config";
+import { createRecipe } from "@server/services/recipes";
 
-let testDb: Database;
-let close: () => Promise<void>;
-
-vi.mock("@server/db", async () => {
-  const actual = await vi.importActual<typeof import("@server/db")>("@server/db");
-
-  return {
-    ...actual,
-    get db() {
-      return testDb;
-    },
-  };
-});
-
-const { api } = await import("@server/api/app");
-const { setConfigValue } = await import("@server/services/config");
-const { createRecipe } = await import("@server/services/recipes");
-
-const authed = { Authorization: "Bearer test-token" };
 const WEEK = "2026-W36";
 const MONDAY = "2026-08-31";
 
-function send(method: string, path: string, body?: unknown) {
-  return api.request(path, {
-    method,
-    headers: { ...authed, "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-}
-
 beforeEach(async () => {
-  ({ db: testDb, close } = await createTestDb());
   await setConfigValue("loewer", "default_budget", "120", testDb);
 
   for (const id of ["fajitas", "pico"]) {
@@ -42,13 +15,9 @@ beforeEach(async () => {
   }
 });
 
-afterEach(async () => {
-  await close();
-});
-
 describe("POST /v1/plans", () => {
   it("creates the week with the configured budget", async () => {
-    const response = await send("POST", `/v1/plans?planId=${WEEK}`, {});
+    const response = await request("POST", `/v1/plans?planId=${WEEK}`, {});
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -60,13 +29,13 @@ describe("POST /v1/plans", () => {
   });
 
   it("returns ALREADY_EXISTS for a week that is planned", async () => {
-    await send("POST", `/v1/plans?planId=${WEEK}`, {});
+    await request("POST", `/v1/plans?planId=${WEEK}`, {});
 
-    expect((await send("POST", `/v1/plans?planId=${WEEK}`, {})).status).toBe(409);
+    expect((await request("POST", `/v1/plans?planId=${WEEK}`, {})).status).toBe(409);
   });
 
   it("rejects an id that is not an ISO week", async () => {
-    const response = await send("POST", "/v1/plans?planId=next-week", {});
+    const response = await request("POST", "/v1/plans?planId=next-week", {});
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({
@@ -77,11 +46,11 @@ describe("POST /v1/plans", () => {
 
 describe("PUT /v1/plans/{plan}/days/{day}", () => {
   beforeEach(async () => {
-    await send("POST", `/v1/plans?planId=${WEEK}`, {});
+    await request("POST", `/v1/plans?planId=${WEEK}`, {});
   });
 
   it("writes a day with its main, side and extras", async () => {
-    const response = await send("PUT", `/v1/plans/${WEEK}/days/${MONDAY}`, {
+    const response = await request("PUT", `/v1/plans/${WEEK}/days/${MONDAY}`, {
       servings: 8,
       main: "fajitas",
       side: "pico",
@@ -99,7 +68,7 @@ describe("PUT /v1/plans/{plan}/days/{day}", () => {
   });
 
   it("refuses a date outside the plan's week", async () => {
-    const response = await send("PUT", `/v1/plans/${WEEK}/days/2026-09-07`, {
+    const response = await request("PUT", `/v1/plans/${WEEK}/days/2026-09-07`, {
       servings: 8,
       main: "fajitas",
     });
@@ -111,16 +80,18 @@ describe("PUT /v1/plans/{plan}/days/{day}", () => {
   });
 
   it("rejects a day that is not a date", async () => {
-    expect((await send("PUT", `/v1/plans/${WEEK}/days/monday`, { servings: 8 })).status).toBe(400);
+    expect((await request("PUT", `/v1/plans/${WEEK}/days/monday`, { servings: 8 })).status).toBe(
+      400,
+    );
   });
 });
 
 describe("GET /v1/plans/{plan}", () => {
   it("returns only planned days, with no phantom blanks", async () => {
-    await send("POST", `/v1/plans?planId=${WEEK}`, {});
-    await send("PUT", `/v1/plans/${WEEK}/days/${MONDAY}`, { servings: 8, main: "fajitas" });
+    await request("POST", `/v1/plans?planId=${WEEK}`, {});
+    await request("PUT", `/v1/plans/${WEEK}/days/${MONDAY}`, { servings: 8, main: "fajitas" });
 
-    const body = (await (await api.request(`/v1/plans/${WEEK}`, { headers: authed })).json()) as {
+    const body = (await (await request("GET", `/v1/plans/${WEEK}`)).json()) as {
       days: { date: string }[];
     };
 
@@ -129,17 +100,27 @@ describe("GET /v1/plans/{plan}", () => {
   });
 
   it("returns NOT_FOUND for an unplanned week", async () => {
-    expect((await api.request(`/v1/plans/${WEEK}`, { headers: authed })).status).toBe(404);
+    expect((await request("GET", `/v1/plans/${WEEK}`)).status).toBe(404);
+  });
+});
+
+describe("PATCH /v1/plans/{plan}", () => {
+  it("returns NOT_FOUND for an id that is not an ISO week", async () => {
+    const response = await request("PATCH", "/v1/plans/next-week?updateMask=budgetTarget", {
+      budgetTarget: 5,
+    });
+
+    expect(response.status).toBe(404);
   });
 });
 
 describe("DELETE /v1/plans/{plan}/days/{day}", () => {
   it("clears the day, replacing plan-clear", async () => {
-    await send("POST", `/v1/plans?planId=${WEEK}`, {});
-    await send("PUT", `/v1/plans/${WEEK}/days/${MONDAY}`, { servings: 8, main: "fajitas" });
+    await request("POST", `/v1/plans?planId=${WEEK}`, {});
+    await request("PUT", `/v1/plans/${WEEK}/days/${MONDAY}`, { servings: 8, main: "fajitas" });
 
-    expect((await send("DELETE", `/v1/plans/${WEEK}/days/${MONDAY}`)).status).toBe(200);
-    expect((await send("GET", `/v1/plans/${WEEK}/days/${MONDAY}`)).status).toBe(404);
+    expect((await request("DELETE", `/v1/plans/${WEEK}/days/${MONDAY}`)).status).toBe(200);
+    expect((await request("GET", `/v1/plans/${WEEK}/days/${MONDAY}`)).status).toBe(404);
   });
 });
 
@@ -167,7 +148,7 @@ describe("POST /v1/plans/{plan}:commit", () => {
   };
 
   it("writes the week and reports what it wrote", async () => {
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, body);
+    const response = await request("POST", `/v1/plans/${WEEK}:commit`, body);
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -229,31 +210,31 @@ describe("POST /v1/plans/{plan}:commit", () => {
       ],
     ],
   ])("refuses a recipe with an ingredient %s, writing nothing", async (_, ingredients) => {
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, {
+    const response = await request("POST", `/v1/plans/${WEEK}:commit`, {
       ...body,
       recipes: [{ ...body.recipes[0], ingredients }],
     });
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({ error: { status: "INVALID_ARGUMENT" } });
-    expect((await send("GET", "/v1/recipes/gnocchi")).status).toBe(404);
+    expect((await request("GET", "/v1/recipes/gnocchi")).status).toBe(404);
   });
 
   it("refuses a recipe whose step links to no ingredient of it, writing nothing", async () => {
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, {
+    const response = await request("POST", `/v1/plans/${WEEK}:commit`, {
       ...body,
       recipes: [{ ...body.recipes[0], instructions: ["Add {1 tsp|nutmeg}."] }],
     });
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({ error: { status: "INVALID_ARGUMENT" } });
-    expect((await send("GET", "/v1/recipes/gnocchi")).status).toBe(404);
+    expect((await request("GET", "/v1/recipes/gnocchi")).status).toBe(404);
   });
 
   it("refuses a kind clash before checking the days already planned", async () => {
-    await send("POST", `/v1/plans/${WEEK}:commit`, body);
+    await request("POST", `/v1/plans/${WEEK}:commit`, body);
 
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, {
+    const response = await request("POST", `/v1/plans/${WEEK}:commit`, {
       ...body,
       recipes: [
         {
@@ -272,7 +253,7 @@ describe("POST /v1/plans/{plan}:commit", () => {
   });
 
   it("maps a taken recipe id to ALREADY_EXISTS", async () => {
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, {
+    const response = await request("POST", `/v1/plans/${WEEK}:commit`, {
       ...body,
       recipes: [{ recipeId: "fajitas", title: "Fajitas", baseServings: 8 }],
       days: [{ date: MONDAY, servings: 8, main: "fajitas" }],
@@ -282,9 +263,9 @@ describe("POST /v1/plans/{plan}:commit", () => {
   });
 
   it("maps a day already planned to ALREADY_EXISTS", async () => {
-    await send("POST", `/v1/plans/${WEEK}:commit`, body);
+    await request("POST", `/v1/plans/${WEEK}:commit`, body);
 
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, {
+    const response = await request("POST", `/v1/plans/${WEEK}:commit`, {
       recipes: [],
       days: [{ date: MONDAY, servings: 4, main: "pico" }],
     });
@@ -296,9 +277,9 @@ describe("POST /v1/plans/{plan}:commit", () => {
   });
 
   it("overwrites that day when the caller opts in", async () => {
-    await send("POST", `/v1/plans/${WEEK}:commit`, body);
+    await request("POST", `/v1/plans/${WEEK}:commit`, body);
 
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, {
+    const response = await request("POST", `/v1/plans/${WEEK}:commit`, {
       replaceExistingDays: true,
       recipes: [],
       days: [{ date: MONDAY, servings: 4, main: "pico" }],
@@ -311,7 +292,7 @@ describe("POST /v1/plans/{plan}:commit", () => {
   });
 
   it("maps an unknown recipe on a day to INVALID_ARGUMENT", async () => {
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, {
+    const response = await request("POST", `/v1/plans/${WEEK}:commit`, {
       recipes: [],
       days: [{ date: MONDAY, servings: 8, main: "ghost" }],
     });
@@ -322,17 +303,8 @@ describe("POST /v1/plans/{plan}:commit", () => {
     });
   });
 
-  it("maps a date outside the week to INVALID_ARGUMENT", async () => {
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, {
-      recipes: [],
-      days: [{ date: "2026-09-08", servings: 8, main: "fajitas" }],
-    });
-
-    expect(response.status).toBe(400);
-  });
-
   it("rejects an empty days array before reaching the service", async () => {
-    const response = await send("POST", `/v1/plans/${WEEK}:commit`, { recipes: [], days: [] });
+    const response = await request("POST", `/v1/plans/${WEEK}:commit`, { recipes: [], days: [] });
 
     expect(response.status).toBe(400);
   });

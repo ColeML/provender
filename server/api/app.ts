@@ -11,7 +11,7 @@ import { weekNotesRoutes } from "@server/api/routes/week-notes";
 import { weatherRoutes } from "@server/api/routes/weather";
 import { recipesRoutes } from "@server/api/routes/recipes";
 import { sharesRoutes } from "@server/api/routes/shares";
-import { causeField, logError } from "@server/lib/log";
+import { jsonBody, ok } from "@server/api/schemas";
 import {
   deleteConfigValue,
   getConfig,
@@ -21,25 +21,12 @@ import {
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { PatternRouter } from "hono/router/pattern-router";
 
-import { HTTPException } from "hono/http-exception";
-
-import { apiError, type ApiStatus, validationError } from "./errors";
+import { apiError, badRequest, validationError } from "./errors";
+import { onError } from "./on-error";
 
 const ConfigSchema = z
   .record(z.string(), z.string())
   .openapi("Config", { example: { people: "4", default_budget: "120" } });
-
-const getConfigRoute = createRoute({
-  method: "get",
-  path: "/config",
-  summary: "Get household settings",
-  responses: {
-    200: {
-      description: "The household settings, as a flat key/value object",
-      content: { "application/json": { schema: ConfigSchema } },
-    },
-  },
-});
 
 /**
  * The REST API.
@@ -88,7 +75,15 @@ api.doc("/openapi.json", {
 
 api.use("/*", requireBearerToken);
 
-api.openapi(getConfigRoute, async (c) => c.json(await getConfig(c.get("householdId")), 200));
+api.openapi(
+  createRoute({
+    method: "get",
+    path: "/config",
+    summary: "Get household settings",
+    responses: { 200: ok("The household settings, as a flat key/value object", ConfigSchema) },
+  }),
+  async (c) => c.json(await getConfig(c.get("householdId")), 200),
+);
 
 /**
  * Settings are written a key at a time, and the whole object is never replaced.
@@ -103,21 +98,14 @@ api.openapi(
     path: "/config",
     summary: "Set household settings, a key at a time",
     request: {
-      body: {
-        content: {
-          "application/json": {
-            schema: z
-              .object({ values: z.record(z.string().min(1), z.string()) })
-              .openapi("ConfigPatch", { example: { values: { people: "4" } } }),
-          },
-        },
-      },
+      body: jsonBody(
+        z
+          .object({ values: z.record(z.string().min(1), z.string()) })
+          .openapi("ConfigPatch", { example: { values: { people: "4" } } }),
+      ),
     },
     responses: {
-      200: {
-        description: "The settings after the change",
-        content: { "application/json": { schema: ConfigSchema } },
-      },
+      200: ok("The settings after the change", ConfigSchema),
       400: {
         description:
           "A known setting has a value of the wrong kind; nothing was written. The detail names " +
@@ -133,11 +121,8 @@ api.openapi(
       await setConfigValues(householdId, values);
     } catch (error) {
       if (error instanceof InvalidSettingError) {
-        return apiError(c, "INVALID_ARGUMENT", error.message, [
-          {
-            "@type": "type.googleapis.com/google.rpc.BadRequest",
-            fieldViolations: [{ field: `values.${error.key}`, description: error.message }],
-          },
+        return badRequest(c, error.message, [
+          { field: `values.${error.key}`, description: error.message },
         ]);
       }
 
@@ -159,9 +144,7 @@ api.openapi(
     request: {
       params: z.object({ key: z.string().min(1).openapi({ example: "no_repeat_days" }) }),
     },
-    responses: {
-      200: { description: "Cleared", content: { "application/json": { schema: z.object({}) } } },
-    },
+    responses: { 200: ok("Cleared", z.object({})) },
   }),
   async (c) => {
     await deleteConfigValue(c.get("householdId"), c.req.valid("param").key);
@@ -189,36 +172,4 @@ api.route("/", weekNotesRoutes);
 // not follow AIP-193.
 api.notFound((c) => apiError(c, "NOT_FOUND", `Unknown path: ${new URL(c.req.url).pathname}`));
 
-/**
- * Which AIP-193 status a Hono `HTTPException` carries.
- *
- * Hono raises one for failures that never reach a handler: a body that is not JSON is a 400 from
- * the validator, a wrong `content-type` a 415 from the media-type gate. Any 4xx not listed here
- * becomes INVALID_ARGUMENT, which is what Google's own JSON APIs return for a malformed request.
- */
-const HTTP_EXCEPTION_STATUSES: Record<number, ApiStatus> = {
-  401: "UNAUTHENTICATED",
-  403: "PERMISSION_DENIED",
-  404: "NOT_FOUND",
-  409: "ALREADY_EXISTS",
-  503: "UNAVAILABLE",
-};
-
-api.onError((error, c) => {
-  // A 4xx is the caller's to fix, so it is neither INTERNAL nor worth a stack trace in the log.
-  // Reporting one as INTERNAL tells the caller to retry a request that will never succeed.
-  if (error instanceof HTTPException && error.status < 500) {
-    return apiError(c, HTTP_EXCEPTION_STATUSES[error.status] ?? "INVALID_ARGUMENT", error.message);
-  }
-
-  logError("api.unhandled_error", {
-    method: c.req.method,
-    path: c.req.path,
-    message: error.message,
-    stack: error.stack ?? "",
-    // Hono wraps a thrown non-Error in an Error with no message, so only `cause` says what failed.
-    ...causeField(error.cause),
-  });
-
-  return apiError(c, "INTERNAL", "Something went wrong");
-});
+api.onError(onError);

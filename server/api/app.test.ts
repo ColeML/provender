@@ -1,54 +1,19 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createTestDb } from "@server/db/testing";
-import type { Database } from "@server/db";
-
-let testDb: Database;
-let close: () => Promise<void>;
-
-vi.mock("@server/db", async () => {
-  const actual = await vi.importActual<typeof import("@server/db")>("@server/db");
-
-  return {
-    ...actual,
-    get db() {
-      return testDb;
-    },
-  };
-});
-
-const { db } = await import("@server/db");
-const { api } = await import("./app");
-const { appRouter } = await import("@server/trpc/routers");
-const { createCallerFactory } = await import("@server/trpc/init");
-const { setConfigValue } = await import("@server/services/config");
-
-/** The token vitest.config.mts puts in the environment. */
-const authed = { headers: { Authorization: "Bearer test-token" } };
+import { api, authed, request, testDb } from "@server/api/testing";
+import { setConfigValue } from "@server/services/config";
+import { callerFor, signedOutCaller } from "@server/trpc/testing";
 
 const householdId = "loewer";
 
-/**
- * A signed-in context, as `createContext` builds one after `auth()` resolves.
- *
- * No `user.id`: `authorize()` returns one, but Auth.js's default session callback copies only
- * name/email/image off the token, so a real session never carries it.
- */
-const session = { user: { name: "Household" }, expires: "2099-01-01" };
-
 beforeEach(async () => {
-  ({ db: testDb, close } = await createTestDb());
   await setConfigValue(householdId, "people", "4", testDb);
   await setConfigValue(householdId, "default_budget", "120", testDb);
 });
 
-afterEach(async () => {
-  await close();
-});
-
 describe("GET /v1/config", () => {
   it("returns the settings as a flat object", async () => {
-    const response = await api.request("/v1/config", authed);
+    const response = await request("GET", "/v1/config");
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ people: "4", default_budget: "120" });
@@ -57,11 +22,7 @@ describe("GET /v1/config", () => {
 
 describe("PATCH /v1/config", () => {
   function patch(values: Record<string, string>) {
-    return api.request("/v1/config", {
-      method: "PATCH",
-      headers: { ...authed.headers, "content-type": "application/json" },
-      body: JSON.stringify({ values }),
-    });
+    return request("PATCH", "/v1/config", { values });
   }
 
   it("answers 400 INVALID_ARGUMENT for a bad count, and writes nothing", async () => {
@@ -71,7 +32,7 @@ describe("PATCH /v1/config", () => {
     await expect(response.json()).resolves.toMatchObject({
       error: { status: "INVALID_ARGUMENT", message: expect.stringContaining("Servings per meal") },
     });
-    await expect((await api.request("/v1/config", authed)).json()).resolves.toEqual({
+    await expect((await request("GET", "/v1/config")).json()).resolves.toEqual({
       people: "4",
       default_budget: "120",
     });
@@ -81,7 +42,7 @@ describe("PATCH /v1/config", () => {
     const response = await patch({ timezone: "America/New_York" });
 
     expect(response.status).toBe(200);
-    await expect((await api.request("/v1/config", authed)).json()).resolves.toMatchObject({
+    await expect((await request("GET", "/v1/config")).json()).resolves.toMatchObject({
       timezone: "America/New_York",
     });
   });
@@ -102,7 +63,7 @@ describe("PATCH /v1/config", () => {
         ],
       },
     });
-    await expect((await api.request("/v1/config", authed)).json()).resolves.toEqual({
+    await expect((await request("GET", "/v1/config")).json()).resolves.toEqual({
       people: "4",
       default_budget: "120",
     });
@@ -118,36 +79,34 @@ describe("PATCH /v1/config", () => {
 
 describe("DELETE /v1/config/{key}", () => {
   it("clears the key, and GET no longer returns it", async () => {
-    const response = await api.request("/v1/config/default_budget", {
-      method: "DELETE",
-      ...authed,
-    });
+    const response = await request("DELETE", "/v1/config/default_budget");
 
     expect(response.status).toBe(200);
-    await expect((await api.request("/v1/config", authed)).json()).resolves.toEqual({
+    await expect((await request("GET", "/v1/config")).json()).resolves.toEqual({
       people: "4",
     });
   });
 
   it("answers 200 for a key that is not set", async () => {
-    const response = await api.request("/v1/config/stores", { method: "DELETE", ...authed });
+    const response = await request("DELETE", "/v1/config/stores");
 
     expect(response.status).toBe(200);
   });
 });
 
 describe("config.set", () => {
-  const caller = () => createCallerFactory(appRouter)({ db, session, householdId });
-
   it("writes the one key it is given", async () => {
-    await caller().config.set({ key: "people", value: "6" });
+    await callerFor(testDb).config.set({ key: "people", value: "6" });
 
-    await expect(caller().config.get()).resolves.toEqual({ people: "6", default_budget: "120" });
+    await expect(callerFor(testDb).config.get()).resolves.toEqual({
+      people: "6",
+      default_budget: "120",
+    });
   });
 
   it("refuses a bad money value as BAD_REQUEST with the service's message", async () => {
     await expect(
-      caller().config.set({ key: "default_budget", value: "$90" }),
+      callerFor(testDb).config.set({ key: "default_budget", value: "$90" }),
     ).rejects.toMatchObject({
       code: "BAD_REQUEST",
       message: expect.stringContaining("Weekly budget"),
@@ -157,7 +116,7 @@ describe("config.set", () => {
 
 describe("config.delete", () => {
   it("clears the one key it is given", async () => {
-    const caller = createCallerFactory(appRouter)({ db, session, householdId });
+    const caller = callerFor(testDb);
 
     await caller.config.delete({ key: "people" });
 
@@ -171,10 +130,10 @@ describe("the two transports", () => {
    * that is only safe while neither of them decides anything — both delegate to the same service.
    */
   it("return the same thing for the same resource", async () => {
-    const caller = createCallerFactory(appRouter)({ db, session, householdId });
+    const caller = callerFor(testDb);
 
     const [restResponse, viaTrpc] = await Promise.all([
-      api.request("/v1/config", authed),
+      request("GET", "/v1/config"),
       caller.config.get(),
     ]);
     const viaRest = await restResponse.json();
@@ -183,7 +142,7 @@ describe("the two transports", () => {
   });
 
   it("both refuse an unauthenticated caller", async () => {
-    const caller = createCallerFactory(appRouter)({ db, session: null, householdId: null });
+    const caller = signedOutCaller(testDb);
 
     const response = await api.request("/v1/config");
 
@@ -194,7 +153,7 @@ describe("the two transports", () => {
 
 describe("unknown paths", () => {
   it("use the AIP-193 error shape rather than Hono's plain-text 404", async () => {
-    const response = await api.request("/v1/nope", authed);
+    const response = await request("GET", "/v1/nope");
 
     expect(response.status).toBe(404);
     await expect(response.json()).resolves.toEqual({
@@ -245,10 +204,8 @@ describe("a custom method on a resource", () => {
    * and nothing else, silently.
    */
   it("binds the path parameter that precedes the colon", async () => {
-    const response = await api.request("/v1/recipes/no-such-recipe:scale", {
-      method: "POST",
-      headers: { ...authed.headers, "content-type": "application/json" },
-      body: JSON.stringify({ targetServings: 8 }),
+    const response = await request("POST", "/v1/recipes/no-such-recipe:scale", {
+      targetServings: 8,
     });
 
     // 404 with the id in the message proves the parameter bound and the lookup ran. A 400 would
@@ -323,7 +280,7 @@ describe("a body that is not JSON", () => {
   it("is the caller's error, not the server's", async () => {
     const response = await api.request("/v1/units:convert", {
       method: "POST",
-      headers: { ...authed.headers, "content-type": "application/json" },
+      headers: { ...authed, "content-type": "application/json" },
       body: '{"quantity":24,"from":"tbsp","to":',
     });
 
@@ -339,7 +296,7 @@ describe("a content-type the endpoint does not accept", () => {
   it("is the caller's error too", async () => {
     const response = await api.request("/v1/units:convert", {
       method: "POST",
-      headers: { ...authed.headers, "content-type": "text/plain" },
+      headers: { ...authed, "content-type": "text/plain" },
       body: "24 tbsp in cups",
     });
 
@@ -358,7 +315,7 @@ describe("a failure that is not an Error", () => {
       throw { type: "error", message: "connection refused" };
     });
 
-    const response = await api.request("/v1/config", authed);
+    const response = await request("GET", "/v1/config");
 
     expect(response.status).toBe(500);
     expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toMatchObject({

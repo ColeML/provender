@@ -1,27 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createTestDb } from "@server/db/testing";
-import type { Database } from "@server/db";
-
-let testDb: Database;
-let close: () => Promise<void>;
-
-vi.mock("@server/db", async () => {
-  const actual = await vi.importActual<typeof import("@server/db")>("@server/db");
-
-  return {
-    ...actual,
-    get db() {
-      return testDb;
-    },
-  };
-});
-
-const { api } = await import("@server/api/app");
-const { clearTokenCache } = await import("@server/services/kroger");
-const { setConfigValue } = await import("@server/services/config");
-
-const authed = { headers: { Authorization: "Bearer test-token" } };
+import { request, testDb } from "@server/api/testing";
+import { clearTokenCache } from "@server/services/kroger";
+import { setConfigValue } from "@server/services/config";
 
 const TOKEN = { access_token: "tok", expires_in: 1800 };
 
@@ -48,7 +29,6 @@ function mockFetch(...responses: unknown[]) {
 }
 
 beforeEach(async () => {
-  ({ db: testDb, close } = await createTestDb());
   clearTokenCache();
 });
 
@@ -56,7 +36,6 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   clearTokenCache();
-  await close();
 });
 
 describe("GET /v1/kroger/prices", () => {
@@ -65,9 +44,9 @@ describe("GET /v1/kroger/prices", () => {
     vi.stubEnv("KROGER_CLIENT_SECRET", "secret");
     mockFetch(TOKEN, PRODUCTS);
 
-    const response = await api.request(
+    const response = await request(
+      "GET",
       "/v1/kroger/prices?term=chicken+breast&locationId=01400943",
-      authed,
     );
 
     expect(response.status).toBe(200);
@@ -91,7 +70,7 @@ describe("GET /v1/kroger/prices", () => {
     vi.stubEnv("KROGER_CLIENT_ID", "");
     vi.stubEnv("KROGER_CLIENT_SECRET", "");
 
-    const response = await api.request("/v1/kroger/prices?term=ground+beef", authed);
+    const response = await request("GET", "/v1/kroger/prices?term=ground+beef");
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({
@@ -103,7 +82,7 @@ describe("GET /v1/kroger/prices", () => {
     vi.stubEnv("KROGER_CLIENT_ID", "client");
     vi.stubEnv("KROGER_CLIENT_SECRET", "secret");
 
-    const response = await api.request("/v1/kroger/prices?term=ground+beef", authed);
+    const response = await request("GET", "/v1/kroger/prices?term=ground+beef");
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({
@@ -120,7 +99,7 @@ describe("GET /v1/kroger/prices", () => {
     vi.stubEnv("KROGER_CLIENT_SECRET", "secret");
     mockFetch(TOKEN, PRODUCTS);
 
-    const response = await api.request("/v1/kroger/prices?term=ground+beef", authed);
+    const response = await request("GET", "/v1/kroger/prices?term=ground+beef");
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({ locationId: "01400943" });
@@ -136,7 +115,7 @@ describe("GET /v1/kroger/locations", () => {
       vi.fn().mockResolvedValue({ ok: false, status: 503, json: async () => ({}) }),
     );
 
-    const response = await api.request("/v1/kroger/locations?zipCode=67206", authed);
+    const response = await request("GET", "/v1/kroger/locations?zipCode=67206");
 
     expect(response.status).toBe(503);
     await expect(response.json()).resolves.toMatchObject({ error: { status: "UNAVAILABLE" } });
@@ -151,7 +130,7 @@ describe("GET /v1/kroger/locations", () => {
     fetchMock.mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({}) });
     vi.stubGlobal("fetch", fetchMock);
 
-    const response = await api.request("/v1/kroger/locations?zipCode=00000", authed);
+    const response = await request("GET", "/v1/kroger/locations?zipCode=00000");
 
     // 503 would tell the agent to retry a request that will fail the same way every time.
     expect(response.status).toBe(400);
@@ -161,7 +140,7 @@ describe("GET /v1/kroger/locations", () => {
   });
 
   it("requires a zip", async () => {
-    const response = await api.request("/v1/kroger/locations", authed);
+    const response = await request("GET", "/v1/kroger/locations");
 
     expect(response.status).toBe(400);
     await expect(response.json()).resolves.toMatchObject({

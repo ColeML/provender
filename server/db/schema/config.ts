@@ -5,9 +5,8 @@ import { households } from "./households";
 /**
  * Household settings, as key/value pairs.
  *
- * Key/value rather than one column per setting because the set of keys is open — v1 grew
- * `no_repeat_days`, `pantry_staples`, and `render_dir` over time without a migration each, and
- * that property is worth keeping.
+ * Key/value rather than one column per setting because the set of keys is open, so a new setting
+ * needs no migration.
  */
 export const config = pgTable(
   "config",

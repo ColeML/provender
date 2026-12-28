@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { schema, type Database } from "@server/db";
 import { createTestDb } from "@server/db/testing";
 
-import { createCallerFactory } from "../init";
-import { appRouter } from "./index";
+import { callerFor, signedOutCaller } from "../testing";
 
 let db: Database;
 let close: () => Promise<void>;
@@ -14,15 +13,9 @@ const PHONE = {
   keys: { p256dh: "phone-key", auth: "phone-auth" },
 };
 
-function caller(householdId = "loewer") {
-  return createCallerFactory(appRouter)({
-    db,
-    session: { user: { name: householdId }, expires: "2099-01-01T00:00:00.000Z" },
-    householdId,
-  });
+function caller(householdId?: string) {
+  return callerFor(db, householdId);
 }
-
-const signedOut = () => createCallerFactory(appRouter)({ db, session: null, householdId: null });
 
 beforeEach(async () => {
   ({ db, close } = await createTestDb());
@@ -39,10 +32,10 @@ afterEach(async () => {
 
 describe("push", () => {
   it.each([
-    ["vapidPublicKey", () => signedOut().push.vapidPublicKey()],
-    ["subscribe", () => signedOut().push.subscribe(PHONE)],
-    ["unsubscribe", () => signedOut().push.unsubscribe({ endpoint: PHONE.endpoint })],
-    ["sendTest", () => signedOut().push.sendTest({ endpoint: PHONE.endpoint })],
+    ["vapidPublicKey", () => signedOutCaller(db).push.vapidPublicKey()],
+    ["subscribe", () => signedOutCaller(db).push.subscribe(PHONE)],
+    ["unsubscribe", () => signedOutCaller(db).push.unsubscribe({ endpoint: PHONE.endpoint })],
+    ["sendTest", () => signedOutCaller(db).push.sendTest({ endpoint: PHONE.endpoint })],
   ])("refuses %s to a caller who is not signed in", async (_, call) => {
     await expect(call()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });

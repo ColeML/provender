@@ -21,7 +21,7 @@ import {
  * Store aisles, as an enum rather than free text.
  *
  * The shopping list groups by this, so a typo would silently produce an unsorted row instead of a
- * write-time failure. These are the seven values the v1 library actually uses across 916 rows.
+ * write-time failure.
  */
 export const ingredientCategory = pgEnum("ingredient_category", [
   "produce",
@@ -54,7 +54,7 @@ export const recipes = pgTable(
     totalMin: integer("total_min"),
     costEstimate: numeric("cost_estimate", { precision: 8, scale: 2 }),
     tags: text("tags").array().notNull().default([]),
-    /** One element per step. v1 stored a numbered blob; the numbering is the UI's job. */
+    /** One element per step. The numbering is the UI's job. */
     instructions: text("instructions").array().notNull().default([]),
     /** 1–5. Null means unrated, not low-rated. */
     rating: integer("rating"),
@@ -78,14 +78,14 @@ export const recipes = pgTable(
 export const ingredients = pgTable(
   "ingredients",
   {
-    /** `<recipe_id>_<name-slug>`, suffixed on collision — a recipe may use an ingredient twice. */
     householdId: text("household_id").notNull(),
+    /** `<recipe_id>_<name-slug>`, suffixed on collision — a recipe may use an ingredient twice. */
     id: text("id").notNull(),
     recipeId: text("recipe_id").notNull(),
     name: text("name").notNull(),
-    /** Null for "to taste" and garnishes — 12 of v1's 916 rows. The meaning lives in `notes`. */
+    /** Null for "to taste" and garnishes. The meaning lives in `notes`. */
     quantity: numeric("quantity"),
-    /** Lowercased on write: v1 has both `tbsp` and `Tbsp`, which makes merging see two products. */
+    /** Lowercased on write, so merging does not see `tbsp` and `Tbsp` as two products. */
     unit: text("unit"),
     category: ingredientCategory("category").notNull(),
     notes: text("notes"),

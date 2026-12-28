@@ -1,14 +1,11 @@
-import { apiError } from "@server/api/errors";
 import type { ApiEnv } from "@server/api/middleware/bearer";
+import { DELETED, jsonBody, ok } from "@server/api/schemas";
+import { maskFields } from "@server/api/update-mask";
 import {
   addWeekNote,
-  BlankNoteError,
-  DateOutsideWeekError,
   deleteWeekNote,
-  InvalidWeekIdError,
   listWeekNotes,
   updateWeekNote,
-  WeekNoteNotFoundError,
   type WeekNote,
   type WeekNoteUpdate,
 } from "@server/services/week-notes";
@@ -39,34 +36,17 @@ const WeekNoteSchema = z
   })
   .openapi("WeekNote");
 
-function noteError(c: Parameters<typeof apiError>[0], error: unknown) {
-  if (error instanceof WeekNoteNotFoundError) {
-    return apiError(c, "NOT_FOUND", error.message);
-  }
-
-  if (
-    error instanceof InvalidWeekIdError ||
-    error instanceof DateOutsideWeekError ||
-    error instanceof BlankNoteError
-  ) {
-    return apiError(c, "INVALID_ARGUMENT", error.message);
-  }
-
-  throw error;
-}
-
 const WeekParam = z.object({
-  week: z
-    .string()
-    .min(1)
-    .openapi({ param: { name: "week", in: "path" }, example: "2026-W42" }),
+  week: z.string().min(1).openapi({ example: "2026-W42" }),
 });
 
 const NoteParam = WeekParam.extend({
-  note: z
-    .string()
-    .min(1)
-    .openapi({ param: { name: "note", in: "path" } }),
+  note: z.string().min(1),
+});
+
+const NotePatchSchema = z.object({
+  date: z.string().nullish(),
+  body: z.string().optional(),
 });
 
 export const weekNotesRoutes = new OpenAPIHono<ApiEnv>();
@@ -82,25 +62,14 @@ weekNotesRoutes.openapi(
       "the week is planned. Any-day notes come first, then Monday to Sunday, oldest first.",
     request: { params: WeekParam },
     responses: {
-      200: {
-        description: "The week's notes, or an empty list",
-        content: {
-          "application/json": { schema: z.object({ notes: z.array(WeekNoteSchema) }) },
-        },
-      },
+      200: ok("The week's notes, or an empty list", z.object({ notes: z.array(WeekNoteSchema) })),
       400: { description: "The week is not an ISO week id" },
     },
   }),
   async (c) => {
-    const { week } = c.req.valid("param");
+    const notes = await listWeekNotes(c.get("householdId"), c.req.valid("param").week);
 
-    try {
-      const notes = await listWeekNotes(c.get("householdId"), week);
-
-      return c.json({ notes: notes.map(toResource) }, 200);
-    } catch (error) {
-      return noteError(c, error);
-    }
+    return c.json({ notes: notes.map(toResource) }, 200);
   },
 );
 
@@ -114,36 +83,27 @@ weekNotesRoutes.openapi(
       "visible in the list and can be deleted.",
     request: {
       params: WeekParam,
-      body: {
-        content: {
-          "application/json": {
-            schema: z
-              .object({
-                date: z.string().nullish().openapi({ description: "Omit for any day" }),
-                body: z.string(),
-              })
-              .openapi("WeekNoteInput", {
-                example: { date: "2026-10-15", body: "Soccer until 7" },
-              }),
-          },
-        },
-      },
+      body: jsonBody(
+        z
+          .object({
+            date: z.string().nullish().openapi({ description: "Omit for any day" }),
+            body: z.string(),
+          })
+          .openapi("WeekNoteInput", {
+            example: { date: "2026-10-15", body: "Soccer until 7" },
+          }),
+      ),
     },
     responses: {
-      200: { description: "The note", content: { "application/json": { schema: WeekNoteSchema } } },
+      200: ok("The note", WeekNoteSchema),
       400: { description: "The week is invalid, the date is outside it, or the body is blank" },
     },
   }),
   async (c) => {
     const { week } = c.req.valid("param");
+    const note = await addWeekNote(c.get("householdId"), week, c.req.valid("json"));
 
-    try {
-      const note = await addWeekNote(c.get("householdId"), week, c.req.valid("json"));
-
-      return c.json(toResource(note), 200);
-    } catch (error) {
-      return noteError(c, error);
-    }
+    return c.json(toResource(note), 200);
   },
 );
 
@@ -163,16 +123,10 @@ weekNotesRoutes.openapi(
           .min(1)
           .openapi({ example: "body,date", description: "Comma-separated field names" }),
       }),
-      body: {
-        content: {
-          "application/json": {
-            schema: z.object({ date: z.string().nullish(), body: z.string().optional() }),
-          },
-        },
-      },
+      body: jsonBody(NotePatchSchema),
     },
     responses: {
-      200: { description: "The note", content: { "application/json": { schema: WeekNoteSchema } } },
+      200: ok("The note", WeekNoteSchema),
       400: { description: "The mask, week, date or body is invalid" },
       404: { description: "No such note in this week" },
     },
@@ -181,26 +135,7 @@ weekNotesRoutes.openapi(
     const { week, note } = c.req.valid("param");
     const { updateMask } = c.req.valid("query");
     const patch = c.req.valid("json");
-    const fields = updateMask
-      .split(",")
-      .map((field) => field.trim())
-      .filter(Boolean);
-    const unknown = fields.filter((field) => field !== "date" && field !== "body");
-
-    if (fields.length === 0) {
-      // An empty mask would update nothing and answer 200, so a client that built the mask from an
-      // empty array would read a lost write as a successful one.
-      return apiError(c, "INVALID_ARGUMENT", "updateMask names no fields");
-    }
-
-    if (unknown.length > 0) {
-      return apiError(
-        c,
-        "INVALID_ARGUMENT",
-        `Unknown field(s) in updateMask: ${unknown.join(", ")}`,
-      );
-    }
-
+    const fields = maskFields(updateMask, NotePatchSchema);
     const update: WeekNoteUpdate = {};
 
     if (fields.includes("date")) {
@@ -211,14 +146,7 @@ weekNotesRoutes.openapi(
       update.body = patch.body ?? "";
     }
 
-    try {
-      return c.json(
-        toResource(await updateWeekNote(c.get("householdId"), week, note, update)),
-        200,
-      );
-    } catch (error) {
-      return noteError(c, error);
-    }
+    return c.json(toResource(await updateWeekNote(c.get("householdId"), week, note, update)), 200);
   },
 );
 
@@ -229,7 +157,7 @@ weekNotesRoutes.openapi(
     summary: "Delete a note",
     request: { params: NoteParam },
     responses: {
-      200: { description: "Deleted", content: { "application/json": { schema: z.object({}) } } },
+      200: DELETED,
       400: { description: "The week is not an ISO week id" },
       404: { description: "No such note in this week" },
     },
@@ -237,12 +165,8 @@ weekNotesRoutes.openapi(
   async (c) => {
     const { week, note } = c.req.valid("param");
 
-    try {
-      await deleteWeekNote(c.get("householdId"), week, note);
+    await deleteWeekNote(c.get("householdId"), week, note);
 
-      return c.json({}, 200);
-    } catch (error) {
-      return noteError(c, error);
-    }
+    return c.json({}, 200);
   },
 );

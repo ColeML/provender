@@ -5,19 +5,10 @@ import { createTestDb } from "@server/db/testing";
 import { getConfig } from "@server/services/config";
 import { clearTokenCache } from "@server/services/kroger";
 
-import { createCallerFactory } from "../init";
-import { appRouter } from "./index";
+import { callerFor } from "../testing";
 
 let db: Database;
 let close: () => Promise<void>;
-
-function caller() {
-  return createCallerFactory(appRouter)({
-    db,
-    session: { user: { name: "loewer" }, expires: "2099-01-01T00:00:00.000Z" },
-    householdId: "loewer",
-  });
-}
 
 const TOKEN = { access_token: "tok", expires_in: 1800 };
 
@@ -63,7 +54,7 @@ describe("kroger.findLocations", () => {
       },
     );
 
-    await expect(caller().kroger.findLocations({ zipCode: "73034" })).resolves.toEqual([
+    await expect(callerFor(db).kroger.findLocations({ zipCode: "73034" })).resolves.toEqual([
       {
         locationId: "03500529",
         name: "Dillons - Edmond",
@@ -89,13 +80,13 @@ describe("kroger.findLocations", () => {
     vi.stubEnv("KROGER_CLIENT_SECRET", configured ? "secret" : "");
     stub();
 
-    await expect(caller().kroger.findLocations({ zipCode: "73034" })).rejects.toMatchObject({
+    await expect(callerFor(db).kroger.findLocations({ zipCode: "73034" })).rejects.toMatchObject({
       code,
     });
   });
 
   it("refuses a ZIP code that is not five digits", async () => {
-    await expect(caller().kroger.findLocations({ zipCode: "7303" })).rejects.toMatchObject({
+    await expect(callerFor(db).kroger.findLocations({ zipCode: "7303" })).rejects.toMatchObject({
       code: "BAD_REQUEST",
     });
   });
@@ -103,7 +94,7 @@ describe("kroger.findLocations", () => {
 
 describe("config.setValues", () => {
   it("saves the Kroger store's id and name together", async () => {
-    await caller().config.setValues({
+    await callerFor(db).config.setValues({
       values: { kroger_location_id: "03500529", kroger_location_name: "Dillons - Edmond" },
     });
 

@@ -4,13 +4,11 @@ import { households } from "./households";
 import { mealSlot, planDays } from "./plans";
 
 /**
- * What was planned, and how it turned out.
+ * What was planned.
  *
  * This records meals at *plan* time, not cooking time — the planner writes a row when it schedules
- * a main, and nothing confirms the meal was eaten. Repeat-avoidance reads it anyway, because
- * requiring a confirmation step would mean the feature never has data. The consequence is that a
- * dish the household skipped still blocks itself for the no-repeat window, which is why unlike v1
- * there is a delete: a row you can't remove is a dish you can't ask for again.
+ * a main, and nothing confirms the meal was eaten. A dish the household skipped therefore still
+ * blocks itself for the no-repeat window until its row is deleted.
  */
 export const mealHistory = pgTable(
   "meal_history",
@@ -24,16 +22,14 @@ export const mealHistory = pgTable(
     /**
      * Deliberately not a foreign key.
      *
-     * History is a log: it has to outlive the recipes it names. 48 of the 97 recipes in the v1
-     * library appear here, so RESTRICT would mean never being able to delete a recipe you had
-     * ever planned. `ON DELETE SET NULL` is not the escape either — a composite foreign key nulls
-     * every column in the key, including `household_id`, which is NOT NULL and half the primary
-     * key. Postgres can null one named column, but drizzle cannot express that, so the schema and
-     * the migration would disagree from then on.
+     * History has to outlive the recipes it names, and RESTRICT would mean never being able to
+     * delete a recipe you had ever planned. `ON DELETE SET NULL` on a composite key nulls every
+     * column in it, including `household_id`, which is NOT NULL. Postgres can null one named
+     * column, but drizzle cannot express that.
      *
-     * The cost is that this can name a recipe that no longer exists. That is harmless: the entry
-     * still reads correctly from `title`, and a dangling id simply never matches anything
-     * repeat-avoidance compares it against.
+     * So this can name a recipe that no longer exists. That is harmless: the entry still reads
+     * correctly from `title`, and a dangling id never matches anything repeat-avoidance compares
+     * it against.
      */
     recipeId: text("recipe_id"),
     /** Kept denormalized so an entry still reads sensibly after its recipe is gone. */

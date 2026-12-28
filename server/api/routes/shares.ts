@@ -1,14 +1,8 @@
 import { apiError } from "@server/api/errors";
 import type { ApiEnv } from "@server/api/middleware/bearer";
-import { ListSharesResponseSchema, ShareSchema } from "@server/api/schemas";
-import { getRecipe, RecipeNotFoundError } from "@server/services/recipes";
-import {
-  createShare,
-  deleteShare,
-  getShare,
-  ShareExistsError,
-  type RecipeShare,
-} from "@server/services/shares";
+import { ListSharesResponseSchema, ok, RecipeParam, ShareSchema } from "@server/api/schemas";
+import { getRecipe } from "@server/services/recipes";
+import { createShare, deleteShare, getShare, type RecipeShare } from "@server/services/shares";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 
 function toShareResource(share: RecipeShare) {
@@ -19,13 +13,6 @@ function toShareResource(share: RecipeShare) {
     createTime: share.createTime.toISOString(),
   };
 }
-
-const RecipeIdParam = z.object({
-  recipe: z
-    .string()
-    .min(1)
-    .openapi({ param: { name: "recipe", in: "path" }, example: "fajitas" }),
-});
 
 export const sharesRoutes = new OpenAPIHono<ApiEnv>();
 
@@ -39,9 +26,9 @@ sharesRoutes.openapi(
       "with no session and nothing household-specific on the page. A recipe holds one share at a " +
       "time, so minting a second answers ALREADY_EXISTS — read the live one with GET, or " +
       "revoke it first to rotate the link.",
-    request: { params: RecipeIdParam },
+    request: { params: RecipeParam },
     responses: {
-      200: { description: "The share", content: { "application/json": { schema: ShareSchema } } },
+      200: ok("The share", ShareSchema),
       404: { description: "No such recipe" },
       409: { description: "The recipe is already shared" },
     },
@@ -49,19 +36,7 @@ sharesRoutes.openapi(
   async (c) => {
     const { recipe } = c.req.valid("param");
 
-    try {
-      return c.json(toShareResource(await createShare(c.get("householdId"), recipe)), 200);
-    } catch (error) {
-      if (error instanceof RecipeNotFoundError) {
-        return apiError(c, "NOT_FOUND", error.message);
-      }
-
-      if (error instanceof ShareExistsError) {
-        return apiError(c, "ALREADY_EXISTS", error.message);
-      }
-
-      throw error;
-    }
+    return c.json(toShareResource(await createShare(c.get("householdId"), recipe)), 200);
   },
 );
 
@@ -70,12 +45,9 @@ sharesRoutes.openapi(
     method: "get",
     path: "/recipes/{recipe}/shares",
     summary: "List a recipe's live share, if it has one",
-    request: { params: RecipeIdParam },
+    request: { params: RecipeParam },
     responses: {
-      200: {
-        description: "The live share, or an empty list",
-        content: { "application/json": { schema: ListSharesResponseSchema } },
-      },
+      200: ok("The live share, or an empty list", ListSharesResponseSchema),
       404: { description: "No such recipe" },
     },
   }),
@@ -83,21 +55,14 @@ sharesRoutes.openapi(
     const { recipe } = c.req.valid("param");
     const householdId = c.get("householdId");
 
-    try {
-      // Resolve the recipe first: an unknown id would otherwise answer an empty list, which reads
-      // as "not shared" rather than "there is no such recipe".
-      await getRecipe(householdId, recipe);
+    // `getRecipe` is what refuses an unknown id. The empty list alone would read as "not shared"
+    // rather than "there is no such recipe".
+    const [, share] = await Promise.all([
+      getRecipe(householdId, recipe),
+      getShare(householdId, recipe),
+    ]);
 
-      const share = await getShare(householdId, recipe);
-
-      return c.json({ shares: share === null ? [] : [toShareResource(share)] }, 200);
-    } catch (error) {
-      if (error instanceof RecipeNotFoundError) {
-        return apiError(c, "NOT_FOUND", error.message);
-      }
-
-      throw error;
-    }
+    return c.json({ shares: share === null ? [] : [toShareResource(share)] }, 200);
   },
 );
 
@@ -107,17 +72,11 @@ sharesRoutes.openapi(
     path: "/recipes/{recipe}/shares/{share}",
     summary: "Revoke a share, so the link stops resolving",
     request: {
-      params: RecipeIdParam.extend({
-        share: z
-          .string()
-          .min(1)
-          .openapi({ param: { name: "share", in: "path" }, example: "9xK2...q7" }),
+      params: RecipeParam.extend({
+        share: z.string().min(1).openapi({ example: "9xK2...q7" }),
       }),
     },
-    responses: {
-      200: { description: "Revoked", content: { "application/json": { schema: z.object({}) } } },
-      404: { description: "No such share" },
-    },
+    responses: { 200: ok("Revoked", z.object({})), 404: { description: "No such share" } },
   }),
   async (c) => {
     const { recipe, share } = c.req.valid("param");

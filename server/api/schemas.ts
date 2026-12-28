@@ -1,19 +1,38 @@
 import { z } from "@hono/zod-openapi";
 
+import { schema } from "@server/db";
 import { malformedQuantity } from "@server/lib/step-quantities";
 import { SCALING_KINDS } from "@server/lib/units";
 import type { IngredientInput } from "@server/services/recipes";
 
-/** The store aisles the shopping list groups by. Mirrors the `ingredient_category` enum. */
-export const CategorySchema = z.enum([
-  "produce",
-  "meat",
-  "dairy",
-  "bakery",
-  "frozen",
-  "pantry",
-  "other",
-]);
+export function jsonBody<T extends z.ZodType>(schema: T) {
+  return { content: { "application/json": { schema } } };
+}
+
+/** The 200 entry of a route's `responses`. */
+export function ok<T extends z.ZodType>(description: string, schema: T) {
+  return { description, ...jsonBody(schema) };
+}
+
+export const DELETED = ok("Deleted", z.object({}));
+
+/** A client-assigned resource id (AIP-133). */
+export const SlugSchema = z
+  .string()
+  .min(1)
+  .regex(/^[a-z0-9][a-z0-9-]*$/);
+
+export const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+export const RecipeParam = z.object({
+  recipe: z.string().min(1).openapi({ example: "fajitas" }),
+});
+
+export const PlanParam = z.object({
+  plan: z.string().min(1).openapi({ example: "2026-W36" }),
+});
+
+export const CategorySchema = z.enum(schema.ingredientCategory.enumValues);
 
 export const ScalingSchema = z.enum(SCALING_KINDS).openapi({
   description:
@@ -68,17 +87,11 @@ export const IngredientInputSchema = z
   })
   .openapi("IngredientInput");
 
-/** The HTTP field is `ingredientName`; the service field is `name`. One place converts. */
-export function toIngredientInput(input: z.infer<typeof IngredientInputSchema>): IngredientInput {
-  return {
-    name: input.ingredientName,
-    quantity: input.quantity,
-    unit: input.unit,
-    category: input.category,
-    notes: input.notes,
-    scaling: input.scaling,
-    group: input.group,
-  };
+export function toIngredientInput({
+  ingredientName,
+  ...rest
+}: z.infer<typeof IngredientInputSchema>): IngredientInput {
+  return { name: ingredientName, ...rest };
 }
 
 export const RecipeSchema = z
@@ -139,6 +152,12 @@ export const RecipeInputSchema = z
   })
   .openapi("RecipeInput");
 
+/** What a recipe `PATCH` may set, and so what its `updateMask` may name. */
+export const RecipePatchSchema = RecipeInputSchema.partial().extend({
+  rating: z.number().int().min(1).max(5).nullish(),
+  notes: z.array(z.string()).optional(),
+});
+
 export const ListRecipesResponseSchema = z
   .object({
     recipes: z.array(RecipeSchema),
@@ -164,7 +183,7 @@ export const ListSharesResponseSchema = z
   .object({ shares: z.array(ShareSchema) })
   .openapi("ListSharesResponse");
 
-export const MealSlotSchema = z.enum(["breakfast", "lunch", "dinner"]);
+export const MealSlotSchema = z.enum(schema.MEAL_ORDER);
 
 export const PlanDaySchema = z
   .object({
@@ -192,16 +211,13 @@ export const PlanDayInputSchema = z
   })
   .openapi("PlanDayInput");
 
-export const CommitDayInputSchema = PlanDayInputSchema.extend({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+const CommitDayInputSchema = PlanDayInputSchema.extend({
+  date: DateSchema,
   mealSlot: MealSlotSchema.default("dinner"),
 }).openapi("CommitDayInput");
 
-export const CommitRecipeInputSchema = RecipeInputSchema.extend({
-  recipeId: z
-    .string()
-    .min(1)
-    .regex(/^[a-z0-9][a-z0-9-]*$/),
+const CommitRecipeInputSchema = RecipeInputSchema.extend({
+  recipeId: SlugSchema,
 }).openapi("CommitRecipeInput");
 
 export const PlanSchema = z

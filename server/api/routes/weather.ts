@@ -1,11 +1,6 @@
-import { apiError } from "@server/api/errors";
 import type { ApiEnv } from "@server/api/middleware/bearer";
-import {
-  getForecast,
-  LocationNotFoundError,
-  NoLocationConfiguredError,
-  WeatherUnavailableError,
-} from "@server/services/weather";
+import { ok } from "@server/api/schemas";
+import { getForecast } from "@server/services/weather";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 
 const DayForecastSchema = z
@@ -45,41 +40,16 @@ weatherRoutes.openapi(
       }),
     },
     responses: {
-      200: {
-        description: "The forecast",
-        content: { "application/json": { schema: ForecastSchema } },
-      },
+      200: ok("The forecast", ForecastSchema),
       400: { description: "No location given and none configured" },
       404: { description: "The location could not be found" },
       503: { description: "Open-Meteo is unreachable" },
     },
   }),
   async (c) => {
-    const { location, days, celsius } = c.req.valid("query");
+    const { celsius, ...query } = c.req.valid("query");
+    const forecast = await getForecast(c.get("householdId"), { ...query, fahrenheit: !celsius });
 
-    try {
-      const forecast = await getForecast(c.get("householdId"), {
-        location,
-        days,
-        fahrenheit: !celsius,
-      });
-
-      return c.json({ name: "weather", ...forecast }, 200);
-    } catch (error) {
-      if (error instanceof NoLocationConfiguredError) {
-        return apiError(c, "INVALID_ARGUMENT", error.message);
-      }
-
-      if (error instanceof LocationNotFoundError) {
-        return apiError(c, "NOT_FOUND", error.message);
-      }
-
-      if (error instanceof WeatherUnavailableError) {
-        // UNAVAILABLE, not INTERNAL: the request was fine and retrying may well work.
-        return apiError(c, "UNAVAILABLE", error.message);
-      }
-
-      throw error;
-    }
+    return c.json({ name: "weather", ...forecast }, 200);
   },
 );
