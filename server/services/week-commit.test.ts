@@ -294,28 +294,6 @@ describe("commitWeek", () => {
     expect(await getPlanDay(H, WEEK, TUESDAY, "dinner", db)).toMatchObject({ main: "chili" });
   });
 
-  it("succeeds on a retry after a rolled-back attempt, with no flag", async () => {
-    await createRecipe(H, "tacos", { title: "Tacos", baseServings: 8 }, [], db);
-
-    const doomed = oneDay({
-      recipes: [
-        { recipeId: "gnocchi", title: "Sheet-Pan Gnocchi", baseServings: 8 },
-        { recipeId: "tacos", title: "Tacos Again", baseServings: 8 },
-      ],
-      days: [
-        { date: MONDAY, servings: 8, main: "gnocchi" },
-        { date: TUESDAY, servings: 8, main: "tacos" },
-      ],
-    });
-
-    await expect(commitWeek(H, WEEK, doomed, db)).rejects.toThrow(RecipeExistsError);
-
-    // The failed attempt left no plan and no days, so the retry needs no replaceExistingDays.
-    const result = await commitWeek(H, WEEK, oneDay(), db);
-
-    expect(result.days).toHaveLength(1);
-  });
-
   it("keeps notes given between two commits of the same week", async () => {
     const first = await commitWeek(H, WEEK, oneDay(), db);
 

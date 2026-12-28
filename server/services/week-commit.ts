@@ -3,8 +3,9 @@ import "server-only";
 import { db as defaultDb, schema, type Database, type Queryable } from "@server/db";
 import { and, eq, inArray, ne } from "drizzle-orm";
 
-import { historyId, recordMeal } from "./history";
+import { historyId, recordMeal, scheduledBy } from "./history";
 import {
+  firstDuplicate,
   prepareDay,
   upsertPlan,
   writePlanDay,
@@ -19,7 +20,6 @@ import {
   assertContiguousGroups,
   assertStepLinks,
   insertRecipe,
-  recipesByIds,
   type IngredientInput,
   type RecipeInput,
 } from "./recipes";
@@ -30,18 +30,16 @@ import {
  * `householdId` is the required first parameter on every exported function — see the note in
  * `server/services/recipes.ts`.
  *
- * The four calls this replaces had a write order forced on them by the schema — a day needs its
- * plan and its recipes, and a history entry needs its day — and no transaction around it, so a
- * failure part-way left a real plan with days missing. That order lives here now instead of in the
- * planning workflow's prose.
+ * The schema forces the write order: a day needs its plan and its recipes, and a history entry
+ * needs its day.
  */
 
-export interface CommitRecipeInput extends RecipeInput {
+interface CommitRecipeInput extends RecipeInput {
   recipeId: string;
   ingredients?: IngredientInput[];
 }
 
-export interface CommitDayInput extends PlanDayInput {
+interface CommitDayInput extends PlanDayInput {
   date: string;
   mealSlot?: MealSlot;
 }
@@ -121,94 +119,71 @@ export class OversizedSideError extends Error {
   }
 }
 
-function assertNoDuplicateRecipes(recipes: CommitRecipeInput[]) {
-  const seen = new Set<string>();
-
-  for (const recipe of recipes) {
-    if (seen.has(recipe.recipeId)) {
-      throw new DuplicateCommitRecipeError(recipe.recipeId);
-    }
-
-    seen.add(recipe.recipeId);
-  }
+function slotKey(day: { date: string; mealSlot: MealSlot }) {
+  return `${day.date}-${day.mealSlot}`;
 }
 
-function assertNoDuplicateDays(days: PreparedDay[]) {
-  const seen = new Set<string>();
+function referencedRecipeIds(days: PreparedDay[]) {
+  const ids = days.flatMap((day) => day.rows.map((row) => row.recipeId));
 
-  for (const day of days) {
-    const key = `${day.date}-${day.mealSlot}`;
-
-    if (seen.has(key)) {
-      throw new DuplicateCommitDayError(day.date, day.mealSlot);
-    }
-
-    seen.add(key);
-  }
+  return [...new Set(ids)].filter((id) => id !== "");
 }
 
 function assertRecipesReferenced(recipes: CommitRecipeInput[], days: PreparedDay[]) {
-  const referenced = new Set(referencedRecipeIds(days));
+  const referenced = referencedRecipeIds(days);
   const orphaned = recipes
     .map((recipe) => recipe.recipeId)
-    .filter((recipeId) => !referenced.has(recipeId));
+    .filter((recipeId) => !referenced.includes(recipeId));
 
   if (orphaned.length > 0) {
     throw new UnreferencedRecipeError(orphaned);
   }
 }
 
-function referencedRecipeIds(days: PreparedDay[]) {
-  return [
-    ...new Set(
-      days.flatMap((day) => [day.input.main, day.input.side, ...(day.input.extras ?? [])]),
-    ),
-  ].filter((id): id is string => typeof id === "string" && id.length > 0);
-}
+type Dish = Pick<RecipeInput, "title" | "baseServings">;
 
-/** Resolve every recipe the days name to its stored servings, from this commit or the library. */
-async function resolveRecipeServings(
+/** Every recipe the days name, from this commit or the library. */
+async function resolveDishes(
   householdId: string,
   committed: CommitRecipeInput[],
   days: PreparedDay[],
   db: Queryable,
 ) {
-  const servings = new Map(committed.map((recipe) => [recipe.recipeId, recipe.baseServings]));
-  const wanted = referencedRecipeIds(days).filter((id) => !servings.has(id));
-
-  if (wanted.length === 0) {
-    return servings;
-  }
-
+  const dishes = new Map<string, Dish>(committed.map((recipe) => [recipe.recipeId, recipe]));
+  const wanted = referencedRecipeIds(days).filter((id) => !dishes.has(id));
   const found = await db
-    .select({ id: schema.recipes.id, baseServings: schema.recipes.baseServings })
+    .select({
+      id: schema.recipes.id,
+      title: schema.recipes.title,
+      baseServings: schema.recipes.baseServings,
+    })
     .from(schema.recipes)
     .where(and(eq(schema.recipes.householdId, householdId), inArray(schema.recipes.id, wanted)));
 
   for (const row of found) {
-    servings.set(row.id, row.baseServings);
+    dishes.set(row.id, row);
   }
 
-  const missing = wanted.filter((id) => !servings.has(id));
+  const missing = wanted.filter((id) => !dishes.has(id));
 
   if (missing.length > 0) {
     throw new UnknownRecipeError(missing);
   }
 
-  return servings;
+  return dishes;
 }
 
 /**
  * A recipe has one stored yield, so a side saved for a potluck carries its crowd-sized batch into
  * every later week that links it.
  */
-function assertSidesFitDays(days: PreparedDay[], servings: Map<string, number>) {
-  for (const day of days) {
-    for (const recipeId of [day.input.side, ...(day.input.extras ?? [])]) {
-      const baseServings = recipeId ? servings.get(recipeId) : undefined;
+function assertSidesFitDays(days: PreparedDay[], dishes: Map<string, Dish>) {
+  for (const { date, input, rows } of days) {
+    for (const { recipeId, role } of rows) {
+      const baseServings = dishes.get(recipeId)?.baseServings ?? 0;
 
-      if (recipeId && baseServings && baseServings >= SIDE_SERVINGS_LIMIT * day.input.servings) {
-        throw new OversizedSideError(recipeId, baseServings, day.date, day.input.servings);
+      if (role !== "main" && baseServings >= SIDE_SERVINGS_LIMIT * input.servings) {
+        throw new OversizedSideError(recipeId, baseServings, date, input.servings);
       }
     }
   }
@@ -234,11 +209,8 @@ async function clearSupersededHistory(
     .delete(schema.mealHistory)
     .where(
       and(
-        eq(schema.mealHistory.householdId, householdId),
-        eq(schema.mealHistory.planId, planId),
-        eq(schema.mealHistory.planDate, day.date),
-        eq(schema.mealHistory.planMealSlot, day.mealSlot),
-        ...(keep ? [ne(schema.mealHistory.id, keep)] : []),
+        scheduledBy(householdId, planId, day.date, day.mealSlot),
+        keep ? ne(schema.mealHistory.id, keep) : undefined,
       ),
     );
 }
@@ -254,10 +226,8 @@ async function assertDaysUnplanned(
     .from(schema.planDays)
     .where(and(eq(schema.planDays.householdId, householdId), eq(schema.planDays.planId, planId)));
 
-  const taken = new Set(existing.map((row) => `${row.date}-${row.mealSlot}`));
-  const clashes = days
-    .filter((day) => taken.has(`${day.date}-${day.mealSlot}`))
-    .map((day) => day.date);
+  const taken = existing.map(slotKey);
+  const clashes = days.filter((day) => taken.includes(slotKey(day))).map((day) => day.date);
 
   if (clashes.length > 0) {
     throw new DaysAlreadyPlannedError(clashes);
@@ -274,7 +244,11 @@ export async function commitWeek(
 
   // Shape checks first. They need no database, and a rejected request should not have taken a
   // write lock — the same reason `setPlanDay` prepares its rows before opening its transaction.
-  assertNoDuplicateRecipes(recipes);
+  const repeatedRecipe = firstDuplicate(recipes, (recipe) => recipe.recipeId);
+
+  if (repeatedRecipe) {
+    throw new DuplicateCommitRecipeError(repeatedRecipe.recipeId);
+  }
 
   for (const recipe of recipes) {
     assertConsistentScaling(recipe.ingredients ?? []);
@@ -286,15 +260,20 @@ export async function commitWeek(
     prepareDay(householdId, planId, day.date, day.mealSlot ?? "dinner", day),
   );
 
-  assertNoDuplicateDays(prepared);
+  const repeatedDay = firstDuplicate(prepared, slotKey);
+
+  if (repeatedDay) {
+    throw new DuplicateCommitDayError(repeatedDay.date, repeatedDay.mealSlot);
+  }
+
   assertRecipesReferenced(recipes, prepared);
 
   return db.transaction(async (tx) => {
     // The two checks that read stored state are the transaction's first reads rather than queries
     // ahead of it: both decide whether to write based on what is already there.
-    const servings = await resolveRecipeServings(householdId, recipes, prepared, tx);
+    const dishes = await resolveDishes(householdId, recipes, prepared, tx);
 
-    assertSidesFitDays(prepared, servings);
+    assertSidesFitDays(prepared, dishes);
 
     if (!input.replaceExistingDays) {
       await assertDaysUnplanned(householdId, planId, prepared, tx);
@@ -302,10 +281,8 @@ export async function commitWeek(
 
     const plan = await upsertPlan(householdId, planId, input.budgetTarget, tx);
 
-    for (const recipe of recipes) {
-      const { recipeId, ingredients, ...fields } = recipe;
-
-      await insertRecipe(householdId, recipeId, fields, ingredients ?? [], tx);
+    for (const { recipeId, ingredients, ...fields } of recipes) {
+      await insertRecipe(householdId, recipeId, fields, ingredients, tx);
     }
 
     const days: PlanDayWithRecipes[] = [];
@@ -314,12 +291,6 @@ export async function commitWeek(
       days.push(await writePlanDay(householdId, planId, day, tx));
     }
 
-    // After the days, so the foreign key from a history entry to its day is already satisfied —
-    // which is why `recordMeal` needs no special case here.
-    const mains = [...new Set(prepared.map((day) => day.input.main))].filter(
-      (id): id is string => typeof id === "string" && id.length > 0,
-    );
-    const titles = await recipesByIds(householdId, mains, tx);
     const historyEntryIds: string[] = [];
 
     for (const day of prepared) {
@@ -334,7 +305,7 @@ export async function commitWeek(
         {
           date: day.date,
           recipeId: main,
-          title: titles.get(main)?.title ?? main,
+          title: dishes.get(main)?.title ?? main,
           mealSlot: day.mealSlot,
           planId,
         },

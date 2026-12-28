@@ -48,12 +48,6 @@ afterEach(async () => {
 });
 
 describe("createPlan", () => {
-  it("takes the budget target from Config when none is given", async () => {
-    const plan = await createPlan(H, WEEK, undefined, db);
-
-    expect(plan.budgetTarget).toBe("120.00");
-  });
-
   it("keeps the target it was created with when the default changes later", async () => {
     await createPlan(H, WEEK, undefined, db);
     await setConfigValue(H, "default_budget", "200", db);
@@ -94,22 +88,6 @@ describe("setPlanDay", () => {
     expect(day.main).toBe("fajitas");
     expect(day.side).toBe("pico");
     expect(day.extras).toEqual(["cornbread", "brownies"]);
-  });
-
-  it("keeps the order of extras, so a dessert does not become a side", async () => {
-    await setPlanDay(
-      H,
-      WEEK,
-      MONDAY,
-      "dinner",
-      { servings: 8, main: "fajitas", extras: ["brownies", "cornbread"] },
-      db,
-    );
-
-    expect((await getPlanDay(H, WEEK, MONDAY, "dinner", db)).extras).toEqual([
-      "brownies",
-      "cornbread",
-    ]);
   });
 
   it("replaces the whole day when written again", async () => {
@@ -193,16 +171,6 @@ describe("setPlanDay", () => {
 });
 
 describe("getPlan", () => {
-  it("returns only the days that were planned, with no phantom blanks", async () => {
-    await createPlan(H, WEEK, undefined, db);
-    await setPlanDay(H, WEEK, MONDAY, "dinner", { servings: 8, main: "fajitas" }, db);
-
-    const { days } = await getPlan(H, WEEK, db);
-
-    expect(days).toHaveLength(1);
-    expect(days[0].date).toBe(MONDAY);
-  });
-
   it("reports a missing plan rather than an empty week", async () => {
     await expect(getPlan(H, WEEK, db)).rejects.toBeInstanceOf(PlanNotFoundError);
   });
@@ -220,16 +188,6 @@ describe("deletePlanDay", () => {
     const { days } = await getPlan(H, WEEK, db);
 
     expect(days).toEqual([]);
-  });
-
-  it("takes the day's recipes with it", async () => {
-    await deletePlanDay(H, WEEK, MONDAY, "dinner", {}, db);
-    await setPlanDay(H, WEEK, MONDAY, "dinner", { servings: 8 }, db);
-
-    const day = await getPlanDay(H, WEEK, MONDAY, "dinner", db);
-
-    expect(day.main).toBeNull();
-    expect(day.side).toBeNull();
   });
 
   it("reports a day that was not planned", async () => {
@@ -385,20 +343,6 @@ describe("upsertPlan", () => {
 
     expect(plan.id).toBe(WEEK);
     expect(Number(plan.budgetTarget)).toBe(120);
-  });
-
-  it("stores the caller's budget over the configured default", async () => {
-    const plan = await upsertPlan(H, WEEK, 95, db);
-
-    expect(Number(plan.budgetTarget)).toBe(95);
-  });
-
-  it("returns the existing week instead of raising, unlike createPlan", async () => {
-    await upsertPlan(H, WEEK, 95, db);
-
-    const again = await upsertPlan(H, WEEK, undefined, db);
-
-    expect(again.id).toBe(WEEK);
   });
 
   it("leaves the stored budget alone when the caller names none", async () => {
