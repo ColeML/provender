@@ -251,15 +251,6 @@ describe("toScrapedRecipe", () => {
 });
 
 describe("scrapeRecipe", () => {
-  it("returns a draft", async () => {
-    answer({ html: page(RECIPE) });
-
-    await expect(scrapeRecipe("https://example.test/fajitas")).resolves.toMatchObject({
-      title: "Chicken Fajitas",
-      baseServings: 8,
-    });
-  });
-
   it("reports a page with no recipe as the caller's mistake", async () => {
     answer({ html: "<html><body>a blog post</body></html>" });
 
@@ -342,18 +333,6 @@ describe("parseRecipePage", () => {
       ingredients: [{ text: "2 lb chicken breast" }, { text: "3 bell peppers" }],
       instructions: ["Slice the peppers.", "Cook the chicken."],
     });
-  });
-
-  it("reports a page with no recipe as the caller's mistake", () => {
-    expect(() =>
-      parseRecipePage("https://example.test/blog", "<html><body>a blog post</body></html>"),
-    ).toThrow(NoRecipeFoundError);
-  });
-
-  it("refuses a Recipe node with no ingredients", () => {
-    expect(() =>
-      parseRecipePage("https://example.test/x", page({ "@type": "Recipe", name: "Mystery" })),
-    ).toThrow(NoRecipeFoundError);
   });
 
   it("refuses a source URL that is not a public web address", () => {

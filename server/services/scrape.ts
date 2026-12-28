@@ -17,11 +17,6 @@ const TIMEOUT_MS = 25_000;
 
 const MAX_REDIRECTS = 5;
 
-export interface ScrapedIngredient {
-  /** The raw line, e.g. `"2 cloves garlic, minced"`. Parsing it into fields is the caller's job. */
-  text: string;
-}
-
 export interface ScrapedRecipe {
   title: string;
   sourceUrl: string;
@@ -38,30 +33,28 @@ export interface ScrapedRecipe {
   prepMin: number | null;
   cookMin: number | null;
   totalMin: number | null;
-  ingredients: ScrapedIngredient[];
+  /** Raw lines, e.g. `"2 cloves garlic, minced"`. Parsing one into fields is the caller's job. */
+  ingredients: { text: string }[];
   instructions: string[];
 }
 
 /** The page loaded but carries no recipe — a caller error, since the URL was wrong. */
 export class NoRecipeFoundError extends Error {
-  constructor(readonly url: string) {
+  constructor(url: string) {
     super(`No recipe data found at ${url}`);
   }
 }
 
 /** The URL is one this will not fetch — a scheme or a host that has no business being scraped. */
 export class UnsupportedUrlError extends Error {
-  constructor(readonly url: string) {
+  constructor(url: string) {
     super(`${url} is not a public web address`);
   }
 }
 
 /** The page could not be fetched. Worth retrying, unlike a page with no recipe on it. */
 export class PageUnavailableError extends Error {
-  constructor(
-    readonly url: string,
-    cause: unknown,
-  ) {
+  constructor(url: string, cause: unknown) {
     super(`Could not fetch ${url}: ${cause instanceof Error ? cause.message : cause}`);
   }
 }
@@ -116,7 +109,6 @@ export function parseYield(value: unknown): number | null {
 }
 
 interface HowToStep {
-  "@type"?: string;
   text?: string;
   name?: string;
   itemListElement?: unknown;
@@ -131,36 +123,25 @@ interface HowToStep {
  */
 export function parseInstructions(value: unknown): string[] {
   if (typeof value === "string") {
-    // A single blob: split on newlines, and fall back to the whole thing if there are none.
-    const lines = value
+    return value
       .split(/\r?\n+/)
       .map((line) => line.trim())
       .filter(Boolean);
-
-    return lines.length > 1 ? lines : [value.trim()].filter(Boolean);
   }
 
   if (!Array.isArray(value)) {
     return [];
   }
 
-  return value.flatMap((entry): string[] => {
-    if (typeof entry === "string") {
-      return [entry.trim()].filter(Boolean);
-    }
-
-    if (!entry || typeof entry !== "object") {
-      return [];
-    }
-
-    const step = entry as HowToStep;
+  return value.flatMap((entry: string | HowToStep | null) => {
+    const step: HowToStep | null = typeof entry === "string" ? { text: entry } : entry;
 
     // A section holds its own steps; recurse rather than losing them.
-    if (step.itemListElement) {
+    if (step?.itemListElement) {
       return parseInstructions(step.itemListElement);
     }
 
-    const text = (step.text ?? step.name ?? "").trim();
+    const text = (step?.text ?? step?.name ?? "").trim();
 
     return text ? [text] : [];
   });
@@ -177,34 +158,24 @@ export function yieldText(value: unknown): string | null {
   const entries = (Array.isArray(value) ? value : [value])
     .filter((entry) => typeof entry === "string" || typeof entry === "number")
     .map((entry) => String(entry).trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
 
-  if (entries.length === 0) {
-    return null;
-  }
-
-  return entries.reduce((longest, entry) => (entry.length > longest.length ? entry : longest));
+  return entries.at(0) ?? null;
 }
 
 /** `image` as a string, an array, or an ImageObject. */
 function parseImage(value: unknown): string | null {
   const first = Array.isArray(value) ? value[0] : value;
 
-  if (typeof first === "string") {
-    return first;
-  }
+  const url = first && typeof first === "object" ? (first as { url?: unknown }).url : first;
 
-  if (first && typeof first === "object") {
-    const url = (first as { url?: unknown }).url;
-
-    return typeof url === "string" ? url : null;
-  }
-
-  return null;
+  return typeof url === "string" ? url : null;
 }
 
 interface JsonLdRecipe {
   "@type"?: unknown;
+  "@graph"?: unknown;
   name?: unknown;
   image?: unknown;
   recipeYield?: unknown;
@@ -215,47 +186,33 @@ interface JsonLdRecipe {
   recipeInstructions?: unknown;
 }
 
-function isRecipeNode(node: unknown): node is JsonLdRecipe {
-  if (!node || typeof node !== "object") {
-    return false;
-  }
-
-  const type = (node as JsonLdRecipe)["@type"];
-  const types = Array.isArray(type) ? type : [type];
-
-  return types.some((entry) => String(entry) === "Recipe");
-}
-
 /**
- * Every Recipe node in a JSON-LD document.
+ * The first Recipe node in a JSON-LD document.
  *
  * Sites nest them differently — bare, in an array, or inside `@graph` — so this walks rather than
  * assuming a shape.
  */
-function collectRecipes(node: unknown, found: JsonLdRecipe[] = []): JsonLdRecipe[] {
+function findRecipe(node: unknown): JsonLdRecipe | undefined {
   if (Array.isArray(node)) {
     for (const entry of node) {
-      collectRecipes(entry, found);
+      const recipe = findRecipe(entry);
+
+      if (recipe) {
+        return recipe;
+      }
     }
 
-    return found;
+    return undefined;
   }
 
   if (!node || typeof node !== "object") {
-    return found;
+    return undefined;
   }
 
-  if (isRecipeNode(node)) {
-    found.push(node);
-  }
+  const candidate: JsonLdRecipe = node;
+  const isRecipe = [candidate["@type"]].flat().some((type) => String(type) === "Recipe");
 
-  const graph = (node as { "@graph"?: unknown })["@graph"];
-
-  if (graph) {
-    collectRecipes(graph, found);
-  }
-
-  return found;
+  return isRecipe ? candidate : findRecipe(candidate["@graph"]);
 }
 
 /**
@@ -280,7 +237,7 @@ export function extractRecipe(html: string): JsonLdRecipe | undefined {
       continue;
     }
 
-    const [recipe] = collectRecipes(parsed);
+    const recipe = findRecipe(parsed);
 
     if (recipe) {
       return recipe;
@@ -302,8 +259,6 @@ export function toScrapedRecipe(recipe: JsonLdRecipe, url: string): ScrapedRecip
     prepMin: durationToMinutes(recipe.prepTime),
     cookMin: durationToMinutes(recipe.cookTime),
     totalMin: durationToMinutes(recipe.totalTime),
-    // Raw lines. Turning "2 cloves garlic, minced" into fields is judgment, and belongs to the
-    // caller — the same split v1 drew between `prov scrape` and the add-recipe skill.
     ingredients: ingredients
       .filter((line): line is string => typeof line === "string")
       .map((line) => ({ text: line.trim() }))
@@ -321,34 +276,20 @@ export function toScrapedRecipe(recipe: JsonLdRecipe, url: string): ScrapedRecip
  * closing it is cheaper now than once the endpoint has callers.
  */
 function assertPublicUrl(url: string) {
-  let parsed: URL;
-
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new UnsupportedUrlError(url);
-  }
-
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new UnsupportedUrlError(url);
-  }
-
-  const host = parsed.hostname.toLowerCase();
+  const parsed = URL.parse(url);
+  // `URL` has already lowercased this.
+  const host = parsed?.hostname ?? "";
 
   const blocked =
+    !/^https?:$/.test(parsed?.protocol ?? "") ||
     host === "localhost" ||
     host.endsWith(".localhost") ||
     host === "[::1]" ||
+    host === "0.0.0.0" ||
     // IPv4 literals on the loopback, link-local and private ranges. A hostname that resolves to
     // one of these still gets through; stopping that needs resolution before connecting, which is
     // more machinery than this is worth for a single-household API.
-    host.startsWith("127.") ||
-    host.startsWith("10.") ||
-    host.startsWith("169.254.") ||
-    host.startsWith("192.168.") ||
-    // 172.16.0.0/12 — only the second octet in 16..31, so a prefix check will not do.
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    host === "0.0.0.0";
+    /^(127|10|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(host);
 
   if (blocked) {
     throw new UnsupportedUrlError(url);
@@ -358,16 +299,10 @@ function assertPublicUrl(url: string) {
 /** Throws `NoRecipeFoundError` rather than return an empty draft. */
 function draftFromPage(url: string, html: string): ScrapedRecipe {
   const recipe = extractRecipe(html);
+  const scraped = recipe && toScrapedRecipe(recipe, url);
 
-  if (!recipe) {
-    throw new NoRecipeFoundError(url);
-  }
-
-  const scraped = toScrapedRecipe(recipe, url);
-
-  // A recipe with no title and no ingredients is a page that happened to carry a Recipe node —
-  // returning it would look like success and hand the caller an empty draft.
-  if (!scraped.title || scraped.ingredients.length === 0) {
+  // A page can carry a Recipe node with no title or no ingredients.
+  if (!scraped?.title || scraped.ingredients.length === 0) {
     throw new NoRecipeFoundError(url);
   }
 
