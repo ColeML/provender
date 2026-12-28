@@ -122,10 +122,6 @@ export async function addWeekNote(
     .values({ householdId, id: randomUUID(), weekId, date, body })
     .returning();
 
-  if (!note) {
-    throw new Error("Inserting a week note returned no row");
-  }
-
   return note;
 }
 

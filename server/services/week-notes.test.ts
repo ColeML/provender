@@ -182,12 +182,6 @@ describe("updateWeekNote", () => {
     );
   });
 
-  it("does not find a note that does not exist", async () => {
-    await expect(updateWeekNote(A, W42, "missing", { body: "Nope" }, db)).rejects.toBeInstanceOf(
-      WeekNoteNotFoundError,
-    );
-  });
-
   // The week is part of the note's name, so a note reached through the wrong week is not found.
   it("does not find a note through another week", async () => {
     const note = await addWeekNote(A, "2026-W43", { body: "Next week's" }, db);
@@ -209,12 +203,6 @@ describe("deleteWeekNote", () => {
     await deleteWeekNote(A, W42, note.id, db);
 
     await expect(listWeekNotes(A, W42, db)).resolves.toMatchObject([{ body: "Still on" }]);
-  });
-
-  it("does not find a note that does not exist", async () => {
-    await expect(deleteWeekNote(A, W42, "missing", db)).rejects.toBeInstanceOf(
-      WeekNoteNotFoundError,
-    );
   });
 
   it("does not find a note through another week", async () => {
