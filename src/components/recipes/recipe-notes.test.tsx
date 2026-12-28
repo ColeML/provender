@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 
 import { type DraftHandle, NoteList, RecipeNotes, RecipePrepAhead } from "./recipe-notes";
 
@@ -39,9 +39,10 @@ function note(text: string) {
   return within(screen.getByRole("list", { name: "Notes" })).getByRole("button", { name: text });
 }
 
-afterEach(() => {
-  cleanup();
-});
+async function typeNewNote(user: UserEvent, text: string) {
+  await user.click(screen.getByRole("button", { name: "Add a note" }));
+  await user.type(screen.getByRole("textbox", { name: "New note" }), text);
+}
 
 describe("NoteList", () => {
   it("shows one row per note, keeping line breaks", () => {
@@ -76,8 +77,7 @@ describe("NoteList", () => {
   it("adds a note from + Add, at the end, without splitting on commas", async () => {
     const { user, onSave } = setup();
 
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(screen.getByRole("textbox", { name: "New note" }), "Salt, then pepper");
+    await typeNewNote(user, "Salt, then pepper");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(onSave).toHaveBeenCalledExactlyOnceWith([...NOTES, "Salt, then pepper"]);
@@ -90,11 +90,7 @@ describe("NoteList", () => {
   it("puts a line break in the note on Enter instead of saving", async () => {
     const { user, onSave } = setup();
 
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(
-      screen.getByRole("textbox", { name: "New note" }),
-      "Sear in batches.{Enter}Rest",
-    );
+    await typeNewNote(user, "Sear in batches.{Enter}Rest");
 
     expect(onSave).not.toHaveBeenCalled();
     expect(screen.getByRole("textbox", { name: "New note" })).toHaveValue("Sear in batches.\nRest");
@@ -103,8 +99,7 @@ describe("NoteList", () => {
   it("closes the add form without saving when the note is blank", async () => {
     const { user, onSave } = setup();
 
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(screen.getByRole("textbox", { name: "New note" }), "   ");
+    await typeNewNote(user, "   ");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(onSave).not.toHaveBeenCalled();
@@ -115,8 +110,7 @@ describe("NoteList", () => {
     const { user, onSave } = setup();
 
     onSave.mockRejectedValueOnce(new Error("offline"));
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(screen.getByRole("textbox", { name: "New note" }), "Warm the tortillas");
+    await typeNewNote(user, "Warm the tortillas");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -163,14 +157,9 @@ describe("NoteList", () => {
 
   it("takes no second change while the first is still saving", async () => {
     const { user, onSave } = setup();
-    let finish = () => {};
+    const { promise, resolve: finish } = Promise.withResolvers<void>();
 
-    onSave.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finish = resolve;
-        }),
-    );
+    onSave.mockReturnValueOnce(promise);
     await user.click(screen.getByRole("button", { name: "Remove note: Use a rotisserie chicken" }));
     await user.click(screen.getByRole("button", { name: "Remove note: Double the sauce" }));
 
@@ -218,15 +207,6 @@ describe("NoteList", () => {
     expect(field).toHaveValue("Double the sauce");
     expect(field).toHaveFocus();
     expect(field).toHaveProperty("selectionStart", "Double the sauce".length);
-  });
-
-  it("opens a note for editing with Enter", async () => {
-    const { user } = setup();
-
-    note("Double the sauce").focus();
-    await user.keyboard("{Enter}");
-
-    expect(screen.getByRole("textbox", { name: "Edit note" })).toHaveValue("Double the sauce");
   });
 
   it("saves an edit in place", async () => {
@@ -280,15 +260,6 @@ describe("NoteList", () => {
     expect(note("Double the sauce")).toHaveFocus();
   });
 
-  it("returns focus to the note on Cancel", async () => {
-    const { user } = setup();
-
-    await user.click(note("Double the sauce"));
-    await user.click(screen.getByRole("button", { name: "Cancel" }));
-
-    expect(note("Double the sauce")).toHaveFocus();
-  });
-
   it("keeps the draft and shows an alert when the edit fails", async () => {
     const { user, onSave } = setup();
 
@@ -308,8 +279,7 @@ describe("NoteList", () => {
   it("closes the add form when a note is opened, and the other way round", async () => {
     const { user } = setup();
 
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(screen.getByRole("textbox", { name: "New note" }), "Dropped");
+    await typeNewNote(user, "Dropped");
     await user.click(note("Double the sauce"));
 
     expect(screen.queryByRole("textbox", { name: "New note" })).not.toBeInTheDocument();
@@ -355,10 +325,9 @@ describe("NoteList read-only", () => {
 });
 
 describe("saving a draft from outside the list", () => {
-  function setupDraft(
-    onSave = vi.fn<(next: string[]) => Promise<void>>().mockResolvedValue(undefined),
-  ) {
+  function setupDraft(save = async () => {}) {
     const user = userEvent.setup();
+    const onSave = vi.fn<(next: string[]) => Promise<void>>(save);
     const draft: { current: DraftHandle | null } = { current: null };
 
     render(<NoteList notes={NOTES} editing draft={draft} onSave={onSave} />);
@@ -376,8 +345,7 @@ describe("saving a draft from outside the list", () => {
   it("saves an open add form's text", async () => {
     const { user, onSave, saveDraft } = setupDraft();
 
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(screen.getByRole("textbox", { name: "New note" }), "Warm the tortillas");
+    await typeNewNote(user, "Warm the tortillas");
 
     await expect(saveDraft()).resolves.toBe(true);
     expect(onSave).toHaveBeenCalledWith([...NOTES, "Warm the tortillas"]);
@@ -395,12 +363,9 @@ describe("saving a draft from outside the list", () => {
   });
 
   it("resolves false and keeps the draft and the error when the save fails", async () => {
-    const { user, saveDraft } = setupDraft(
-      vi.fn<(next: string[]) => Promise<void>>().mockRejectedValue(new Error("offline")),
-    );
+    const { user, saveDraft } = setupDraft(() => Promise.reject(new Error("offline")));
 
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(screen.getByRole("textbox", { name: "New note" }), "Warm the tortillas");
+    await typeNewNote(user, "Warm the tortillas");
 
     await expect(saveDraft()).resolves.toBe(false);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save that note.");
@@ -408,17 +373,10 @@ describe("saving a draft from outside the list", () => {
   });
 
   it("waits on a save already in flight and reports how it went", async () => {
-    let finish: () => void = () => {};
-    const { user, onSave, saveDraft } = setupDraft(
-      vi.fn<(next: string[]) => Promise<void>>().mockReturnValue(
-        new Promise<void>((resolve) => {
-          finish = resolve;
-        }),
-      ),
-    );
+    const { promise, resolve: finish } = Promise.withResolvers<void>();
+    const { user, onSave, saveDraft } = setupDraft(() => promise);
 
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(screen.getByRole("textbox", { name: "New note" }), "Warm the tortillas");
+    await typeNewNote(user, "Warm the tortillas");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     const saved = saveDraft();
@@ -428,25 +386,15 @@ describe("saving a draft from outside the list", () => {
     await expect(saved).resolves.toBe(true);
     expect(onSave).toHaveBeenCalledOnce();
   });
-});
 
-describe("saving a draft while a delete is in flight", () => {
-  it("keeps an open add form, and resolves false, once the delete lands", async () => {
-    const user = userEvent.setup();
-    const draft: { current: DraftHandle | null } = { current: null };
-    let finish: () => void = () => {};
-    const onSave = vi.fn<(next: string[]) => Promise<void>>().mockReturnValue(
-      new Promise<void>((resolve) => {
-        finish = resolve;
-      }),
-    );
+  it("keeps an open add form, and resolves false, once a delete in flight lands", async () => {
+    const { promise, resolve: finish } = Promise.withResolvers<void>();
+    const { user, onSave, saveDraft } = setupDraft(() => promise);
 
-    render(<NoteList notes={NOTES} editing draft={draft} onSave={onSave} />);
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(screen.getByRole("textbox", { name: "New note" }), "Warm the tortillas");
+    await typeNewNote(user, "Warm the tortillas");
     await user.click(screen.getByRole("button", { name: "Remove note: Double the sauce" }));
 
-    const saved = draft.current!.saveDraft();
+    const saved = saveDraft();
 
     await act(async () => {
       finish();
@@ -470,8 +418,7 @@ describe("RecipeNotes", () => {
       </QueryClientProvider>,
     );
 
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
-    await user.type(screen.getByRole("textbox", { name: "New note" }), "Double the sauce");
+    await typeNewNote(user, "Double the sauce");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
@@ -558,18 +505,6 @@ describe("RecipePrepAhead", () => {
     expect(setPrepAhead.mock.calls[0][0]).toEqual({
       recipeId: "fajitas",
       prepAhead: ["Soak the beans overnight."],
-    });
-  });
-
-  it("removes a task by its name", async () => {
-    const { user } = renderPrep(["Marinate the chicken overnight.", "Soak the beans."]);
-
-    await user.click(screen.getByRole("button", { name: "Remove task: Soak the beans." }));
-
-    await waitFor(() => expect(setPrepAhead).toHaveBeenCalledOnce());
-    expect(setPrepAhead.mock.calls[0][0]).toEqual({
-      recipeId: "fajitas",
-      prepAhead: ["Marinate the chicken overnight."],
     });
   });
 

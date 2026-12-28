@@ -8,49 +8,34 @@ import { useRef, useState } from "react";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 
-const STARS = [1, 2, 3, 4, 5] as const;
+const STARS = [1, 2, 3, 4, 5];
 
-/**
- * Off, the stored rating as small stars for the meta line, or nothing when unrated. On, the five
- * buttons that set it.
- */
-export function RecipeRating({
-  recipeId,
-  initialRating,
-  editable,
-}: {
-  recipeId: string;
-  initialRating: number | null;
-  editable: boolean;
-}) {
-  if (!editable) {
-    return initialRating === null ? null : (
-      <span className="inline-flex gap-px">
-        <span className="sr-only">Rated {initialRating} of 5</span>
-        {STARS.map((star) => (
-          <Star
-            key={star}
-            aria-hidden
-            className={cn(
-              "size-3.5 -translate-y-px align-middle",
-              star <= initialRating ? "fill-primary text-primary" : "text-muted-foreground",
-            )}
-          />
-        ))}
-      </span>
-    );
-  }
-
-  return <RatingButtons recipeId={recipeId} initialRating={initialRating} />;
+/** The stored rating as small stars, for a line of text. */
+export function RatingStars({ rating }: { rating: number }) {
+  return (
+    <span className="inline-flex gap-px">
+      <span className="sr-only">Rated {rating} of 5</span>
+      {STARS.map((star) => (
+        <Star
+          key={star}
+          aria-hidden
+          className={cn(
+            "size-3.5 -translate-y-px align-middle",
+            star <= rating ? "fill-primary text-primary" : "text-muted-foreground",
+          )}
+        />
+      ))}
+    </span>
+  );
 }
 
-function RatingButtons({
-  recipeId,
-  initialRating,
-}: {
+interface Props {
   recipeId: string;
   initialRating: number | null;
-}) {
+}
+
+/** The five buttons that set a recipe's rating. */
+export function RecipeRating({ recipeId, initialRating }: Props) {
   const trpc = useTRPC();
   const router = useRouter();
   const [rating, setRating] = useState(initialRating);
@@ -104,9 +89,7 @@ function RatingButtons({
               aria-hidden
               className={cn(
                 "size-7",
-                rating !== null && star <= rating
-                  ? "fill-primary text-primary"
-                  : "text-muted-foreground",
+                star <= (rating ?? 0) ? "fill-primary text-primary" : "text-muted-foreground",
               )}
             />
           </button>

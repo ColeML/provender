@@ -18,10 +18,12 @@ import { FIELD } from "@/components/ui/field";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
 
+import { ReadOnlyList } from "./read-only-list";
+
 type Open = { kind: "add" } | { kind: "edit"; index: number } | null;
 
 /** The words that tell one list from another. Everything else about the lists is the same. */
-export interface ListCopy {
+interface ListCopy {
   heading: string;
   /** One entry, as in "Edit note" and "Could not save that note". */
   noun: string;
@@ -62,78 +64,6 @@ function short(note: string) {
   return note.length > 40 ? `${note.slice(0, 40)}…` : note;
 }
 
-interface NoteFormProps {
-  label: string;
-  draft: string;
-  error: string | null;
-  pending: boolean;
-  field: Ref<HTMLTextAreaElement>;
-  onDraft: (draft: string) => void;
-  onSubmit: () => void;
-  onCancel: () => void;
-}
-
-function NoteForm({
-  label,
-  draft,
-  error,
-  pending,
-  field,
-  onDraft,
-  onSubmit,
-  onCancel,
-}: NoteFormProps) {
-  const fieldId = useId();
-
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-      className="flex flex-col gap-3 py-3"
-    >
-      <div className="flex flex-col gap-1">
-        <label htmlFor={fieldId} className="text-muted-foreground text-xs">
-          {label}
-        </label>
-        <textarea
-          id={fieldId}
-          ref={field}
-          value={draft}
-          onChange={(event) => onDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              onCancel();
-            }
-          }}
-          rows={3}
-          className={cn(FIELD, "h-auto py-2")}
-        />
-      </div>
-
-      {error === null ? null : (
-        <p role="alert" className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
-
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className={cn(BUTTON, "bg-primary text-primary-foreground")}
-        >
-          Save
-        </button>
-        <button type="button" onClick={onCancel} className={cn(BUTTON, "text-muted-foreground")}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  );
-}
-
 interface NoteListProps {
   notes: string[];
   copy?: ListCopy;
@@ -144,62 +74,24 @@ interface NoteListProps {
   onSave: (next: string[]) => Promise<void>;
 }
 
-/** The list as read at the stove: no controls, and nothing at all when it is empty. */
-function ReadOnlyList({ notes, copy }: { notes: string[]; copy: ListCopy }) {
-  const headingId = useId();
-
-  if (notes.length === 0) {
-    return null;
-  }
-
-  return (
-    <section
-      aria-labelledby={headingId}
-      className={cn("mt-6", copy.callout && "border-l-accent border-l-4 pl-3")}
-    >
-      <h2
-        id={headingId}
-        className={cn(
-          "text-xs",
-          copy.callout ? "text-accent font-medium" : "text-muted-foreground",
-        )}
-      >
-        {copy.heading}
-      </h2>
-
-      <ul
-        aria-labelledby={headingId}
-        className={cn("mt-1", !copy.callout && "divide-border border-border divide-y border-y")}
-      >
-        {/* Keyed on position: the list is never reordered, and two entries may read the same. */}
-        {notes.map((note, index) => (
-          <li key={index} className="py-2.5 text-base break-words whitespace-pre-line">
-            {note}
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
 /**
  * A household-edited list on a recipe — its notes or its prep-ahead tasks — one ruled row each,
  * with no data layer of its own.
  */
-export function NoteList({ editing, ...props }: NoteListProps) {
+export function NoteList({ editing, copy = NOTES, ...props }: NoteListProps) {
   return editing ? (
-    <EditableList {...props} />
+    <EditableList copy={copy} {...props} />
   ) : (
-    <ReadOnlyList notes={props.notes} copy={props.copy ?? NOTES} />
+    <ReadOnlyList heading={copy.heading} items={props.notes} callout={copy.callout} />
   );
 }
 
 function EditableList({
   notes,
-  copy = NOTES,
+  copy,
   draft: draftHandle,
   onSave,
-}: Omit<NoteListProps, "editing">) {
+}: Omit<NoteListProps, "editing" | "copy"> & { copy: ListCopy }) {
   const [open, setOpen] = useState<Open>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -211,6 +103,7 @@ function EditableList({
   const [pending, startTransition] = useTransition();
   const hintId = useId();
   const headingId = useId();
+  const fieldId = useId();
   const noteButtons = useRef<(HTMLButtonElement | null)[]>([]);
   const addButton = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -282,37 +175,27 @@ function EditableList({
     show(null, "");
   }
 
-  function track(kind: "draft" | "delete", run: (resolve: (saved: boolean) => void) => void) {
-    const change = {
-      kind,
-      settled: new Promise<boolean>(run).finally(() => {
-        if (inflight.current === change) {
-          inflight.current = null;
-        }
-      }),
-    };
-
-    inflight.current = change;
-
-    return change.settled;
-  }
-
-  function save(next: string[]) {
-    setError(null);
-
-    return track("draft", (resolve) => {
+  function change(kind: "draft" | "delete", next: string[], onSettled: (saved: boolean) => void) {
+    const settled = new Promise<boolean>((resolve) => {
       startTransition(async () => {
+        let saved = true;
+
         try {
           await onSave(next);
-          setSavedFrom(notes);
-          startTransition(close);
-          resolve(true);
         } catch {
-          setError(`Could not save that ${copy.noun}. Try again.`);
-          resolve(false);
+          saved = false;
         }
+
+        onSettled(saved);
+        resolve(saved);
       });
+    }).finally(() => {
+      inflight.current = null;
     });
+
+    inflight.current = { kind, settled };
+
+    return settled;
   }
 
   /** Resolves true once nothing typed is left unsaved. */
@@ -327,23 +210,27 @@ function EditableList({
 
     const text = draft.trim();
 
-    if (open.kind === "add") {
-      if (text === "") {
-        close();
-
-        return true;
-      }
-
-      return save([...notes, text]);
-    }
-
-    if (text === "" || text === notes[open.index]) {
+    if (text === "" || (open.kind === "edit" && text === notes[open.index])) {
       close();
 
       return true;
     }
 
-    return save(notes.map((note, at) => (at === open.index ? text : note)));
+    const next =
+      open.kind === "add"
+        ? [...notes, text]
+        : notes.map((note, at) => (at === open.index ? text : note));
+
+    setError(null);
+
+    return change("draft", next, (saved) => {
+      if (saved) {
+        setSavedFrom(notes);
+        startTransition(close);
+      } else {
+        setError(`Could not save that ${copy.noun}. Try again.`);
+      }
+    });
   }
 
   function remove(index: number) {
@@ -358,31 +245,64 @@ function EditableList({
 
     setFailedDelete(null);
     deleted.current = index;
-    void track("delete", (resolve) => {
-      startTransition(async () => {
-        try {
-          await onSave(notes.filter((_, at) => at !== index));
-          resolve(true);
-        } catch {
+    void change(
+      "delete",
+      notes.filter((_, at) => at !== index),
+      (saved) => {
+        if (!saved) {
           deleted.current = null;
           setFailedDelete(index);
-          resolve(false);
         }
-      });
-    });
+      },
+    );
   }
 
   const form = (label: string) => (
-    <NoteForm
-      label={label}
-      draft={draft}
-      error={error}
-      pending={pending}
-      field={field}
-      onDraft={setDraft}
-      onSubmit={() => void submit()}
-      onCancel={close}
-    />
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+      className="flex flex-col gap-3 py-3"
+    >
+      <div className="flex flex-col gap-1">
+        <label htmlFor={fieldId} className="text-muted-foreground text-xs">
+          {label}
+        </label>
+        <textarea
+          id={fieldId}
+          ref={field}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              close();
+            }
+          }}
+          rows={3}
+          className={cn(FIELD, "h-auto py-2")}
+        />
+      </div>
+
+      {error === null ? null : (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      )}
+
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={pending}
+          className={cn(BUTTON, "bg-primary text-primary-foreground")}
+        >
+          Save
+        </button>
+        <button type="button" onClick={close} className={cn(BUTTON, "text-muted-foreground")}>
+          Cancel
+        </button>
+      </div>
+    </form>
   );
 
   const headed =

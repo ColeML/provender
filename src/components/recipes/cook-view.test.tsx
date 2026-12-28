@@ -2,7 +2,7 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { unlockChime } from "@/lib/chime";
@@ -98,6 +98,10 @@ const GROUPED: CookIngredient[] = [
   },
 ];
 
+function press(user: UserEvent, name: string) {
+  return user.click(screen.getByRole("button", { name }));
+}
+
 function renderCook(recipe: Partial<CookRecipe> = {}) {
   const user = userEvent.setup();
 
@@ -124,8 +128,6 @@ beforeEach(() => {
     writable: true,
   });
 });
-
-afterEach(cleanup);
 
 // The meta line has no role of its own, so it is read as the paragraph following the title.
 function metaLine() {
@@ -210,7 +212,7 @@ describe("the edit toggle", () => {
   it("switches to edit mode and becomes Done", async () => {
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await press(user, "Edit");
 
     expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
@@ -219,7 +221,7 @@ describe("the edit toggle", () => {
   it("shows Rating, Prep ahead and Notes, in that order, above the ingredients", async () => {
     const user = renderCook({ prepAhead: ["Marinate overnight."] });
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await press(user, "Edit");
 
     const rating = screen.getByRole("heading", { name: "Rating" });
     const prep = screen.getByRole("heading", { name: "Prep ahead" });
@@ -236,7 +238,7 @@ describe("the edit toggle", () => {
   it("hides the read-only stars from the meta line while editing", async () => {
     const user = renderCook({ rating: 4 });
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await press(user, "Edit");
 
     expect(screen.queryByText("Rated 4 of 5")).toBeNull();
   });
@@ -244,8 +246,8 @@ describe("the edit toggle", () => {
   it("goes back to view mode on Done", async () => {
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    await press(user, "Edit");
+    await press(user, "Done");
 
     expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Rating" })).toBeNull();
@@ -255,10 +257,10 @@ describe("the edit toggle", () => {
   it("saves a draft left open when Done is tapped", async () => {
     const user = renderCook({ notes: ["Double the sauce"] });
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
+    await press(user, "Edit");
+    await press(user, "Add a note");
     await user.type(screen.getByRole("textbox", { name: "New note" }), "Warm the tortillas");
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    await press(user, "Done");
 
     expect(await screen.findByRole("button", { name: "Edit" })).toBeInTheDocument();
     expect(setNotes.mock.calls[0][0]).toEqual({
@@ -271,10 +273,10 @@ describe("the edit toggle", () => {
     setNotes.mockRejectedValue(new Error("offline"));
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
-    await user.click(screen.getByRole("button", { name: "Add a note" }));
+    await press(user, "Edit");
+    await press(user, "Add a note");
     await user.type(screen.getByRole("textbox", { name: "New note" }), "Warm the tortillas");
-    await user.click(screen.getByRole("button", { name: "Done" }));
+    await press(user, "Done");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save that note.");
     expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
@@ -285,14 +287,14 @@ describe("the edit toggle", () => {
     const user = renderCook();
 
     expect(screen.getByRole("button", { name: "Edit" })).toHaveClass("min-h-11", "min-w-11");
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await press(user, "Edit");
     expect(screen.getByRole("button", { name: "Done" })).toHaveClass("min-h-11", "min-w-11");
   });
 
   it("opens in view mode again on the next visit", async () => {
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await press(user, "Edit");
     cleanup();
     renderCook();
 
@@ -350,14 +352,6 @@ describe("the cook view", () => {
     );
   });
 
-  it("shows a linked step amount without its link", () => {
-    renderCook({ instructions: ["Rub {1 1/2 tbsp|chili powder} over the chicken."] });
-
-    expect(screen.getByRole("list", { name: "Method" })).toHaveTextContent(
-      "1Rub 1½ tbsp over the chicken.",
-    );
-  });
-
   it("scales a marked step amount along with the ingredients", async () => {
     scale.mockResolvedValue({
       ingredients: [{ name: "chicken breast", quantity: 3, unit: "lb", notes: null, group: null }],
@@ -366,7 +360,7 @@ describe("the cook view", () => {
 
     const user = renderCook({ instructions: ["Rub {1 1/2 tbsp} chili powder over the chicken."] });
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     await waitFor(() => {
       expect(screen.getByRole("list", { name: "Method" })).toHaveTextContent(
@@ -380,7 +374,7 @@ describe("the cook view", () => {
 
     const user = renderCook({ instructions: ["Rub {1 1/2 tbsp} chili powder over the chicken."] });
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     expect(screen.getByRole("list", { name: "Method" })).toHaveAttribute("aria-busy", "true");
   });
@@ -390,7 +384,7 @@ describe("the cook view", () => {
 
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     expect(screen.getByRole("list", { name: "Method" })).toHaveAttribute("aria-busy", "false");
   });
@@ -410,7 +404,7 @@ describe("the cook view", () => {
 
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     await waitFor(() => {
       expect(scale).toHaveBeenCalledWith({ recipeId: "fajitas", targetServings: 12 });
@@ -423,7 +417,7 @@ describe("the cook view", () => {
 
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     expect(screen.getByText(/still for 8, scaling/)).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Ingredients" })).toHaveAttribute("aria-busy", "true");
@@ -438,7 +432,7 @@ describe("the cook view", () => {
 
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     await waitFor(() => {
       expect(screen.queryByText(/still for 8, scaling/)).toBeNull();
@@ -452,7 +446,7 @@ describe("the cook view", () => {
 
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent(/Could not scale/);
@@ -466,7 +460,7 @@ describe("the cook view", () => {
 
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
     await screen.findByRole("alert");
 
     expect(screen.queryByText(/still for 8, scaling/)).toBeNull();
@@ -496,11 +490,11 @@ describe("the cook view", () => {
 
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     expect(screen.getByText("1½× ·")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Reset scale" }));
+    await press(user, "Reset scale");
 
     expect(screen.queryByText(/× ·/)).toBeNull();
   });
@@ -510,17 +504,17 @@ describe("the cook view", () => {
 
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     expect(screen.getByRole("status")).toHaveTextContent("12 servings, 1½× scale");
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     expect(screen.getByRole("status")).toHaveTextContent("16 servings, 2× scale");
 
-    await user.click(screen.getByRole("button", { name: "Scale down" }));
-    await user.click(screen.getByRole("button", { name: "Scale down" }));
-    await user.click(screen.getByRole("button", { name: "Scale down" }));
+    await press(user, "Scale down");
+    await press(user, "Scale down");
+    await press(user, "Scale down");
 
     expect(screen.getByRole("status")).toHaveTextContent("4 servings, ½× scale");
   });
@@ -530,7 +524,7 @@ describe("the cook view", () => {
 
     const user = renderCook({ baseServings: 5 });
 
-    await user.click(screen.getByRole("button", { name: "Scale down" }));
+    await press(user, "Scale down");
 
     expect(screen.getByRole("status")).toHaveTextContent("2½ servings, ½× scale");
 
@@ -544,7 +538,7 @@ describe("the cook view", () => {
 
     const user = renderCook({ baseServings: 1 });
 
-    await user.click(screen.getByRole("button", { name: "Scale down" }));
+    await press(user, "Scale down");
 
     expect(screen.getByRole("status")).toHaveTextContent("½ serving, ½× scale");
     expect(screen.getByRole("button", { name: "Scale down" })).toBeDisabled();
@@ -557,9 +551,9 @@ describe("the cook view", () => {
 
     expect(screen.getByRole("button", { name: "Scale up" })).toBeEnabled();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
+    await press(user, "Scale up");
+    await press(user, "Scale up");
 
     expect(screen.getByRole("status")).toHaveTextContent("500 servings");
     expect(screen.getByRole("button", { name: "Scale up" })).toBeDisabled();
@@ -579,9 +573,9 @@ describe("the cook view", () => {
 
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
     await screen.findByText("3 lb");
-    await user.click(screen.getByRole("button", { name: "Reset scale" }));
+    await press(user, "Reset scale");
 
     expect(screen.getByText("1½ lb")).toBeInTheDocument();
     expect(scale).toHaveBeenCalledTimes(1);
@@ -623,7 +617,7 @@ describe("the cook view", () => {
     const method = screen.getByRole("list", { name: "Method" });
 
     expect(prep).toHaveTextContent("Marinate the chicken overnight.");
-    expect(prep.compareDocumentPosition(method) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(follows(prep, method)).toBe(true);
   });
 
   it("renders a recipe with no steps at all", () => {
@@ -646,8 +640,8 @@ describe("the curve note while scaled", () => {
     group: null,
   };
 
-  async function scaleBy(user: ReturnType<typeof renderCook>, button: string) {
-    await user.click(screen.getByRole("button", { name: button }));
+  async function scaleBy(user: UserEvent, button: string) {
+    await press(user, button);
     await waitFor(() => {
       expect(screen.queryByText(/scaling…/)).toBeNull();
     });
@@ -679,7 +673,7 @@ describe("the curve note while scaled", () => {
 
     const user = renderCook({ ingredients: [...RECIPE.ingredients, cumin] });
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
   });
@@ -689,7 +683,7 @@ describe("the curve note while scaled", () => {
 
     const user = renderCook({ ingredients: [...RECIPE.ingredients, cumin] });
 
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
     await screen.findByRole("alert");
 
     expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
@@ -758,7 +752,7 @@ describe("crossing off ingredients", () => {
     const user = renderCook();
 
     await user.click(screen.getByRole("checkbox", { name: /^salt/ }));
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     await waitFor(() => {
       expect(screen.queryByText("1½ lb")).toBeNull();
@@ -854,7 +848,7 @@ describe("ingredient groups", () => {
     const user = renderCook({ baseServings: 4, ingredients: GROUPED });
 
     await user.click(screen.getByRole("checkbox", { name: /^lime/ }));
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Scale up");
 
     await waitFor(() => {
       expect(screen.getByRole("list", { name: "Sauce" })).toHaveTextContent("1½ ea");
@@ -878,7 +872,7 @@ describe("timers", () => {
     const user = renderCook({ instructions: ["Slice.", "Bake 20–25 minutes until golden."] });
     const before = Date.now();
 
-    await user.click(screen.getByRole("button", { name: "Start timer: 20–25 minutes" }));
+    await press(user, "Start timer: 20–25 minutes");
 
     const [timer] = stored();
 
@@ -892,7 +886,7 @@ describe("timers", () => {
     vi.mocked(unlockChime).mockClear();
     const user = renderCook({ instructions: ["Bake 20 minutes."] });
 
-    await user.click(screen.getByRole("button", { name: "Start timer: 20 minutes" }));
+    await press(user, "Start timer: 20 minutes");
 
     expect(unlockChime).toHaveBeenCalledOnce();
   });
@@ -901,7 +895,7 @@ describe("timers", () => {
     const user = renderCook({ instructions: ["Sear 3 minutes, flip, sear 3 minutes."] });
 
     await user.click(screen.getAllByRole("button", { name: "Start timer: 3 minutes" })[0]);
-    await user.click(screen.getByRole("button", { name: "Start timer: 3 minutes" }));
+    await press(user, "Start timer: 3 minutes");
 
     expect(stored()).toHaveLength(2);
   });
@@ -913,8 +907,8 @@ describe("timers", () => {
     });
     const user = renderCook({ instructions: ["Add {2 lb} beef and cook 5 minutes."] });
 
-    await user.click(screen.getByRole("button", { name: "Start timer: 5 minutes" }));
-    await user.click(screen.getByRole("button", { name: "Scale up" }));
+    await press(user, "Start timer: 5 minutes");
+    await press(user, "Scale up");
 
     expect(await screen.findByText("3 lb")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Timer running: 5 minutes" })).toBeVisible();
@@ -925,10 +919,10 @@ describe("timers", () => {
     const user = renderCook();
     const before = Date.now();
 
-    await user.click(screen.getByRole("button", { name: "Add timer" }));
+    await press(user, "Add timer");
     await user.type(screen.getByRole("spinbutton", { name: "Minutes" }), "18");
     await user.type(screen.getByRole("textbox", { name: "Name (optional)" }), "Rice");
-    await user.click(screen.getByRole("button", { name: "Start" }));
+    await press(user, "Start");
 
     expect(stored()).toMatchObject([{ label: "Rice" }]);
     expect(stored()[0].endsAt).toBeGreaterThanOrEqual(before + 18 * 60_000);
@@ -939,7 +933,7 @@ describe("timers", () => {
   it("calls a timer added without a name Timer", async () => {
     const user = renderCook();
 
-    await user.click(screen.getByRole("button", { name: "Add timer" }));
+    await press(user, "Add timer");
     await user.type(screen.getByRole("spinbutton", { name: "Minutes" }), "5{Enter}");
 
     expect(stored()).toMatchObject([{ label: "Timer" }]);

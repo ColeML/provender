@@ -1,12 +1,14 @@
 import { parseStep } from "@server/lib/step-quantities";
+import { Fragment } from "react";
 
 import { LogoMark } from "@/components/ui/logo-mark";
 import { Wordmark } from "@/components/ui/wordmark";
 import { groupLabel, groupRuns } from "@/lib/ingredient-groups";
 import { formatQuantity } from "@/lib/quantity";
 
+import { ReadOnlyList } from "./read-only-list";
 import { RecipePhoto } from "./recipe-photo";
-import { StepText } from "./step-text";
+import { Step } from "./step";
 
 export interface SharedIngredient {
   id: string;
@@ -24,7 +26,7 @@ export interface SharedIngredient {
  * there is no cost, no plan, and no recipe id, so a household-specific field cannot reach this
  * component even if a future caller hands it a whole database row.
  */
-export interface SharedRecipeView {
+interface SharedRecipeView {
   title: string;
   baseServings: number;
   totalMin: number | null;
@@ -48,8 +50,6 @@ interface Props {
  * on this page links back into the app: the only route a stranger can reach is this one.
  */
 export function SharedRecipe({ recipe }: Props) {
-  const time = recipe.totalMin === null ? null : `${recipe.totalMin} min`;
-
   return (
     <main className="mx-auto max-w-2xl p-4">
       {/* Where the recipe came from. Not a link: this page never leads a stranger into the app. */}
@@ -62,7 +62,7 @@ export function SharedRecipe({ recipe }: Props) {
 
       <p className="text-muted-foreground mt-1 text-sm">
         <span>Serves {recipe.baseServings}</span>
-        {time === null ? null : <span> · {time}</span>}
+        {recipe.totalMin === null ? null : <span> · {recipe.totalMin} min</span>}
         {recipe.sourceUrl === null ? null : (
           <span>
             {" · "}
@@ -80,25 +80,7 @@ export function SharedRecipe({ recipe }: Props) {
 
       <RecipePhoto src={recipe.imageUrl} title={recipe.title} />
 
-      {recipe.prepAhead.length === 0 ? null : (
-        <section aria-labelledby="prep-ahead" className="mt-6">
-          <h2 id="prep-ahead" className="text-muted-foreground text-xs">
-            Prep ahead
-          </h2>
-
-          <ul
-            aria-labelledby="prep-ahead"
-            className="divide-border border-border mt-1 divide-y border-y"
-          >
-            {/* Keyed on position: the list is never reordered, and two tasks may read the same. */}
-            {recipe.prepAhead.map((task, index) => (
-              <li key={index} className="py-2.5 text-base break-words whitespace-pre-line">
-                {task}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <ReadOnlyList heading="Prep ahead" items={recipe.prepAhead} />
 
       <RecipeSections ingredients={recipe.ingredients} instructions={recipe.instructions} />
     </main>
@@ -132,36 +114,29 @@ export function RecipeSections({
         {groupRuns(ingredients).map((run) => {
           const label = run.group === null ? null : groupLabel(run.group);
 
-          const list = (
-            <ul
-              key={run.start}
-              aria-label={label ?? "Ingredients"}
-              className="divide-border mt-1 divide-y"
-            >
-              {run.items.map((ingredient) => (
-                <li key={ingredient.id} className="flex justify-between gap-4 py-2 text-lg">
-                  <span>
-                    {ingredient.name}
-                    {ingredient.notes === null ? null : (
-                      <span className="text-muted-foreground text-sm"> {ingredient.notes}</span>
-                    )}
-                  </span>
+          return (
+            <Fragment key={run.start}>
+              {label === null ? null : (
+                <GroupHeading className="mt-6 text-base font-semibold">{label}</GroupHeading>
+              )}
 
-                  <span className="shrink-0 font-mono">
-                    {formatQuantity(ingredient.quantity, ingredient.unit)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          );
+              <ul aria-label={label ?? "Ingredients"} className="divide-border mt-1 divide-y">
+                {run.items.map((ingredient) => (
+                  <li key={ingredient.id} className="flex justify-between gap-4 py-2 text-lg">
+                    <span>
+                      {ingredient.name}
+                      {ingredient.notes === null ? null : (
+                        <span className="text-muted-foreground text-sm"> {ingredient.notes}</span>
+                      )}
+                    </span>
 
-          return label === null ? (
-            list
-          ) : (
-            <div key={run.start}>
-              <GroupHeading className="mt-6 text-base font-semibold">{label}</GroupHeading>
-              {list}
-            </div>
+                    <span className="shrink-0 font-mono">
+                      {formatQuantity(ingredient.quantity, ingredient.unit)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Fragment>
           );
         })}
       </section>
@@ -173,16 +148,7 @@ export function RecipeSections({
           <ol aria-label="Method" className="mt-2 space-y-5">
             {/* Keyed on position, as in `cook-view`: steps repeat and the list is never reordered. */}
             {instructions.map((instruction, index) => (
-              <li key={index} className="flex gap-3">
-                <span
-                  aria-hidden
-                  className="text-muted-foreground w-6 shrink-0 pt-0.5 text-right font-mono text-base"
-                >
-                  {index + 1}
-                </span>
-
-                <StepText parts={parseStep(instruction)} />
-              </li>
+              <Step key={index} number={index + 1} parts={parseStep(instruction)} />
             ))}
           </ol>
         </section>
