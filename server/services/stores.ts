@@ -3,6 +3,7 @@ import "server-only";
 import { db as defaultDb, schema, type Database, type Queryable } from "@server/db";
 import { slug } from "@server/lib/slug";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 
 /**
  * The shops a household buys from, and which ingredients come from which.
@@ -53,13 +54,6 @@ export class UnknownStoreError extends Error {
 /** The id a store or an ingredient rule gets from its name. */
 export function storeId(name: string) {
   return slug(name);
-}
-
-/** Blank notes are no notes, so the planner is not handed an empty string to interpret. */
-function cleanNotes(notes: string | null | undefined) {
-  const trimmed = notes?.trim();
-
-  return trimmed ? trimmed : null;
 }
 
 function storeScope(householdId: string, id: string) {
@@ -116,7 +110,7 @@ export async function createStore(
         householdId,
         id,
         name: input.name.trim(),
-        notes: cleanNotes(input.notes),
+        notes: input.notes?.trim() || null,
         primary: input.primary ?? false,
       })
       .onConflictDoNothing({ target: [schema.stores.householdId, schema.stores.id] })
@@ -138,26 +132,22 @@ export async function updateStore(
   updateMask: string[],
   db: Database = defaultDb,
 ) {
-  const named = new Set(updateMask);
-  const patch: Record<string, unknown> = { updateTime: sql`now()` };
+  const patch: PgUpdateSetSource<typeof schema.stores> = { updateTime: sql`now()` };
 
-  if (named.has("name") && fields.name !== undefined) {
-    patch.name = fields.name.trim();
+  if (updateMask.includes("name")) {
+    patch.name = fields.name?.trim();
   }
 
-  if (named.has("notes")) {
-    patch.notes = cleanNotes(fields.notes);
+  if (updateMask.includes("notes")) {
+    patch.notes = fields.notes?.trim() || null;
   }
 
-  if (named.has("primary")) {
+  if (updateMask.includes("primary")) {
     patch.primary = fields.primary ?? false;
   }
 
   return db.transaction(async (tx) => {
-    // Checked first, so an unknown id does not unset the real primary on its way to a 404.
-    await getStore(householdId, id, tx);
-
-    if (patch.primary === true) {
+    if (patch.primary) {
       await clearPrimary(householdId, tx);
     }
 
@@ -167,6 +157,7 @@ export async function updateStore(
       .where(storeScope(householdId, id))
       .returning();
 
+    // Throwing rolls the transaction back, so an unknown id leaves the real primary in place.
     if (!store) {
       throw new StoreNotFoundError(id);
     }
@@ -198,7 +189,7 @@ export async function deleteStore(householdId: string, id: string, db: Database 
       eq(schema.shoppingListItems.storeId, id),
     );
     const orphans = await tx
-      .select({ name: schema.shoppingListItems.name })
+      .selectDistinct({ name: schema.shoppingListItems.name })
       .from(schema.shoppingListItems)
       .where(boundHere);
 
@@ -206,21 +197,21 @@ export async function deleteStore(householdId: string, id: string, db: Database 
     const routing = await storeRouting(householdId, tx);
     // Grouped by destination: the same name always routes the same way, so this is one update per
     // store rather than one per row across every week's list.
-    const namesByStore = new Map<string | null, Set<string>>();
+    const byStore = Map.groupBy(orphans, ({ name }) => routeToStore(routing, name, null));
 
-    for (const { name } of orphans) {
-      const target = routeToStore(routing, name, null);
-      const names = namesByStore.get(target) ?? new Set<string>();
-
-      names.add(name);
-      namesByStore.set(target, names);
-    }
-
-    for (const [target, names] of namesByStore) {
+    for (const [target, items] of byStore) {
       await tx
         .update(schema.shoppingListItems)
         .set({ storeId: target, updateTime: sql`now()` })
-        .where(and(boundHere, inArray(schema.shoppingListItems.name, [...names])));
+        .where(
+          and(
+            boundHere,
+            inArray(
+              schema.shoppingListItems.name,
+              items.map(({ name }) => name),
+            ),
+          ),
+        );
     }
   });
 }
@@ -243,8 +234,6 @@ export async function setIngredientStore(
   await getStore(householdId, input.storeId, db);
 
   const values = {
-    householdId,
-    id: storeId(input.name),
     name: input.name.trim(),
     storeId: input.storeId,
     only: input.only ?? false,
@@ -252,15 +241,10 @@ export async function setIngredientStore(
 
   const [rule] = await db
     .insert(schema.ingredientStores)
-    .values(values)
+    .values({ householdId, id: storeId(input.name), ...values })
     .onConflictDoUpdate({
       target: [schema.ingredientStores.householdId, schema.ingredientStores.id],
-      set: {
-        name: values.name,
-        storeId: values.storeId,
-        only: values.only,
-        updateTime: sql`now()`,
-      },
+      set: { ...values, updateTime: sql`now()` },
     })
     .returning();
 
