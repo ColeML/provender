@@ -15,7 +15,7 @@ export const DEFAULT_TIME_ZONE = "America/Chicago";
  * saving, so it would be an hour off half the year.
  */
 export function isTimeZone(name: string) {
-  if (name === "" || /^[+-]/.test(name)) {
+  if (/^[+-]/.test(name)) {
     return false;
   }
 
@@ -37,10 +37,9 @@ export function dateIn(timeZone: string, now: Date) {
     month: "2-digit",
     day: "2-digit",
   }).formatToParts(now);
-  const part = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((each) => each.type === type)?.value ?? "";
+  const { year, month, day } = Object.fromEntries(parts.map((part) => [part.type, part.value]));
 
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  return `${year}-${month}-${day}`;
 }
 
 /** The date `days` after `date`, both as `YYYY-MM-DD`. Counted on UTC midnights, so no clock change can skip or repeat a day. */
