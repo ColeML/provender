@@ -31,7 +31,6 @@ export function DayOptions({ dates }: { dates: string[] }) {
 }
 
 interface NoteFormProps {
-  /** The week's seven dates, which are the only days a note can name. */
   dates: string[];
   /** Rejects when the note was not saved, so the form keeps what was typed. */
   onAdd: (note: { date: string | null; body: string }) => Promise<void>;
@@ -58,18 +57,14 @@ export function NoteForm({ dates, onAdd }: NoteFormProps) {
       return;
     }
 
-    const submitted = draft;
-
     setFailed(false);
     startTransition(async () => {
       try {
-        await onAdd({ date: submitted.date === "" ? null : submitted.date, body: submitted.body });
+        await onAdd({ date: draft.date === "" ? null : draft.date, body: draft.body });
         // State set after an `await` leaves the transition unless it is wrapped again. The field
         // stays editable while saving, so if it now holds the next note, that note keeps its day.
         startTransition(() => {
-          setDraft((current) =>
-            current.body === submitted.body ? { body: "", date: "" } : current,
-          );
+          setDraft((current) => (current.body === draft.body ? { body: "", date: "" } : current));
         });
       } catch {
         setFailed(true);
