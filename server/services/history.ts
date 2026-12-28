@@ -73,7 +73,7 @@ export async function recordMeal(
     const [day] = await db
       .select({ date: schema.planDays.date })
       .from(schema.planDays)
-      .where(dayKey(schema.planDays, householdId, planId, input.date, mealSlot));
+      .where(dayKey(householdId, schema.planDays, planId, input.date, mealSlot));
 
     if (!day) {
       throw new PlanDayNotFoundError(input.date, mealSlot);

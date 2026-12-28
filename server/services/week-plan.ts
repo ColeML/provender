@@ -33,7 +33,7 @@ export interface WeekPlan {
   estimatedCost: number;
 }
 
-/** Name and price the recipes on some days. */
+/** Resolve each day's recipe ids to summaries. */
 async function withRecipes(householdId: string, days: PlanDayWithRecipes[], db: Database) {
   const recipes = await recipesByIds(
     householdId,

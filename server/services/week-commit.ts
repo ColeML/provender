@@ -151,6 +151,11 @@ async function resolveDishes(
 ) {
   const dishes = new Map<string, Dish>(committed.map((recipe) => [recipe.recipeId, recipe]));
   const wanted = referencedRecipeIds(days).filter((id) => !dishes.has(id));
+
+  if (wanted.length === 0) {
+    return dishes;
+  }
+
   const found = await db
     .select({
       id: schema.recipes.id,

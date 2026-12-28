@@ -117,10 +117,10 @@ function planKey(householdId: string, planId: string) {
   return and(eq(schema.plans.householdId, householdId), eq(schema.plans.id, planId));
 }
 
-/** One day-slot's row in `plan_days`, or its dishes in `plan_day_recipes`. */
+/** Matches one day-slot in `plan_days` or `plan_day_recipes`. */
 export function dayKey(
-  table: typeof schema.planDays | typeof schema.planDayRecipes,
   householdId: string,
+  table: typeof schema.planDays | typeof schema.planDayRecipes,
   planId: string,
   date: string,
   mealSlot: MealSlot,
@@ -133,7 +133,6 @@ export function dayKey(
   );
 }
 
-/** Joins a planned dish to its recipe. */
 export const dishRecipe = and(
   eq(schema.recipes.householdId, schema.planDayRecipes.householdId),
   eq(schema.recipes.id, schema.planDayRecipes.recipeId),
@@ -496,7 +495,7 @@ export async function writePlanDay(
 
   await db
     .delete(schema.planDayRecipes)
-    .where(dayKey(schema.planDayRecipes, householdId, planId, date, mealSlot));
+    .where(dayKey(householdId, schema.planDayRecipes, planId, date, mealSlot));
 
   if (rows.length > 0) {
     await db.insert(schema.planDayRecipes).values(rows);
@@ -515,7 +514,7 @@ export async function getPlanDay(
   const [day] = await db
     .select()
     .from(schema.planDays)
-    .where(dayKey(schema.planDays, householdId, planId, date, mealSlot));
+    .where(dayKey(householdId, schema.planDays, planId, date, mealSlot));
 
   if (!day) {
     throw new PlanDayNotFoundError(date, mealSlot);
@@ -524,7 +523,7 @@ export async function getPlanDay(
   const recipes = await db
     .select()
     .from(schema.planDayRecipes)
-    .where(dayKey(schema.planDayRecipes, householdId, planId, date, mealSlot));
+    .where(dayKey(householdId, schema.planDayRecipes, planId, date, mealSlot));
 
   return { ...day, ...groupRecipes(recipes) };
 }
@@ -557,7 +556,7 @@ export async function deletePlanDay(
 
     const deleted = await tx
       .delete(schema.planDays)
-      .where(dayKey(schema.planDays, householdId, planId, date, mealSlot))
+      .where(dayKey(householdId, schema.planDays, planId, date, mealSlot))
       .returning({ date: schema.planDays.date });
 
     if (deleted.length === 0) {
@@ -624,7 +623,7 @@ export async function movePlanDay(
     if (displaced === null) {
       await tx
         .delete(schema.planDays)
-        .where(dayKey(schema.planDays, householdId, planId, from, mealSlot));
+        .where(dayKey(householdId, schema.planDays, planId, from, mealSlot));
     } else {
       await write(from, displaced);
     }
