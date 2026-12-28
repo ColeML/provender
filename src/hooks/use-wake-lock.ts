@@ -3,24 +3,18 @@
 import { useEffect } from "react";
 
 /**
- * Holds a screen wake lock while `active`, so a phone propped up mid-recipe does not sleep.
- *
- * Unsupported browsers do nothing rather than throwing: Safari only shipped this in 16.4, and a
- * cook view that fails to load is far worse than one whose screen dims.
- *
- * Re-acquires on `visibilitychange` because the browser drops the lock whenever the tab is
- * hidden — switching apps to answer a message and coming back would otherwise leave it off with
- * no sign that anything changed.
+ * Holds a screen wake lock while `active`, so a phone propped up mid-recipe does not sleep. The
+ * browser drops the lock whenever the tab is hidden, so it is taken again on return.
  */
 export function useWakeLock(active: boolean) {
   useEffect(() => {
-    if (!active || typeof navigator === "undefined" || !("wakeLock" in navigator)) {
+    // Safari only shipped this in 16.4.
+    if (!active || !("wakeLock" in navigator)) {
       return;
     }
 
     let lock: WakeLockSentinel | null = null;
-    // The effect can be torn down while a request is still in flight, and releasing a sentinel
-    // that arrives after that would otherwise leave the screen awake for the next view.
+    // A lock that arrives after teardown would otherwise keep the screen awake for the next view.
     let released = false;
 
     async function acquire() {
@@ -52,7 +46,6 @@ export function useWakeLock(active: boolean) {
       released = true;
       document.removeEventListener("visibilitychange", onVisibilityChange);
       void lock?.release();
-      lock = null;
     };
   }, [active]);
 }
