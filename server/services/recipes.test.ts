@@ -656,6 +656,20 @@ describe("updateRecipe", () => {
     expect((await getRecipe(HOUSEHOLD, "fajitas", db)).notes).toEqual([]);
   });
 
+  it("leaves notes alone when the mask does not name them", async () => {
+    await updateRecipe(
+      HOUSEHOLD,
+      "fajitas",
+      ["notes"],
+      { notes: ["Warm the tortillas"] },
+      undefined,
+      db,
+    );
+    await updateRecipe(HOUSEHOLD, "fajitas", ["title"], { title: "Beef Fajitas" }, undefined, db);
+
+    expect((await getRecipe(HOUSEHOLD, "fajitas", db)).notes).toEqual(["Warm the tortillas"]);
+  });
+
   it("sets prep-ahead tasks, normalized, and clears them", async () => {
     await updateRecipe(
       HOUSEHOLD,
@@ -673,6 +687,22 @@ describe("updateRecipe", () => {
     await updateRecipe(HOUSEHOLD, "fajitas", ["prepAhead"], {}, undefined, db);
 
     expect((await getRecipe(HOUSEHOLD, "fajitas", db)).prepAhead).toEqual([]);
+  });
+
+  it("leaves prep-ahead tasks alone when the mask does not name them", async () => {
+    await updateRecipe(
+      HOUSEHOLD,
+      "fajitas",
+      ["prepAhead"],
+      { prepAhead: ["Soak the beans overnight."] },
+      undefined,
+      db,
+    );
+    await updateRecipe(HOUSEHOLD, "fajitas", ["notes"], { notes: ["Spicy"] }, undefined, db);
+
+    expect((await getRecipe(HOUSEHOLD, "fajitas", db)).prepAhead).toEqual([
+      "Soak the beans overnight.",
+    ]);
   });
 
   it("refuses a rating outside 1–5 at the database", async () => {
@@ -838,7 +868,6 @@ describe("scaleRecipe", () => {
 
 describe("allRecipes", () => {
   it("returns more than one page can hold", async () => {
-    // A page caps at 200.
     for (let index = 0; index < 205; index += 1) {
       await createRecipe(HOUSEHOLD, `recipe-${String(index).padStart(3, "0")}`, fajitas, [], db);
     }

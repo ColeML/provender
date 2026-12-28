@@ -103,6 +103,10 @@ export async function getSharedDay(
     .flatMap((slot) => [slot.main, slot.side, ...slot.extras])
     .flatMap((recipe) => recipe?.recipeId ?? []);
 
+  if (ids.length === 0) {
+    return { date, slots, recipes: {} };
+  }
+
   const [recipes, ingredients] = await Promise.all([
     db
       .select()

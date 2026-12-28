@@ -363,7 +363,6 @@ export async function createRecipe(
   return db.transaction((tx) => insertRecipe(householdId, recipeId, input, ingredients, tx));
 }
 
-/** The optional fields as columns, each omitted one as its empty value. */
 function optionalColumns(input: Partial<RecipeInput>) {
   return {
     sourceUrl: input.sourceUrl ?? null,

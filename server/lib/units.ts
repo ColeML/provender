@@ -98,8 +98,8 @@ type LadderUnit = (typeof VOLUME_LADDER)[number];
  * less is teaspoons, and below ⅛ tsp there is no spoon at all. `below` is where a spoon stops
  * making sense: a cup or more is never counted out in tablespoons, nor ¼ cup or more in teaspoons.
  */
-const MEASURABLE: Record<LadderUnit, { fractions: number[]; least: number; below: number }> = {
-  cup: { fractions: [0, 0.25, 1 / 3, 0.5, 2 / 3, 0.75], least: 0.25, below: Infinity },
+const MEASURABLE: Record<LadderUnit, { fractions: number[]; least: number; below?: number }> = {
+  cup: { fractions: [0, 0.25, 1 / 3, 0.5, 2 / 3, 0.75], least: 0.25 },
   tbsp: { fractions: [0, 0.5], least: 1, below: 16 },
   tsp: { fractions: [0, 0.125, 0.25, 0.5, 0.75], least: 0.125, below: 12 },
 };
@@ -144,7 +144,11 @@ export function snapToKitchenUnit(
     const amount = convert(quantity, unit, candidate);
 
     return { amount, measurable: nearestMeasurable(amount, candidate), unit: candidate };
-  }).filter((candidate) => candidate.measurable < MEASURABLE[candidate.unit].below);
+  }).filter((candidate) => {
+    const { below } = MEASURABLE[candidate.unit];
+
+    return below === undefined || candidate.measurable < below;
+  });
 
   const chosen =
     candidates.find(({ amount, measurable }) => Math.abs(amount - measurable) < EXACT_TOLERANCE) ??
@@ -243,7 +247,7 @@ export function scaleQuantity(
 /**
  * The multiplier from one serving count to another.
  *
- * A base of 0 gives 1. The database does not refuse one, and dividing by it gives infinity.
+ * A base of 0 or less gives 1. The database does not refuse one, and dividing by 0 gives infinity.
  */
 export function scaleFactor(baseServings: number, targetServings: number) {
   return baseServings > 0 ? targetServings / baseServings : 1;

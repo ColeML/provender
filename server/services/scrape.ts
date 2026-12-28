@@ -277,7 +277,7 @@ export function toScrapedRecipe(recipe: JsonLdRecipe, url: string): ScrapedRecip
  */
 function assertPublicUrl(url: string) {
   const parsed = URL.parse(url);
-  // `URL` has already lowercased this.
+  // Always lowercase, so the checks below need no folding.
   const host = parsed?.hostname ?? "";
 
   const blocked =
@@ -301,7 +301,6 @@ function draftFromPage(url: string, html: string): ScrapedRecipe {
   const recipe = extractRecipe(html);
   const scraped = recipe && toScrapedRecipe(recipe, url);
 
-  // A page can carry a Recipe node with no title or no ingredients.
   if (!scraped?.title || scraped.ingredients.length === 0) {
     throw new NoRecipeFoundError(url);
   }
