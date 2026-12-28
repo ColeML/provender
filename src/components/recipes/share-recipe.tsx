@@ -18,7 +18,6 @@ interface ControlProps {
 
 /**
  * An icon beside the title that opens a popover, so the cook view keeps its screen for the recipe.
- * No data layer, so it is testable without standing up tRPC.
  */
 export function ShareControl({ origin, token, pending, onShare, onRevoke }: ControlProps) {
   return (

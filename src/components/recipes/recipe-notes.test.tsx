@@ -260,6 +260,15 @@ describe("NoteList", () => {
     expect(note("Double the sauce")).toHaveFocus();
   });
 
+  it("returns focus to the note on Cancel", async () => {
+    const { user } = setup();
+
+    await user.click(note("Double the sauce"));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(note("Double the sauce")).toHaveFocus();
+  });
+
   it("keeps the draft and shows an alert when the edit fails", async () => {
     const { user, onSave } = setup();
 

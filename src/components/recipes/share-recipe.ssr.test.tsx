@@ -19,13 +19,13 @@ vi.mock("@/lib/trpc/client", () => ({
 
 // Next server-renders client components, and a render-time read of `window` there fails every recipe
 // page. `window` is stubbed because the shared setup leaves one on the global even in node.
-it("renders on the server without reaching for a browser global", () => {
+it.each([null, "9xK2q7"])("renders token %s on the server without a browser global", (token) => {
   vi.stubGlobal("window", undefined);
 
   expect(
     renderToStaticMarkup(
       <QueryClientProvider client={new QueryClient()}>
-        <ShareRecipe recipeId="ziti" token={null} origin="https://provender.test" />
+        <ShareRecipe recipeId="ziti" token={token} origin="https://provender.test" />
       </QueryClientProvider>,
     ),
   ).toContain("Share this recipe");
