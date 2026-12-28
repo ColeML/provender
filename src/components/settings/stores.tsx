@@ -6,7 +6,7 @@ import { Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 
-import { BUTTON, FormFooter, PENCIL } from "@/components/settings/setting-rows";
+import { BUTTON, FormFooter, PENCIL, useDelete } from "@/components/settings/setting-rows";
 import { CHECKBOX, FIELD } from "@/components/ui/field";
 import { useTRPC } from "@/lib/trpc/client";
 import { cn } from "@/lib/utils";
@@ -136,8 +136,7 @@ function StoreRow({ store, taken, onUpdate, onDelete }: StoreRowProps) {
   const [editing, setEditing] = useState(false);
   // Deleting takes the store's ingredient settings with it, so it asks once before doing it.
   const [confirming, setConfirming] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [pending, startTransition] = useTransition();
+  const { failed, pending, remove } = useDelete(onDelete);
 
   if (editing) {
     return (
@@ -153,17 +152,6 @@ function StoreRow({ store, taken, onUpdate, onDelete }: StoreRowProps) {
         />
       </li>
     );
-  }
-
-  function remove() {
-    setFailed(false);
-    startTransition(async () => {
-      try {
-        await onDelete();
-      } catch {
-        setFailed(true);
-      }
-    });
   }
 
   return (

@@ -97,6 +97,25 @@ export function FormFooter({
   );
 }
 
+/** A row's delete button: `remove`, and the state it leaves for the row to show. */
+export function useDelete(onDelete: () => Promise<void>) {
+  const [failed, setFailed] = useState(false);
+  const [pending, startTransition] = useTransition();
+
+  function remove() {
+    setFailed(false);
+    startTransition(async () => {
+      try {
+        await onDelete();
+      } catch {
+        setFailed(true);
+      }
+    });
+  }
+
+  return { failed, pending, remove };
+}
+
 function saveError(caught: unknown) {
   return caught instanceof Error ? caught.message : "Could not save that. Try again.";
 }
