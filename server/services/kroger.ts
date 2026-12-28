@@ -1,7 +1,6 @@
 import "server-only";
 
-import type { Database } from "@server/db";
-import { db as defaultDb } from "@server/db";
+import { db as defaultDb, type Database } from "@server/db";
 import { z } from "zod";
 
 import { getConfig } from "./config";
@@ -9,13 +8,12 @@ import { getConfig } from "./config";
 /**
  * Real store prices from Kroger, as a budgeting source between learned prices and an estimate.
  *
- * Opt-in: without `KROGER_CLIENT_ID` and `KROGER_CLIENT_SECRET` the feature is inert and every
- * call fails with a message saying so, exactly as v1 behaved without its credentials file.
+ * Opt-in: without `KROGER_CLIENT_ID` and `KROGER_CLIENT_SECRET` every call fails with a message
+ * saying so.
  *
- * Unlike v1 this returns the candidate list only. v1 also picked a `best` with a store-brand
- * heuristic, and it mis-picks often enough to mislead — a search for "chicken breast" comes back
- * with deli slices priced per pound, and the heuristic ranks them first because they are cheap
- * and store-brand. Choosing among candidates is judgment, which belongs to the agent.
+ * Returns the candidate list only. A search for "chicken breast" comes back with deli slices
+ * priced per pound, which any "cheapest store brand" rule would rank first. Choosing among
+ * candidates is judgment, which belongs to the agent.
  */
 
 const TOKEN_URL = "https://api.kroger.com/v1/connect/oauth2/token";
@@ -85,11 +83,7 @@ function credentials(): Credentials | null {
   const clientId = process.env.KROGER_CLIENT_ID;
   const clientSecret = process.env.KROGER_CLIENT_SECRET;
 
-  if (!clientId || !clientSecret) {
-    return null;
-  }
-
-  return { clientId, clientSecret };
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 
 /**
@@ -107,12 +101,9 @@ const TokenResponseSchema = z.object({
 });
 
 /**
- * The token, cached in memory for as long as it is valid.
+ * The token, cached in the module because a serverless filesystem is neither writable nor shared.
  *
- * v1 cached to a file because a CLI is a fresh process per command. Here the process is reused,
- * and a serverless filesystem is neither writable nor shared, so the cache lives in the module.
- * It is keyed by client id so a redeployment with different credentials cannot serve a token
- * minted for the old ones.
+ * Keyed by client id so different credentials cannot be served a token minted for the old ones.
  */
 let cachedToken: { clientId: string; accessToken: string; expiresAt: number } | null = null;
 
@@ -159,27 +150,19 @@ function accessToken(creds: Credentials): Promise<string> {
 
 async function mintToken(creds: Credentials): Promise<string> {
   const now = Date.now();
-
   const basic = Buffer.from(`${creds.clientId}:${creds.clientSecret}`).toString("base64");
 
-  let response: Response;
-
-  try {
-    response = await fetch(TOKEN_URL, {
-      method: "POST",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: {
-        authorization: `Basic ${basic}`,
-        "content-type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({ grant_type: "client_credentials", scope: "product.compact" }),
-    });
-  } catch (error) {
-    throw new KrogerUnavailableError(error);
-  }
+  const response = await send(TOKEN_URL, {
+    method: "POST",
+    headers: {
+      authorization: `Basic ${basic}`,
+      "content-type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ grant_type: "client_credentials", scope: "product.compact" }),
+  });
 
   // A rejected credential is the deployment's to fix, not something a retry resolves.
-  if (response.status === 401 || response.status === 403) {
+  if (unauthorized(response.status)) {
     throw new KrogerNotConfiguredError(
       `Kroger rejected the configured credentials (HTTP ${response.status}). ` +
         "Check KROGER_CLIENT_ID and KROGER_CLIENT_SECRET.",
@@ -190,19 +173,15 @@ async function mintToken(creds: Credentials): Promise<string> {
     throw new KrogerUnavailableError(`HTTP ${response.status}`);
   }
 
-  const parsed = TokenResponseSchema.safeParse(await response.json());
-
-  if (!parsed.success) {
-    throw new KrogerUnavailableError("the token endpoint returned an unexpected shape");
-  }
+  const minted = parse(TokenResponseSchema, await response.json(), "token");
 
   cachedToken = {
     clientId: creds.clientId,
-    accessToken: parsed.data.access_token,
-    expiresAt: now + (parsed.data.expires_in ?? 1800) * 1000,
+    accessToken: minted.access_token,
+    expiresAt: now + (minted.expires_in ?? 1800) * 1000,
   };
 
-  return parsed.data.access_token;
+  return minted.access_token;
 }
 
 function requireCredentials(): Credentials {
@@ -218,30 +197,40 @@ function requireCredentials(): Credentials {
   return creds;
 }
 
-function refusedTheToken(status: number) {
+function unauthorized(status: number) {
   return status === 401 || status === 403;
 }
 
-async function send(url: string, token: string): Promise<Response> {
+async function send(url: string, init: RequestInit): Promise<Response> {
   try {
-    return await fetch(url, {
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { authorization: `Bearer ${token}`, accept: "application/json" },
-    });
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
   } catch (error) {
     throw new KrogerUnavailableError(error);
   }
 }
 
+/** A third party's response is parsed, not cast, so a renamed field surfaces here. */
+function parse<T>(schema: z.ZodType<T>, payload: unknown, endpoint: string): T {
+  const parsed = schema.safeParse(payload);
+
+  if (!parsed.success) {
+    throw new KrogerUnavailableError(`the ${endpoint} endpoint returned an unexpected shape`);
+  }
+
+  return parsed.data;
+}
+
 async function get(path: string, params: Record<string, string>) {
   const creds = requireCredentials();
-  const url = `${API_URL}${path}?${new URLSearchParams(params)}`;
+  const request = (bearer: string) =>
+    send(`${API_URL}${path}?${new URLSearchParams(params)}`, {
+      headers: { authorization: `Bearer ${bearer}`, accept: "application/json" },
+    });
 
   const token = await accessToken(creds);
+  let response = await request(token);
 
-  let response = await send(url, token);
-
-  if (refusedTheToken(response.status)) {
+  if (unauthorized(response.status)) {
     // Kroger revokes and rotates a token before its stated expiry, so a refused one is far more
     // likely stale than wrong — the credentials behind it were already vetted at mint time. Drop
     // only the token this request used, since a concurrent call may have minted a good one, and
@@ -250,11 +239,11 @@ async function get(path: string, params: Record<string, string>) {
       cachedToken = null;
     }
 
-    response = await send(url, await accessToken(creds));
+    response = await request(await accessToken(creds));
 
     // One retry, never a loop. A freshly minted token refused as well is Kroger misbehaving, not
     // the deployment: bad credentials fail at the token endpoint instead.
-    if (refusedTheToken(response.status)) {
+    if (unauthorized(response.status)) {
       throw new KrogerUnavailableError(
         `Kroger refused a freshly minted token (HTTP ${response.status})`,
       );
@@ -277,11 +266,8 @@ async function get(path: string, params: Record<string, string>) {
 }
 
 /**
- * A third party's response is parsed, not cast.
- *
  * Fields are optional because Kroger omits them freely — a product with no price at the chosen
- * store has no `price` object at all — and a renamed field should surface here rather than as
- * the string "undefined" further down.
+ * store has no `price` object at all.
  */
 const LocationsResponseSchema = z.object({
   data: z
@@ -323,31 +309,10 @@ const ProductsResponseSchema = z.object({
     .optional(),
 });
 
-function parseLocations(payload: unknown): KrogerLocation[] {
-  const parsed = LocationsResponseSchema.safeParse(payload);
-
-  if (!parsed.success) {
-    throw new KrogerUnavailableError("the locations endpoint returned an unexpected shape");
-  }
-
-  return (parsed.data.data ?? []).map((store) => ({
-    locationId: store.locationId ?? "",
-    name: store.name ?? "",
-    chain: store.chain ?? "",
-    address: [store.address?.addressLine1, store.address?.city, store.address?.state]
-      .filter(Boolean)
-      .join(", "),
-  }));
-}
-
 export function parseProducts(payload: unknown): PriceCandidate[] {
-  const parsed = ProductsResponseSchema.safeParse(payload);
+  const { data = [] } = parse(ProductsResponseSchema, payload, "products");
 
-  if (!parsed.success) {
-    throw new KrogerUnavailableError("the products endpoint returned an unexpected shape");
-  }
-
-  return (parsed.data.data ?? []).map((product) => {
+  return data.map((product) => {
     const item = product.items?.[0];
 
     return {
@@ -356,7 +321,7 @@ export function parseProducts(payload: unknown): PriceCandidate[] {
       size: item?.size ?? null,
       regular: item?.price?.regular ?? null,
       // A promo of 0 means "no promotion" in Kroger's data, not "free".
-      promo: item?.price?.promo ? item.price.promo : null,
+      promo: item?.price?.promo || null,
     };
   });
 }
@@ -378,16 +343,21 @@ export async function findLocations(
   householdId: string,
   search: LocationSearch,
 ): Promise<KrogerLocation[]> {
-  const params: Record<string, string> = {
+  const payload = await get("/locations", {
     "filter.zipCode.near": search.zipCode,
     "filter.limit": String(search.limit ?? 5),
-  };
+    ...(search.chain && { "filter.chain": search.chain }),
+  });
+  const { data = [] } = parse(LocationsResponseSchema, payload, "locations");
 
-  if (search.chain) {
-    params["filter.chain"] = search.chain;
-  }
-
-  return parseLocations(await get("/locations", params));
+  return data.map((store) => ({
+    locationId: store.locationId ?? "",
+    name: store.name ?? "",
+    chain: store.chain ?? "",
+    address: [store.address?.addressLine1, store.address?.city, store.address?.state]
+      .filter(Boolean)
+      .join(", "),
+  }));
 }
 
 export interface PriceSearch {
@@ -401,7 +371,7 @@ export interface PriceLookup {
   term: string;
   /** Which store the prices are from, resolved from the setting when it was not given. */
   locationId: string;
-  /** Every match, in the order Kroger returned them. Picking one is the caller's job. */
+  /** Every match, in the order Kroger returned them. */
   candidates: PriceCandidate[];
 }
 
