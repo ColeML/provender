@@ -21,10 +21,6 @@ function pageKey(url) {
   return new URL(url.pathname, url.origin).href;
 }
 
-function landsOnLogin(response) {
-  return response.redirected && new URL(response.url).pathname === "/login";
-}
-
 /** Bumped on sign-out, so a fetch that started before it cannot write its page after it. */
 let signOuts = 0;
 
@@ -142,7 +138,7 @@ async function saveWeek(paths) {
   const keys = paths.map((path) => pageKey(new URL(path, self.location.origin)));
   const responses = await Promise.all(keys.map((key) => fetch(key)));
 
-  if (responses.some(landsOnLogin)) {
+  if (responses.some(({ redirected, url }) => redirected && new URL(url).pathname === "/login")) {
     await forget();
     return;
   }
@@ -181,11 +177,9 @@ async function saveWeek(paths) {
   );
 
   const drop = async (cache, wanted) => {
-    for (const request of await cache.keys()) {
-      if (!wanted.has(request.url)) {
-        await cache.delete(request);
-      }
-    }
+    const stale = (await cache.keys()).filter((request) => !wanted.has(request.url));
+
+    await Promise.all(stale.map((request) => cache.delete(request)));
   };
 
   await Promise.all([drop(pages, new Set(keys)), drop(assets, assetKeys)]);

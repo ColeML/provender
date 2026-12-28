@@ -154,16 +154,15 @@ async function request(
   return response;
 }
 
-async function saveWeek(paths: string[]) {
+/** Fires an event the worker extends with `waitUntil`, and waits for that work. */
+async function dispatch(type: string, event: object) {
   const pending: Promise<unknown>[] = [];
 
-  listeners.message({
-    data: { type: "save-week", paths },
-    waitUntil: (work: Promise<unknown>) => pending.push(work),
-  });
-
+  listeners[type]({ ...event, waitUntil: (work: Promise<unknown>) => pending.push(work) });
   await Promise.all(pending);
 }
+
+const saveWeek = (paths: string[]) => dispatch("message", { data: { type: "save-week", paths } });
 
 function openWindow(path: string): FakeWindow {
   const window: FakeWindow = {
@@ -177,36 +176,20 @@ function openWindow(path: string): FakeWindow {
   return window;
 }
 
-/** Fires a `push` carrying `data` (an object is sent as JSON) and waits for the worker. */
-async function push(data?: unknown) {
-  const pending: Promise<unknown>[] = [];
+/** Fires a `push` carrying `data` (an object is sent as JSON). */
+function push(data?: unknown) {
   const text = typeof data === "string" ? data : JSON.stringify(data);
 
-  listeners.push({
-    data:
-      data === undefined
-        ? null
-        : {
-            text: () => text,
-            json: () => JSON.parse(text),
-          },
-    waitUntil: (work: Promise<unknown>) => pending.push(work),
+  return dispatch("push", {
+    data: data === undefined ? null : { text: () => text, json: () => JSON.parse(text) },
   });
-
-  await Promise.all(pending);
 }
 
-/** Taps a notification whose data is `data`, and waits for the worker. */
+/** Taps a notification whose data is `data`. */
 async function tap(data: unknown) {
-  const pending: Promise<unknown>[] = [];
   const close = vi.fn();
 
-  listeners.notificationclick({
-    notification: { data, close },
-    waitUntil: (work: Promise<unknown>) => pending.push(work),
-  });
-
-  await Promise.all(pending);
+  await dispatch("notificationclick", { notification: { data, close } });
 
   return { close };
 }
