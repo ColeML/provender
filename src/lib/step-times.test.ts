@@ -51,6 +51,7 @@ describe("splitTimes", () => {
     ["Cook 2 more minutes.", "2 more minutes", 120],
     ["Marinate for a 30-minute soak.", "30-minute", 1800],
     ["Saute 30 seconds.", "30 seconds", 30],
+    ["Do twenty 30-second folds.", "30-second", 30],
     ["Slow cook 4-5 hours.", "4-5 hours", 14400],
   ])("reads %s", (step, text, seconds) => {
     expect(times(step)).toEqual([{ text, seconds }]);
@@ -74,6 +75,8 @@ describe("splitTimes", () => {
     "Marinate for 8–24 hours.",
     "Pulse 5 seconds.",
     "Cook twenty-five minutes.",
+    "Cook twenty five minutes.",
+    "Cook ten to twenty five minutes.",
     "Rest a few minutes.",
     "In a second bowl, whisk the eggs.",
     "Layer one second sheet on top.",

@@ -35,8 +35,8 @@ const DURATION =
   `${MINUTES}${JOIN}${NUMBER}${GAP}${SECONDS}|${UNIT})`;
 
 const TIME = new RegExp(
-  // Not from inside a longer number: "1/2", "2.5", "twenty-five".
-  String.raw`(?<![\w./]|[a-z]-)(?<low>${NUMBER})(?:` +
+  // Not from inside a longer number: "1/2", "2.5", "twenty-five", "twenty five".
+  String.raw`(?<![\w./]|[a-z]-|(?:twen|thir|for|fif|six|seven|eigh|nine)ty\s+(?=[a-z]))(?<low>${NUMBER})(?:` +
     [
       // 1 hour 30 minutes
       `${GAP}(?<hours>${HOURS})${JOIN}(?<minutes>${NUMBER})${GAP}${MINUTES}`,
