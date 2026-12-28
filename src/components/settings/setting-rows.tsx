@@ -60,7 +60,7 @@ interface FormFooterProps {
   cancelDisabled?: boolean;
 }
 
-/** The error line and buttons that end every form on the settings page. */
+/** The error line and buttons that end a form. */
 export function FormFooter({
   error,
   submitLabel = "Save",
