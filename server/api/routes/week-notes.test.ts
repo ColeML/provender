@@ -1,35 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { createTestDb } from "@server/db/testing";
-import { schema, type Database } from "@server/db";
-
-let testDb: Database;
-let close: () => Promise<void>;
-
-// A getter, not a value — see the note in `recipes.test.ts`.
-vi.mock("@server/db", async () => {
-  const actual = await vi.importActual<typeof import("@server/db")>("@server/db");
-
-  return {
-    ...actual,
-    get db() {
-      return testDb;
-    },
-  };
-});
-
-const { api } = await import("@server/api/app");
-const { addWeekNote, listWeekNotes } = await import("@server/services/week-notes");
-
-const authed = { Authorization: "Bearer test-token" };
-
-function request(method: string, path: string, body?: unknown) {
-  return api.request(path, {
-    method,
-    headers: { ...authed, "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-}
+import { request, testDb } from "@server/api/testing";
+import { schema } from "@server/db";
+import { addWeekNote, listWeekNotes } from "@server/services/week-notes";
 
 interface NoteResource {
   name: string;
@@ -46,14 +19,6 @@ async function addNote(body: unknown, week = "2026-W42") {
 
   return (await response.json()) as NoteResource;
 }
-
-beforeEach(async () => {
-  ({ db: testDb, close } = await createTestDb());
-});
-
-afterEach(async () => {
-  await close();
-});
 
 describe("POST /v1/weeks/{week}/notes", () => {
   it("adds a note and returns it as a resource", async () => {

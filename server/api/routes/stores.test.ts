@@ -1,47 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { createTestDb } from "@server/db/testing";
-import type { Database } from "@server/db";
-
-let testDb: Database;
-let close: () => Promise<void>;
-
-// A getter, not a value — see the note in `recipes.test.ts`.
-vi.mock("@server/db", async () => {
-  const actual = await vi.importActual<typeof import("@server/db")>("@server/db");
-
-  return {
-    ...actual,
-    get db() {
-      return testDb;
-    },
-  };
-});
-
-const { api } = await import("@server/api/app");
-
-const authed = { Authorization: "Bearer test-token" };
-
-function request(method: string, path: string, body?: unknown) {
-  return api.request(path, {
-    method,
-    headers: { ...authed, "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-}
+import { request } from "@server/api/testing";
 
 beforeEach(async () => {
-  ({ db: testDb, close } = await createTestDb());
-
   await request("POST", "/v1/stores?storeId=aldi", { storeName: "Aldi", primary: true });
   await request("POST", "/v1/stores?storeId=braums", {
     storeName: "Braum's",
     notes: "Dairy and buns only",
   });
-});
-
-afterEach(async () => {
-  await close();
 });
 
 describe("/v1/stores", () => {
