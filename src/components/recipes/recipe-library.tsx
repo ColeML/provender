@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Star } from "lucide-react";
 
 import { EmptyState } from "@/components/ui/empty-state";
@@ -48,7 +48,7 @@ function NothingToList({ query }: { query?: string }) {
 
 export function RecipeLibrary({ recipes }: { recipes: LibraryRecipe[] }) {
   const [query, setQuery] = useState("");
-  const found = useMemo(() => recipes.filter((recipe) => matches(recipe, query)), [recipes, query]);
+  const found = recipes.filter((recipe) => matches(recipe, query));
 
   return (
     <main className="mx-auto max-w-2xl p-4 pb-16">
