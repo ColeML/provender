@@ -243,7 +243,7 @@ export function scaleQuantity(
 /**
  * The multiplier from one serving count to another.
  *
- * A base of 0 gives 1: the database does not refuse one, and dividing by it would scale to infinity.
+ * A base of 0 gives 1. The database does not refuse one, and dividing by it gives infinity.
  */
 export function scaleFactor(baseServings: number, targetServings: number) {
   return baseServings > 0 ? targetServings / baseServings : 1;
