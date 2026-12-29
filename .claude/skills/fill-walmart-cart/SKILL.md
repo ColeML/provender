@@ -113,8 +113,9 @@ saved.
 ## 7. Save the prices
 
 When the household pastes the table back, work out one price per item bought. The next shopping
-list is estimated from these. In a new conversation, read `/stores` and the plan's list again first
-(step 2), and ask which week the order was for if the household hasn't said.
+list is estimated from these. In a new conversation, read `/stores` and the plan's shopping list
+again first, and ask which week the order was for if the household hasn't said. Match the table
+against all of the Walmart store's items, ticked or not.
 
 - **`ingredient`** is the list's `itemName`, exactly.
 - **`unit`** is the list line's unit, or `each` when it has none. Use the package added instead, such
