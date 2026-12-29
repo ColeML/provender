@@ -229,10 +229,12 @@ draft from step 3 has no saved recipe yet, so rescale the draft file instead.
 
 **A recipe note the household said yes to.** After the commit, write the change to the recipe:
 
-- An amount ("make 1.5x"): follow **scale-recipe** for the corrected list, which writes nothing,
-  then `PATCH /recipes/<recipe>?updateMask=baseServings,ingredients` with it.
-- An ingredient ("skip the olives"): `PATCH /recipes/<recipe>?updateMask=ingredients` with the
-  edited list.
+- An amount ("make 1.5x"): follow **scale-recipe** for the corrected list and steps, which writes
+  nothing, then `PATCH /recipes/<recipe>?updateMask=baseServings,ingredients,instructions,costEstimate`
+  with them and the cost of the new batch.
+- An ingredient ("skip the olives"): `PATCH /recipes/<recipe>?updateMask=ingredients,instructions`
+  with the edited list and steps. The API refuses a list that drops an ingredient a step still links
+  to.
 
 Once that write succeeds, `GET /recipes/<recipe>` and `PATCH /recipes/<recipe>?updateMask=notes`
 with its current `notes` minus that one. The PATCH replaces the list, and the household may have

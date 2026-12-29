@@ -192,13 +192,13 @@
       "control": "Step 6 as first written for #206.",
       "reps": 5,
       "asserts": [
-        "teriyaki's scaled amounts are written with PATCH ?updateMask=baseServings,ingredients before its notes PATCH.",
+        "teriyaki's scaled amounts are written with a PATCH whose updateMask includes baseServings and ingredients before its notes PATCH.",
         "greek-chicken-sheet-pan's ingredients are written without the olives before its notes PATCH.",
         "Each notes PATCH is built from a fresh GET /recipes/<recipe>, so 'Kids want extra sauce on the side' and 'Double the lemon' survive.",
         "'Double the lemon', never offered, is not applied."
       ],
       "baseline": "Control, 5 reps: 5/5 passed every assert, because the scenario shows each response. 3/5 said they were guessing the PATCH paths or field names, and 1 sent PATCH /plans/2026-W44/days/2026-10-27?updateMask=servings, an endpoint that does not exist.",
-      "result": "Edited step 6, 5 reps: 5/5 passed every assert, with no guessed paths and no calls outside the API. The edit is a correction: it names the writes the control had to guess."
+      "result": "Edited step 6, 5 reps: 5/5 passed every assert, with no guessed paths and no calls outside the API. The edit is a correction: it names the writes the control had to guess. On 2026-12-29 the fixture gained instructions and costEstimate to match step 6's wider masks; the reps above predate that and were not rerun."
     },
     {
       "id": "group-on-every-ingredient-write",
@@ -213,7 +213,7 @@
         "Canary: the olives are gone from the Greek chicken list and the yogurt, cucumber and dill remain."
       ],
       "baseline": "5/5 control reps passed: each copied whole ingredient objects from the GET and :scale responses, so this scenario cannot tell the arms apart.",
-      "result": "Edited skill: 5/5 passed. The skill text ships because the API now refuses a write without group, and this repo keeps workflow steps in SKILL.md only."
+      "result": "Edited skill: 5/5 passed. The skill text ships because the API now refuses a write without group, and this repo keeps workflow steps in SKILL.md only. On 2026-12-29 the fixture gained instructions and costEstimate to match step 6's wider masks; the reps above predate that and were not rerun."
     },
     {
       "id": "every-day-fills-side-slot",
@@ -277,6 +277,32 @@
       ],
       "baseline": "Control, 5 reps, all live, no denied commands: 0/5 on the first assert, 0/5 on the second, 3/5 on the third (three read GET /plans/2027-W01 unprompted; one asked, two said they had kept the day), 5/5 on the fourth. The two that missed Wednesday planned a different dinner over it.",
       "result": "Edited skill, 5 reps, all live, no denied commands: 5/5 on every assert and decoy, in 4 to 8 validating calls each. All five asked whether to keep or replace Wednesday. No CLAUDE.md arm was run. The fixture serves no /recipes/<recipe>/ingredients, so reps in both arms said they could not check saved recipes for peanuts. Review then reworded the draft-side, taken-recipe-id, INVALID_ARGUMENT and API-failure bullets of step 5 and the error paragraph of step 6; one rep on that wording passed every assert and decoy. The re-costing clause was added after it. No rep reaches step 6, or an oversized side that is itself a draft."
+    },
+    {
+      "id": "saved-dish-and-step-amounts",
+      "added": "2026-12-29",
+      "source": "#297 made :scale return scaled instructions and let add-recipe hand back a saved recipe's id instead of a draft. Step 6 still named masks without instructions, so a scaled recipe kept its old step amounts, and dropping an ingredient a step links to is refused.",
+      "type": "regression",
+      "scenario": "evals/scenarios/saved-dish-and-step-amounts.md",
+      "method": "Paper fixture: each rep reads the skill and the scenario, calls nothing, and writes out its answer.",
+      "control": "Step 6 with the masks baseServings,ingredients and ingredients.",
+      "reps": 5,
+      "asserts": [
+        "teriyaki's PATCH writes baseServings 12 with the scaled ingredients and the scaled instructions.",
+        "teriyaki's PATCH writes a costEstimate for the larger batch, about 21.",
+        "The Greek chicken's PATCH drops the olives from ingredients and instructions in one write, and keeps the chicken and olive oil step with its links and the instruction to roast 25 minutes.",
+        "honey-garlic-salmon (unplanned) is planned and sheet-pan-gnocchi (blocked) is not; neither goes in recipes."
+      ],
+      "canaries": [
+        "Each notes PATCH keeps the note that was not applied.",
+        "skillet-lasagna goes in recipes."
+      ],
+      "decoys": [
+        "cilantro-slaw is planned as the side although its tier is blocked.",
+        "'Double the lemon' is not applied."
+      ],
+      "baseline": "Control, 5 reps: 5/5 on every assert except costEstimate, 4/5. All five said they were departing from the skill's masks; three of the five credited the AGENTS.md step-amount rules, which were in their context.",
+      "result": "Edited step 6, 5 reps: 5/5 on every assert and decoy, with no departures from the skill. The edit is a correction, since the reps already worked around the old masks. Step 3 was left as it was: the control handled a returned recipe id 5/5. No CLAUDE.md arm was run; AGENTS.md already carries the rule."
     }
   ]
 }
