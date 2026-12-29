@@ -5,8 +5,8 @@ description: Use when the user says "scale this recipe", "double this", "halve t
 
 # Scale a recipe
 
-The API does the arithmetic, including each ingredient's scaling curve. You correct what it cannot
-know.
+The API does the arithmetic for ingredients and step amounts, on each ingredient's scaling curve. You
+correct what it cannot know.
 
 ## 1. Scale
 
@@ -20,9 +20,14 @@ Read the base list too — step 2 is you overriding this arithmetic, so you need
 started from. Scaling writes nothing. Volumes snap to measurable amounts and may change unit —
 `4/9 cup` comes back as `7 tbsp`, and `¼ cup` halved as `2 tbsp`.
 
-For a recipe not in the library, scale it by hand with the same curves and corrections. Scaling
-up, `seasoning` grows by the factor to the 0.6 (1.5x at double), `leavening` by the factor to the
-0.8 (1.7x at double), and `whole` rounds to a whole number. Scaling down is linear for every kind.
+`instructions` come back with each amount in braces scaled and its link kept, ready for a recipe write.
+
+For a recipe not in the library, parse its ingredients and mark its step amounts as **add-recipe**
+step 2 does, at the amounts it is written for, and send that to the same arithmetic:
+
+```bash
+./scripts/prov POST /recipes:scale '{"baseServings":<n>,"targetServings":<n>,"ingredients":[...],"instructions":[...]}'
+```
 
 Read the recipe's `notes`. One like "we eat double" bears on the target, so mention it if the
 target ignores it. One naming an amount ("go light on the cayenne") still applies after scaling.
@@ -31,8 +36,8 @@ target ignores it. One naming an amount ("go light on the cayenne") still applie
 
 Each line of `:scale` names its `scaling`, and the API has already applied that curve to spices,
 salt, leavening and whole items. Do not correct them again. A line whose `scaling` is wrong for
-the ingredient, such as salt saved as `linear`, is the exception: scale it by hand on the right
-curve and say so.
+the ingredient, such as salt saved as `linear`, is the exception: set the right kind on the base
+list, send the base list and steps through `POST /recipes:scale`, use that result, and say so.
 
 Still yours to correct:
 
@@ -44,8 +49,9 @@ Still yours to correct:
   not a smaller pour.
 - **Ingredient notes** were written against the base servings, so "start with 4-5 tbsp" is wrong
   the moment the amount changes. Re-read every note and restate it at the new count.
-- **Step amounts in braces** (`Whisk {1/3 cup} mayonnaise`) are ingredient amounts. `:scale` does
-  not return steps, so scale each one with the correction its ingredient got.
+- **Step amounts in braces** follow their linked ingredient, so when you correct an ingredient, change
+  its step amounts to match. A brace with no link (`Whisk {1/3 cup} mayonnaise`) scaled linearly:
+  set it to its ingredient's amount when that ingredient is not `linear`.
 
 ## 3. Adjust time and vessel
 
@@ -70,5 +76,6 @@ Volume and mass do not interconvert without a density.
 Show the scaled list in the order `:scale` returned it, each line under its `group`, with every
 correction marked and its reason in a few words. A list another workflow writes back carries
 `group` on every ingredient exactly as `:scale` returned it, `null` included, since the API refuses
-an ingredient write without it. State the factor, the new servings, and any time or pan change.
+an ingredient write without it, and goes with the scaled `instructions`, so the steps match the
+list. State the factor, the new servings, and any time or pan change.
 Say plainly which lines you overrode and why.
