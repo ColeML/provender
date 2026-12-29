@@ -1,0 +1,23 @@
+{
+  "recipeId": "skillet-lasagna",
+  "title": "Skillet Lasagna",
+  "sourceUrl": "https://www.budgetbytes.com/skillet-lasagna/",
+  "baseServings": 6,
+  "totalMin": 40,
+  "costEstimate": 13,
+  "tags": ["main", "skillet"],
+  "instructions": [
+    "Brown the sausage in a large skillet over medium heat, 6 to 8 minutes.",
+    "Stir in the marinara and {2 cups|water} water, add the broken noodles, cover and simmer 15 minutes.",
+    "Dollop on the ricotta and scatter {1 1/2 cups|shredded mozzarella} mozzarella over the top.",
+    "Cover off the heat until the cheese melts, about 5 minutes."
+  ],
+  "ingredients": [
+    { "ingredientName": "italian sausage", "quantity": 1, "unit": "lb", "category": "meat", "scaling": "linear", "group": null },
+    { "ingredientName": "marinara sauce", "quantity": 24, "unit": "oz", "category": "pantry", "scaling": "linear", "group": null },
+    { "ingredientName": "water", "quantity": 2, "unit": "cup", "category": "pantry", "scaling": "linear", "group": null },
+    { "ingredientName": "lasagna noodles", "quantity": 10, "unit": "oz", "category": "pantry", "scaling": "linear", "group": null },
+    { "ingredientName": "ricotta", "quantity": 1, "unit": "cup", "category": "dairy", "scaling": "linear", "group": null },
+    { "ingredientName": "mozzarella", "quantity": 1.5, "unit": "cup", "category": "dairy", "scaling": "linear", "group": null, "notes": "shredded" }
+  ]
+}

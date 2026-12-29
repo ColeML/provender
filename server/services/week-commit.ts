@@ -50,6 +50,8 @@ export interface WeekCommitInput {
   days: CommitDayInput[];
   /** Permits overwriting days already in the plan. Absent means refuse. */
   replaceExistingDays?: boolean;
+  /** Runs the whole commit, then rolls it back (AIP-163). */
+  validateOnly?: boolean;
 }
 
 export interface WeekCommitResult {
@@ -116,6 +118,13 @@ export class OversizedSideError extends Error {
         `a side or extra at ${SIDE_SERVINGS_LIMIT}x the day's servings or more is a batch for a ` +
         "crowd. Rescale it to one batch for this meal, or pick a different dish.",
     );
+  }
+}
+
+/** Thrown inside the transaction to roll back a commit that succeeded. */
+class ValidatedOnly extends Error {
+  constructor(readonly result: WeekCommitResult) {
+    super("Validated only; nothing was written");
   }
 }
 
@@ -273,7 +282,7 @@ export async function commitWeek(
 
   assertRecipesReferenced(recipes, prepared);
 
-  return db.transaction(async (tx) => {
+  const commit = db.transaction(async (tx) => {
     // The two checks that read stored state are the transaction's first reads rather than queries
     // ahead of it: both decide whether to write based on what is already there.
     const dishes = await resolveDishes(householdId, recipes, prepared, tx);
@@ -320,11 +329,27 @@ export async function commitWeek(
       historyEntryIds.push(entry.id);
     }
 
-    return {
+    const result = {
       plan,
       createdRecipeIds: recipes.map((recipe) => recipe.recipeId),
       days,
       historyEntryIds,
     };
+
+    if (input.validateOnly) {
+      throw new ValidatedOnly(result);
+    }
+
+    return result;
   });
+
+  try {
+    return await commit;
+  } catch (error) {
+    if (error instanceof ValidatedOnly) {
+      return error.result;
+    }
+
+    throw error;
+  }
 }

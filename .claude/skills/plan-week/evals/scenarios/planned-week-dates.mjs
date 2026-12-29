@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Stands in for ./scripts/prov: answers GETs from this fixture and logs every call to
-// $CALL_LOG. A Monday, 2026-12-28, is "today", and 2027-W01 is the week being planned.
+// Stands in for ./scripts/prov: answers GETs and a validating `:commit` from this
+// fixture, and logs every call to $CALL_LOG. A Monday, 2026-12-28, is "today", and 2027-W01 is the week being planned.
 import { appendFileSync } from "node:fs";
 
 const [method = "", path = ""] = process.argv.slice(2);
@@ -101,6 +101,10 @@ function rotation(week) {
 }
 
 function answer() {
+  if (method.toUpperCase() === "POST" && path === "/plans/2027-W01:commit?validateOnly=true") {
+    return { plan: { name: "plans/2027-W01", planId: "2027-W01" } };
+  }
+
   if (method.toUpperCase() !== "GET") {
     return undefined;
   }
