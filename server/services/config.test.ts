@@ -36,6 +36,7 @@ describe("setConfigValue", () => {
   it.each([
     ["people", "4"],
     ["default_meals", "7"],
+    ["new_mains_per_week", "0"],
     ["new_mains_per_week", "7"],
     ["default_budget", "120"],
     ["default_budget", "89.50"],
@@ -57,8 +58,7 @@ describe("setConfigValue", () => {
     ["people", "2.5"],
     ["people", "four"],
     ["default_meals", "8"],
-    ["new_mains_per_week", "0"],
-    ["new_mains_per_week", "8"],
+    ["new_mains_per_week", "00"],
     ["default_budget", "$120"],
     ["default_budget", "0"],
     ["default_budget", "12.345"],
@@ -75,6 +75,12 @@ describe("setConfigValue", () => {
   it("names the setting and its range in the message", async () => {
     await expect(setConfigValue("loewer", "default_meals", "9", db)).rejects.toThrow(
       "Dinners per week must be a whole number from 1 to 7.",
+    );
+  });
+
+  it("names zero as the low end where a setting allows it", async () => {
+    await expect(setConfigValue("loewer", "new_mains_per_week", "8", db)).rejects.toThrow(
+      "New mains per week must be a whole number from 0 to 7.",
     );
   });
 

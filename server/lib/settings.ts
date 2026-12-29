@@ -28,6 +28,8 @@ export interface Setting {
   kind: SettingKind;
   hint?: string;
   placeholder?: string;
+  /** The lowest `count` allowed, 1 when left out. */
+  min?: number;
   max?: number;
   /** What the app or the planning skill uses when the key is unset, as the row shows it. */
   fallback?: string;
@@ -78,6 +80,7 @@ export const SETTINGS: readonly Setting[] = [
     label: "New mains per week",
     section: "planning",
     kind: "count",
+    min: 0,
     max: 7,
     // The plan-week skill sets this default in its novelty quota rule. Change both together.
     fallback: "A third of the mains, rounded up (default)",
