@@ -10,6 +10,7 @@ import {
   deletePlanDay,
   getPlan,
   getPlanDay,
+  listPlanIngredients,
   movePlanDay,
   PlanDayNotFoundError,
   PlanNotFoundError,
@@ -307,6 +308,23 @@ describe("plans", () => {
 
   it("hides another household's week", async () => {
     await expect(getPlan(B, "2026-W36", db)).rejects.toBeInstanceOf(PlanNotFoundError);
+  });
+
+  it("reads each household's own fajitas and days when both plan them the same week", async () => {
+    await createRecipe(B, "fajitas", recipe, [{ ...ingredients[0], name: "cumin" }], db);
+    await createPlan(B, "2026-W36", 200, db);
+    await setPlanDay(B, "2026-W36", "2026-08-31", "dinner", { servings: 8, main: "fajitas" }, db);
+    await setPlanDay(B, "2026-W36", "2026-09-01", "dinner", { servings: 8, main: "fajitas" }, db);
+
+    const linesOf = async (householdId: string) =>
+      (await listPlanIngredients(householdId, "2026-W36", db)).map((line) => [
+        line.householdId,
+        line.name,
+        line.dayCount,
+      ]);
+
+    await expect(linesOf(A)).resolves.toEqual([[A, "salt", 1]]);
+    await expect(linesOf(B)).resolves.toEqual([[B, "cumin", 2]]);
   });
 
   it("lets both households plan the same week independently", async () => {

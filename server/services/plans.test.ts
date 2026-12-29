@@ -17,6 +17,7 @@ import {
   getPlan,
   getPlanDay,
   InvalidPlanIdError,
+  listPlanIngredients,
   movePlanDay,
   PlanDayNotFoundError,
   PlanExistsError,
@@ -173,6 +174,61 @@ describe("setPlanDay", () => {
 describe("getPlan", () => {
   it("reports a missing plan rather than an empty week", async () => {
     await expect(getPlan(H, WEEK, db)).rejects.toBeInstanceOf(PlanNotFoundError);
+  });
+});
+
+describe("listPlanIngredients", () => {
+  const item = (name: string) => ({
+    name,
+    quantity: 2,
+    unit: "cup",
+    category: "produce" as const,
+    scaling: "linear" as const,
+  });
+
+  beforeEach(async () => {
+    await createPlan(H, WEEK, undefined, db);
+    await createRecipe(H, "soup", { title: "Soup", baseServings: 8 }, [item("onion")], db);
+    await createRecipe(H, "salad", { title: "Salad", baseServings: 8 }, [item("onion")], db);
+    await createRecipe(
+      H,
+      "crisp",
+      { title: "Crisp", baseServings: 8 },
+      [item("oats"), item("apples")],
+      db,
+    );
+  });
+
+  it("returns each planned recipe's own lines once, with the days that use it", async () => {
+    await setPlanDay(
+      H,
+      WEEK,
+      MONDAY,
+      "dinner",
+      { servings: 8, main: "soup", side: "salad", extras: ["crisp"] },
+      db,
+    );
+    await setPlanDay(H, WEEK, "2026-09-01", "dinner", { servings: 8, side: "salad" }, db);
+
+    const lines = await listPlanIngredients(H, WEEK, db);
+
+    expect(lines.map((line) => [line.recipeId, line.name, line.dayCount])).toEqual([
+      ["crisp", "oats", 1],
+      ["crisp", "apples", 1],
+      ["salad", "onion", 2],
+      ["soup", "onion", 1],
+    ]);
+  });
+
+  it("leaves out a recipe planned only in another week", async () => {
+    await createPlan(H, "2026-W37", undefined, db);
+    await setPlanDay(H, "2026-W37", "2026-09-07", "dinner", { servings: 8, main: "soup" }, db);
+
+    await expect(listPlanIngredients(H, WEEK, db)).resolves.toEqual([]);
+  });
+
+  it("reports a missing plan rather than an empty list", async () => {
+    await expect(listPlanIngredients(H, "2026-W40", db)).rejects.toBeInstanceOf(PlanNotFoundError);
   });
 });
 

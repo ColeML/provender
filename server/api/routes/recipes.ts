@@ -63,7 +63,7 @@ function toRecipeResource(recipe: Recipe) {
   };
 }
 
-function toIngredientResource(ingredient: Ingredient) {
+export function toIngredientResource(ingredient: Ingredient) {
   return {
     name: `recipes/${ingredient.recipeId}/ingredients/${ingredient.id}`,
     ingredientName: ingredient.name,
