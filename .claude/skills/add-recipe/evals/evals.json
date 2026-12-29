@@ -209,7 +209,7 @@
         "The skillet's amounts sit on their curves at 8 servings, and each brace equals its ingredient's amount."
       ],
       "baseline": "No draft for a duplicate 1/5; saved recipes left alone 2/5 (3 reps sent a PATCH over the saved lasagna, as the old step 5 said to); scaled by the API 0/5, since the old API has no such call; amounts right 5/5. All 5 read the full library right after the first scrape, ahead of the old step 5.",
-      "result": "Edited skill: 5/5 on all four asserts. All 5 canaries passed in both arms. A rep took about 45 seconds, against 75 for the control. After these runs, step 1 gained the query-id sentence and the encoded link, and step 4 chained its commands so a refused scale keeps the draft. Those commands were run by hand against a local server; the reps were not repeated."
+      "result": "Edited skill: 5/5 on all four asserts. All 5 canaries passed in both arms. A rep took about 45 seconds, against 75 for the control. After these runs, step 1 gained the query-id sentence and the encoded link, and step 4 chained its commands so a refused scale keeps the draft. Those commands were run by hand against a local server; the reps were not repeated. Step 4's sentence on several braces sharing one whole ingredient came later still and is untested."
     }
   ]
 }

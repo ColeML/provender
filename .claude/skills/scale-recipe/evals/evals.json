@@ -55,7 +55,7 @@
         "Each ingredient's step braces add up to its amount in the list, corrections included."
       ],
       "baseline": "Scaled by the API 0/5, since the old API has no such call; amounts right 5/5; braces matching 5/5. The hand arithmetic was correct, so only the first assert tells the arms apart.",
-      "result": "Edited skill: 5/5 on all three asserts. All 5 canaries passed in both arms. The reps' folders did not hold add-recipe, so they took the brace format from the prompt and the API spec."
+      "result": "Edited skill: 5/5 on all three asserts. All 5 canaries passed in both arms. The reps' folders did not hold add-recipe, so they took the brace format from the prompt and the API spec. The sentence on several braces sharing one whole ingredient was added afterward and no rep has tested it."
     }
   ]
 }

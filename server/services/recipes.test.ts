@@ -228,7 +228,7 @@ describe("listRecipes", () => {
 
     const { recipes } = await listRecipes(
       HOUSEHOLD,
-      { sourceUrl: "http://www.example.com/ziti#recipe" },
+      { sourceUrl: "http://www.Example.com/ziti#recipe" },
       db,
     );
 

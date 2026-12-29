@@ -172,7 +172,8 @@ jq '. + {targetServings: <n>}' $draft > .provender/to-scale.json &&
 
 That puts every ingredient and every marked step amount on its curve. Then edit what the call leaves
 at the source's yield: `costEstimate`, an amount written in an ingredient's `notes`, and the times
-when the larger batch cooks in shifts.
+when the larger batch cooks in shifts. Where several braces share one `whole` ingredient, each was
+rounded on its own, so make them add up to its amount in the list.
 
 The slug is the title, lowercase and hyphenated, letters, digits and hyphens only — an ampersand or
 an apostrophe is dropped, not kept. The file holds exactly the body `POST /recipes` takes —

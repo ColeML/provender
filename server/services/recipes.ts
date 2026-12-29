@@ -266,9 +266,9 @@ export interface RecipeSummary {
   totalMin: number | null;
 }
 
-/** A link without the parts that vary between copies of it: scheme, `www.`, query, fragment, last slash. */
+/** A link without the parts that vary between copies of it: case, scheme, `www.`, query, fragment, last slash. */
 function pageOf(url: AnyColumn | string) {
-  return sql`rtrim(regexp_replace(${url}, '^https?://(www\\.)?|[?#].*$', '', 'gi'), '/')`;
+  return sql`lower(rtrim(regexp_replace(${url}, '^https?://(www\\.)?|[?#].*$', '', 'gi'), '/'))`;
 }
 
 export async function listRecipes(

@@ -51,7 +51,8 @@ Still yours to correct:
   the moment the amount changes. Re-read every note and restate it at the new count.
 - **Step amounts in braces** follow their linked ingredient, so when you correct an ingredient, change
   its step amounts to match. A brace with no link (`Whisk {1/3 cup} mayonnaise`) scaled linearly:
-  set it to its ingredient's amount when that ingredient is not `linear`.
+  set it to its ingredient's amount when that ingredient is not `linear`. Several braces sharing one
+  `whole` ingredient were each rounded, so make them add up to its amount.
 
 ## 3. Adjust time and vessel
 
