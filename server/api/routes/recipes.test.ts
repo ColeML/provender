@@ -512,6 +512,7 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
     await post("/v1/recipes?recipeId=stirfry", {
       title: "Stir fry",
       baseServings: 6,
+      instructions: ["Whisk {1/3 cup|soy sauce} soy sauce."],
       ingredients: [
         {
           ingredientName: "soy sauce",
@@ -540,10 +541,12 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
 
     const body = (await response.json()) as {
       factor: number;
+      instructions: string[];
       ingredients: { ingredientName: string; quantity: number; unit: string }[];
     };
 
     expect(body.factor).toBeCloseTo(4 / 3, 4);
+    expect(body.instructions).toEqual(["Whisk {7 tbsp|soy sauce} soy sauce."]);
     expect(body.ingredients).toEqual([
       expect.objectContaining({ ingredientName: "soy sauce", quantity: 7, unit: "tbsp" }),
       expect.objectContaining({ ingredientName: "chicken", quantity: 2, unit: "lb" }),
@@ -651,6 +654,13 @@ describe("POST /v1/recipes:scale", () => {
       instructions,
     });
     expect(saved.status).toBe(200);
+  });
+
+  it("scales a draft that has no steps yet, as a recipe write accepts one", async () => {
+    const { instructions: _, ...stepless } = draft;
+    const response = await post("/v1/recipes:scale", { ...stepless, targetServings: 8 });
+
+    await expect(response.json()).resolves.toMatchObject({ targetServings: 8, instructions: [] });
   });
 
   it("returns INVALID_ARGUMENT for a step link that names no ingredient", async () => {

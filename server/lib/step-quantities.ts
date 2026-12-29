@@ -96,7 +96,12 @@ export function formatStep(parts: readonly StepPart[]): string {
       }
 
       const { quantity, unit, ingredient } = part;
-      const amount = unit === null ? `${quantity}` : `${quantity} ${unit}`;
+      // `scaleQuantity` rounds to three places, and a brace may not hold 0.
+      const positive = Math.max(quantity, 0.001);
+      // "3 14 oz cans" would read as a mixed number, so a whole amount before a digit keeps a decimal.
+      const decimal = Number.isInteger(positive) && /^\d/.test(unit ?? "");
+      const number = decimal ? positive.toFixed(1) : `${positive}`;
+      const amount = unit === null ? number : `${number} ${unit}`;
 
       return ingredient === undefined ? `{${amount}}` : `{${amount}|${ingredient}}`;
     })

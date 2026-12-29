@@ -120,15 +120,15 @@ recipesRoutes.openapi(
           .optional()
           .openapi({
             description:
-              "Only recipes saved from this page, ignoring the link's query, fragment and trailing " +
-              "slash. A site that tells its recipes apart by query returns several, so compare " +
+              "Only recipes saved from this page, ignoring the link's scheme, `www.`, query, " +
+              "fragment and trailing slash. A site that tells its recipes apart by query returns several, so compare " +
               "each `sourceUrl`.",
           }),
       }),
     },
     responses: {
       200: ok("A page of recipes", ListRecipesResponseSchema),
-      400: { description: "The pageToken is not one this API issued" },
+      400: { description: "The pageToken is not one this API issued, or sourceUrl is not a URL" },
     },
   }),
   async (c) => {
@@ -395,9 +395,11 @@ recipesRoutes.openapi(
       "that names no ingredient.",
     request: {
       body: jsonBody(
-        RecipeInputSchema.pick({ baseServings: true, ingredients: true, instructions: true })
-          .required()
-          .extend({ targetServings: TargetServingsSchema }),
+        RecipeInputSchema.pick({
+          baseServings: true,
+          ingredients: true,
+          instructions: true,
+        }).extend({ targetServings: TargetServingsSchema }),
       ),
     },
     responses: {
@@ -409,8 +411,8 @@ recipesRoutes.openapi(
     const { ingredients, instructions, baseServings, targetServings } = c.req.valid("json");
     const draft = {
       baseServings,
-      ingredients: ingredients.map(toIngredientInput),
-      instructions,
+      ingredients: (ingredients ?? []).map(toIngredientInput),
+      instructions: instructions ?? [],
     };
 
     return c.json(toScaledResource(scaleDraft(draft, targetServings)), 200);

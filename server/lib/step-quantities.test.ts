@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { malformedQuantity, parseStep } from "./step-quantities";
+import { formatStep, malformedQuantity, parseStep } from "./step-quantities";
 
 describe("parseStep", () => {
   it("returns a step with no marked amounts as its text alone", () => {
@@ -44,6 +44,26 @@ describe("parseStep", () => {
     const [, amount] = parseStep("Whisk {1/3 cup} mayonnaise.");
 
     expect(amount).not.toHaveProperty("ingredient");
+  });
+});
+
+describe("formatStep", () => {
+  it.each([
+    "Fill all {8|flour tortillas} tortillas.",
+    "Season {to taste}, then add {1.5 cup} stock.",
+    "Drain {0.5 15 oz can|beans} beans.",
+  ])("writes back the step it was parsed from: %s", (step) => {
+    expect(formatStep(parseStep(step))).toBe(step);
+  });
+
+  it("keeps a whole amount apart from a unit that starts with a number", () => {
+    const beans = { quantity: 3, unit: "14 oz cans", ingredient: "beans" };
+
+    expect(parseStep(formatStep([beans]))).toEqual([beans]);
+  });
+
+  it("writes an amount that rounded to nothing as one a recipe write accepts", () => {
+    expect(malformedQuantity(formatStep([{ quantity: 0, unit: "oz" }]))).toBeNull();
   });
 });
 

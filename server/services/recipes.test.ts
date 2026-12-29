@@ -211,7 +211,7 @@ describe("listRecipes", () => {
     expect(second.recipes.map((row) => row.id)).toEqual(["c", "d"]);
   });
 
-  it("finds the recipes saved from a page, ignoring the link's query, fragment and last slash", async () => {
+  it("finds the recipes saved from a page, ignoring how the link was copied", async () => {
     const ziti = { ...fajitas, title: "Ziti", sourceUrl: "https://example.com/ziti/?utm_source=x" };
 
     await createRecipe(HOUSEHOLD, "sunday-ziti", ziti, [], db);
@@ -228,7 +228,7 @@ describe("listRecipes", () => {
 
     const { recipes } = await listRecipes(
       HOUSEHOLD,
-      { sourceUrl: "https://example.com/ziti#recipe" },
+      { sourceUrl: "http://www.example.com/ziti#recipe" },
       db,
     );
 

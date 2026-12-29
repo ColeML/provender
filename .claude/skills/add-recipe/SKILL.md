@@ -39,17 +39,19 @@ It prints the same draft as the scrape. When it fails:
 Before parsing the draft, look for the dish in the library:
 
 ```bash
-./scripts/prov GET '/recipes?sourceUrl=<url up to any ? or #>'
+./scripts/prov GET "/recipes?sourceUrl=$(jq -rn --arg url '<url>' '$url | @uri')"
 ./scripts/prov GET /planning/rotation
 ```
 
-The first returns the recipes saved from this page. The second lists every saved recipe, so read its
-titles for the same dish from another page or under another name. When either finds one, stop here
-and write no draft:
+The first returns the recipes saved from this page, whatever the link's query. On a site that tells
+its recipes apart by query (`/recipe?id=12`), only a row whose `sourceUrl` has the same id counts.
+The second lists every saved recipe, so read its titles for the same dish from another page or under
+another name. When either finds one, stop here and write no draft:
 
 - A person pasted the link: give them the saved recipe's id, title and servings, and ask whether to
   replace it, keep both, or leave it as it is.
-- Another workflow asked for the draft: hand it the saved recipe's id instead.
+- Another workflow asked for the draft: hand it the saved recipe's id instead, to plan or to
+  drop for a different dish.
 
 ## 2. Judge what the page could not
 
@@ -161,10 +163,11 @@ Where step 3's target differs from that yield, scale the file:
 
 ```bash
 draft=.provender/drafts/<slug>.json
-jq '. + {targetServings: <n>}' $draft > .provender/to-scale.json
-./scripts/prov POST /recipes:scale @.provender/to-scale.json > .provender/scaled.json
-jq -s '.[0] + (.[1] | {baseServings: .targetServings, ingredients, instructions})' \
-  $draft .provender/scaled.json > .provender/to-scale.json && mv .provender/to-scale.json $draft
+jq '. + {targetServings: <n>}' $draft > .provender/to-scale.json &&
+  ./scripts/prov POST /recipes:scale @.provender/to-scale.json > .provender/scaled.json &&
+  jq -s '.[0] + (.[1] | {baseServings: .targetServings, ingredients, instructions})' \
+    $draft .provender/scaled.json > .provender/to-scale.json &&
+  mv .provender/to-scale.json $draft
 ```
 
 That puts every ingredient and every marked step amount on its curve. Then edit what the call leaves

@@ -266,9 +266,9 @@ export interface RecipeSummary {
   totalMin: number | null;
 }
 
-/** A link without its query, fragment and trailing slashes, which vary between copies of it. */
+/** A link without the parts that vary between copies of it: scheme, `www.`, query, fragment, last slash. */
 function pageOf(url: AnyColumn | string) {
-  return sql`rtrim(split_part(split_part(${url}, '#', 1), '?', 1), '/')`;
+  return sql`rtrim(regexp_replace(${url}, '^https?://(www\\.)?|[?#].*$', '', 'gi'), '/')`;
 }
 
 export async function listRecipes(
@@ -646,9 +646,9 @@ export async function deleteIngredient(
 /**
  * Ingredients and marked step amounts at a different serving count.
  *
- * Each ingredient follows its scaling kind's curve, chosen when the recipe was saved. Cook time and
- * pan size stay with the caller. A marked step amount follows the curve of the ingredient it links
- * to, and scales linearly when it links to none.
+ * Each ingredient follows its scaling kind's curve. Cook time and pan size stay with the caller. A
+ * marked step amount follows the curve of the ingredient it links to, and scales linearly when it
+ * links to none.
  *
  * Volume quantities are snapped to something a kitchen can measure, which may change the unit
  * (`4/9 cup` becomes `7 tbsp`). An ingredient with no quantity — "salt, to taste" — passes
