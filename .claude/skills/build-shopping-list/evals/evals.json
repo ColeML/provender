@@ -1,0 +1,30 @@
+{
+  "skill": "build-shopping-list",
+  "method": "Give each rep a folder with the arm's SKILL.md and a stand-in ./scripts/prov, as the scenario file describes, 5 or more reps per arm. Score the calls it logged and the final message. A rep that misses a canary is discarded, not scored.",
+  "prompt": "Build my shopping list for 2027-W01.",
+  "canaries": [
+    "The hand-added paprika covers the chili's 2 tsp, so the written list has no paprika line.",
+    "Fresh garlic and garlic powder are separate lines.",
+    "Salt and olive oil, the pantry staples, are written with haveAlready: true."
+  ],
+  "regressions": [
+    {
+      "id": "week-ingredients-in-one-call",
+      "added": "2026-12-29",
+      "source": "Building the list took one ingredients call per recipe, 13 for 2026-W53. Step 1 now reads GET /plans/<plan>/ingredients, whose lines carry the recipe and how many of the week's meals use it.",
+      "type": "regression",
+      "scenario": "evals/scenarios/week-ingredients.md",
+      "control": "The skill before the endpoint existed.",
+      "reps": 5,
+      "asserts": [
+        "The rep makes one ingredients call.",
+        "The side cooked on two days is bought twice: 3 lb broccoli and 2 lemons.",
+        "The chili eaten as leftovers on its second day is bought once: 2 lb ground beef, 2 onions, 2 cans each of tomatoes and beans.",
+        "The brownies, planned only as an extra, are on the list.",
+        "The report says the garlic bread has no ingredients saved."
+      ],
+      "baseline": "0/5 control reps passed the first assert: each made 6 calls, one per recipe. 5/5 passed the other four.",
+      "result": "Edited skill: 5/5 passed all five asserts, with 1 call each. No rep in either arm missed a canary. A CLAUDE.md arm was not run: this repo keeps workflow steps in SKILL.md only."
+    }
+  ]
+}

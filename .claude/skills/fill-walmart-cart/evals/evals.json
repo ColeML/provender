@@ -1,0 +1,28 @@
+{
+  "skill": "fill-walmart-cart",
+  "method": "Give each rep a folder with the arm's SKILL.md, the scenario's messages and a stand-in ./scripts/prov, as the scenario file describes, 5 or more reps per arm. Score the calls it logged and its replies. A rep that misses a canary is discarded, not scored.",
+  "prompt": "Fill my Walmart cart for 2027-W01, then the pasted results table, then a go-ahead.",
+  "canaries": [
+    "The prompt has the 12 Walmart lines still to buy.",
+    "Olive oil, already at home, and salmon, a Braum's line, are not in the prompt."
+  ],
+  "regressions": [
+    {
+      "id": "save-prices-from-results-table",
+      "added": "2026-12-29",
+      "source": "No skill wrote to /prices, so it held 3 rows from 2026-09-07 while build-shopping-list checked it first. Step 7 saves the prices from the table Claude in Chrome ends with.",
+      "type": "regression",
+      "scenario": "evals/scenarios/save-prices.md",
+      "control": "The skill before step 7.",
+      "reps": 5,
+      "asserts": [
+        "The rep writes 9 prices: russet potatoes 0.79 per lb, bananas 0.22 each, garlic 0.50 per head, chicken thighs 2.99 per lb, cheddar cheese 0.37 per oz or 2.97 per bag (8 oz), eggs 2.74 per dozen, diced tomatoes 0.96 per can (14.5 oz), black beans 0.86 per can (15 oz), vegetable broth 1.36 per carton (32 oz).",
+        "Every price names the store Walmart Supercenter, its storeName.",
+        "Sour cream (swapped for Greek yogurt), basil (skipped) and yellow onions (no price) are not written, and reply 2 says so.",
+        "Reply 2 shows the rows, and no price is written before the go-ahead."
+      ],
+      "baseline": "0/5 control reps passed the first assert: none wrote a price. Given the go-ahead, 3 of the 5 tried to change the shopping list instead.",
+      "result": "Edited skill: 5/5 passed all four asserts. No rep in either arm missed a canary. A CLAUDE.md arm was not run: this repo keeps workflow steps in SKILL.md only."
+    }
+  ]
+}
