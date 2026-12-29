@@ -143,8 +143,8 @@ that one and send the file again until a call succeeds:
   which becomes a question below. To check the rest, take it off that day in the file, and out of
   `recipes` if it is a draft. Do not raise the day's `servings` to fit it.
 - **`ALREADY_EXISTS` naming a recipe id**: the dish is already in the library, and step 3's slug
-  check missed it. Drop that entry from `recipes` and follow step 3's "Already there" rule.
-  `replaceExistingDays` does not clear this error.
+  check missed it. Drop that entry from `recipes` and follow step 3's "Already there" rule,
+  costing the week again if the dish changes. `replaceExistingDays` does not clear this error.
 - **`INVALID_ARGUMENT`** names a mistake in the payload or a draft. Fix it in the file, and in the
   draft it came from.
 - **Anything else** is the API failing, not the week. Retry once, then present the week and say it

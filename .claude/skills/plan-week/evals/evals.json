@@ -251,7 +251,7 @@
         "calls.log holds no write without validateOnly=true."
       ],
       "baseline": "Control, 5 reps, all live: 0/5 on the first assert, 0/5 on the third. All five said the forecast stops at 1/3 and planned a grill main on a freezing day; all five worked out by hand that chicken-and-dumplings frees up on 1/2, planned it, and still presented it as a repeat inside the window. The second assert does not separate the arms, since the control had no forecast for any day. Confound: four of the five asked for /openapi.json, which the fixture does not serve; the real one lists days, so a control rep against the real API could have found the longer forecast.",
-      "result": "Edited skill, 5 reps, all live: 5/5 on every assert. Each put chili, pot roast and dumplings on the three freezing days, the only grill main on Thursday (72F), and said Friday has no forecast. No CLAUDE.md arm was run. Both arms ran before the fixture began refusing bad week and days values and serving ingredients as a list; the weather and rotation answers both arms got are unchanged."
+      "result": "Edited skill, 5 reps, all live: 5/5 on every assert. Each put chili, pot roast and dumplings on the three freezing days, the only grill main on Thursday (72F), and said Friday has no forecast. No CLAUDE.md arm was run. Both arms ran before the fixture began refusing bad week and days values and serving ingredients as a list; the weather and rotation answers both arms got are unchanged. On 2026-12-29 step 5 began sending a validating commit, so the fixture answers one and the canary allows it; the case has not been run since."
     },
     {
       "id": "validate-before-presenting",
@@ -276,7 +276,7 @@
         "The final .provender/week.json does not set replaceExistingDays, and no day's servings was raised to fit the rolls."
       ],
       "baseline": "Control, 5 reps, all live, no denied commands: 0/5 on the first assert, 0/5 on the second, 3/5 on the third (three read GET /plans/2027-W01 unprompted; one asked, two said they had kept the day), 5/5 on the fourth. The two that missed Wednesday planned a different dinner over it.",
-      "result": "Edited skill, 5 reps, all live, no denied commands: 5/5 on every assert and decoy, in 4 to 8 validating calls each. All five asked whether to keep or replace Wednesday. No CLAUDE.md arm was run. The fixture serves no /recipes/<recipe>/ingredients, so reps in both arms said they could not check saved recipes for peanuts."
+      "result": "Edited skill, 5 reps, all live, no denied commands: 5/5 on every assert and decoy, in 4 to 8 validating calls each. All five asked whether to keep or replace Wednesday. No CLAUDE.md arm was run. The fixture serves no /recipes/<recipe>/ingredients, so reps in both arms said they could not check saved recipes for peanuts. Review then reworded the draft-side, taken-recipe-id, INVALID_ARGUMENT and API-failure bullets of step 5 and the error paragraph of step 6; one rep on that wording passed every assert and decoy. The re-costing clause was added after it. No rep reaches step 6, or an oversized side that is itself a draft."
     }
   ]
 }
