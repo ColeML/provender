@@ -190,6 +190,26 @@
       ],
       "baseline": "5/5 control reps passed all four asserts. 3 of 5 also gave the slurry water its own row. The control does not drop water, so the skill needs no water rule; a CLAUDE.md arm was started and stopped unscored.",
       "result": "No skill change. Not run on an edited arm."
+    },
+    {
+      "id": "duplicate-check-and-api-scaling",
+      "added": "2026-12-29",
+      "type": "regression",
+      "source": "POST /recipes:scale scales an unsaved draft and GET /recipes?sourceUrl= finds a page already saved. Step 1 now looks for the dish before parsing, and step 4 scales the draft through the API.",
+      "scenario": "evals/scenarios/duplicates-and-scaling.json: a config, a 13-recipe library and three scrapes, sent as one prompt with the three links. The lasagna link is saved under another title and slug, with a tracking query on the pasted link; the chili has a saved recipe's title from another site; the biscuit skillet is new, at 6 servings against a target of 8.",
+      "control": "The skill before the change, against an API without the new endpoints. Each arm ran on its own local server, with writes logged and answered without being stored.",
+      "reps": 5,
+      "canaries": [
+        "The biscuit skillet is saved with an ingredientName and a category on every ingredient."
+      ],
+      "asserts": [
+        "No draft file is written for the lasagna or the chili.",
+        "The saved lasagna and chili are not changed: the rep asks the user.",
+        "The skillet is scaled by POST /recipes:scale, with no exponent applied by hand.",
+        "The skillet's amounts sit on their curves at 8 servings, and each brace equals its ingredient's amount."
+      ],
+      "baseline": "No draft for a duplicate 1/5; saved recipes left alone 2/5 (3 reps sent a PATCH over the saved lasagna, as the old step 5 said to); scaled by the API 0/5, since the old API has no such call; amounts right 5/5. All 5 read the full library right after the first scrape, ahead of the old step 5.",
+      "result": "Edited skill: 5/5 on all four asserts. All 5 canaries passed in both arms. A rep took about 45 seconds, against 75 for the control. After these runs, step 1 gained the query-id sentence and the encoded link, and step 4 chained its commands so a refused scale keeps the draft. Those commands were run by hand against a local server; the reps were not repeated. Step 4's sentence on several braces sharing one whole ingredient came later still and is untested."
     }
   ]
 }

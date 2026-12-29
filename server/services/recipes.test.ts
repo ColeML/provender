@@ -20,6 +20,7 @@ import {
   RecipeExistsError,
   RecipeNotFoundError,
   ScalingConflictError,
+  scaleDraft,
   scaleRecipe,
   StepLinkError,
   updateRecipe,
@@ -208,6 +209,30 @@ describe("listRecipes", () => {
     );
 
     expect(second.recipes.map((row) => row.id)).toEqual(["c", "d"]);
+  });
+
+  it("finds the recipes saved from a page, ignoring how the link was copied", async () => {
+    const ziti = { ...fajitas, title: "Ziti", sourceUrl: "https://example.com/ziti/?utm_source=x" };
+
+    await createRecipe(HOUSEHOLD, "sunday-ziti", ziti, [], db);
+    await createRecipe(HOUSEHOLD, "fajitas", fajitas, [], db);
+    await createRecipe(
+      HOUSEHOLD,
+      "ziti-soup",
+      { ...ziti, sourceUrl: "https://example.com/ziti-soup" },
+      [],
+      db,
+    );
+    await db.insert(schema.households).values({ id: "neighbor", name: "Neighbor" });
+    await createRecipe("neighbor", "their-ziti", ziti, [], db);
+
+    const { recipes } = await listRecipes(
+      HOUSEHOLD,
+      { sourceUrl: "http://www.Example.com/ziti#recipe" },
+      db,
+    );
+
+    expect(recipes.map((recipe) => recipe.id)).toEqual(["sunday-ziti"]);
   });
 });
 
@@ -861,8 +886,85 @@ describe("scaleRecipe", () => {
     });
   });
 
+  it("returns each step as text a recipe write accepts, links kept", async () => {
+    await createRecipe(
+      HOUSEHOLD,
+      "rub",
+      {
+        title: "Rub",
+        baseServings: 4,
+        instructions: ["Mix {1 tsp | Cumin} with {1/3 cup|oil} at 375F, then add {2} limes."],
+      },
+      [
+        { name: "cumin", quantity: 1, unit: "tsp", category: "pantry", scaling: "seasoning" },
+        { name: "oil", quantity: 1 / 3, unit: "cup", category: "pantry", scaling: "linear" },
+      ],
+      db,
+    );
+
+    const { markedInstructions, ingredients: scaled } = await scaleRecipe(HOUSEHOLD, "rub", 8, db);
+
+    expect(markedInstructions).toEqual([
+      "Mix {1.5 tsp|Cumin} with {0.6667 cup|oil} at 375F, then add {4} limes.",
+    ]);
+    await expect(
+      updateRecipe(
+        HOUSEHOLD,
+        "rub",
+        ["instructions", "ingredients"],
+        { instructions: markedInstructions },
+        scaled,
+        db,
+      ),
+    ).resolves.toMatchObject({ instructions: markedInstructions });
+  });
+
   it("reports a recipe that does not exist", async () => {
     await expect(scaleRecipe(HOUSEHOLD, "nope", 4, db)).rejects.toBeInstanceOf(RecipeNotFoundError);
+  });
+});
+
+describe("scaleDraft", () => {
+  const chili = {
+    title: "Chili",
+    baseServings: 6,
+    instructions: ["Bloom {1 Tbsp|cumin} in {1/3 cup|oil}."],
+  };
+  const lines: IngredientInput[] = [
+    { name: "cumin", quantity: 1, unit: "Tbsp", category: "pantry", scaling: "seasoning" },
+    { name: "oil", quantity: 0.333, unit: "cup", category: "pantry", scaling: "linear" },
+    { name: "eggs", quantity: 3, unit: null, category: "dairy", scaling: "whole" },
+    { name: "salt", category: "pantry", scaling: "seasoning", group: " Sauce " },
+  ];
+
+  it("scales an unsaved recipe exactly as the saved one scales", async () => {
+    await createRecipe(HOUSEHOLD, "chili", chili, lines, db);
+
+    const saved = await scaleRecipe(HOUSEHOLD, "chili", 8, db);
+
+    expect(scaleDraft({ ...chili, ingredients: lines }, 8)).toEqual({
+      baseServings: saved.baseServings,
+      targetServings: saved.targetServings,
+      factor: saved.factor,
+      ingredients: saved.ingredients,
+      instructions: saved.instructions,
+      markedInstructions: saved.markedInstructions,
+    });
+  });
+
+  it("refuses a draft that a save would refuse", () => {
+    const draft = { ...chili, ingredients: lines };
+    const [cumin, oil, eggs, salt] = lines;
+
+    expect(() => scaleDraft({ ...draft, instructions: ["Add {1 tsp|nutmeg}."] }, 8)).toThrow(
+      StepLinkError,
+    );
+    expect(() =>
+      scaleDraft({ ...draft, ingredients: [cumin, oil, { ...cumin, scaling: "linear" }] }, 8),
+    ).toThrow(ScalingConflictError);
+    expect(() => scaleDraft({ ...draft, ingredients: [cumin, oil, salt, eggs] }, 8)).toThrow(
+      GroupSplitError,
+    );
   });
 });
 

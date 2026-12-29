@@ -37,6 +37,25 @@
       ],
       "baseline": "5/5 control reps passed: each copied group from the :scale response, so this scenario cannot tell the arms apart.",
       "result": "Edited skill: 5/5 passed. The skill text ships for the same reason as plan-week's."
+    },
+    {
+      "id": "steps-and-unsaved-through-the-api",
+      "added": "2026-12-29",
+      "type": "regression",
+      "source": ":scale returns the scaled steps, and POST /recipes:scale scales a recipe that is not in the library. Steps 1 and 2 drop the hand-applied exponents.",
+      "scenario": "evals/scenarios/saved-and-unsaved.md",
+      "control": "The skill before the change, against an API without the new endpoint. Each arm ran on its own local server.",
+      "reps": 5,
+      "canaries": [
+        "The saved recipe's salt, stored as linear, is corrected to the seasoning curve (1 1/4 tsp)."
+      ],
+      "asserts": [
+        "The unsaved recipe and the corrected salt are scaled by POST /recipes:scale, with no exponent applied by hand.",
+        "Every ingredient sits on its curve, apart from an amount the skill leaves to judgment (pan oil, the cayenne note).",
+        "Each ingredient's step braces add up to its amount in the list, corrections included."
+      ],
+      "baseline": "Scaled by the API 0/5, since the old API has no such call; amounts right 5/5; braces matching 5/5. The hand arithmetic was correct, so only the first assert tells the arms apart.",
+      "result": "Edited skill: 5/5 on all three asserts. All 5 canaries passed in both arms. The reps' folders did not hold add-recipe, so they took the brace format from the prompt and the API spec. The sentence on several braces sharing one whole ingredient was added afterward and no rep has tested it."
     }
   ]
 }

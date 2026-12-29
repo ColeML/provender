@@ -36,6 +36,23 @@ It prints the same draft as the scrape. When it fails:
   invented — either writes a recipe into the real library that nobody chose.
 - Any other error: show it to the user and stop.
 
+Before parsing the draft, look for the dish in the library:
+
+```bash
+./scripts/prov GET "/recipes?sourceUrl=$(jq -rn --arg url '<url>' '$url | @uri')"
+./scripts/prov GET /planning/rotation
+```
+
+The first returns the recipes saved from this page, whatever the link's query. On a site that tells
+its recipes apart by query (`/recipe?id=12`), only a row whose `sourceUrl` has the same id counts.
+The second lists every saved recipe, so read its titles for the same dish from another page or under
+another name. When either finds one, stop here and write no draft:
+
+- A person pasted the link: give them the saved recipe's id, title and servings, and ask whether to
+  replace it, keep both, or leave it as it is.
+- Another workflow asked for the draft: hand it the saved recipe's id instead, to plan or to
+  drop for a different dish.
+
 ## 2. Judge what the page could not
 
 Trust `baseServings` only when `yieldText` says servings. `"1 loaf"` parses to 1, and a recipe
@@ -112,15 +129,12 @@ that, so `people` x 1.2 rounded up. Treat a dish that could be either as a main 
 
 A single-batch dish overrides both: a sheet-pan pizza and a whole roast feed what they feed.
 
-Where the target differs from the source's yield, multiply as you parse, marked step amounts
-included. Scaling up, put each ingredient on its kind's curve: `seasoning` by the factor to the
-0.6 (1.5x at double), `leavening` by the factor to the 0.8 (1.7x at double), and `whole` rounded
-to a whole number. Scaling down is linear for every kind. Times rise when the batch cooks in
-shifts.
-(`:scale` needs a saved recipe, so it cannot help a draft.) The shopping list reads stored
-quantities as-is and never re-scales.
+The shopping list reads stored quantities as-is and never re-scales, so the draft has to end up at
+the target. Step 4 does that arithmetic through the API.
 
 ## 4. Write the draft
+
+Write it at the source's own yield and amounts first:
 
 ```bash
 mkdir -p .provender/drafts
@@ -129,7 +143,7 @@ cat > .provender/drafts/<slug>.json <<'JSON'
   "title": "Marinated Skirt Steak",
   "sourceUrl": "https://example.com/skirt-steak",
   "imageUrl": "https://example.com/skirt-steak.jpg",
-  "baseServings": 8,
+  "baseServings": 4,
   "prepMin": 15,
   "cookMin": 10,
   "totalMin": 25,
@@ -144,6 +158,22 @@ cat > .provender/drafts/<slug>.json <<'JSON'
 }
 JSON
 ```
+
+Where step 3's target differs from that yield, scale the file:
+
+```bash
+draft=.provender/drafts/<slug>.json
+jq '. + {targetServings: <n>}' $draft > .provender/to-scale.json &&
+  ./scripts/prov POST /recipes:scale @.provender/to-scale.json > .provender/scaled.json &&
+  jq -s '.[0] + (.[1] | {baseServings: .targetServings, ingredients, instructions})' \
+    $draft .provender/scaled.json > .provender/to-scale.json &&
+  mv .provender/to-scale.json $draft
+```
+
+That puts every ingredient and every marked step amount on its curve. Then edit what the call leaves
+at the source's yield: `costEstimate`, an amount written in an ingredient's `notes`, and the times
+when the larger batch cooks in shifts. Where several braces share one `whole` ingredient, each was
+rounded on its own, so make them add up to its amount in the list.
 
 The slug is the title, lowercase and hyphenated, letters, digits and hyphens only — an ampersand or
 an apostrophe is dropped, not kept. The file holds exactly the body `POST /recipes` takes —
@@ -160,17 +190,15 @@ from another workflow, not from a person pasting a link, and that workflow's own
 writes the draft to the library.
 
 ```bash
-./scripts/prov GET '/recipes?pageSize=200'
 ./scripts/prov POST '/recipes?recipeId=<slug>' @.provender/drafts/<slug>.json
 ./scripts/prov GET /recipes/<slug>/ingredients
 ```
 
-Read the library to exhaustion — a `nextPageToken` means there is more, and half a library looks
-exactly like all of one. `ALREADY_EXISTS` catches an exact slug collision; the same dish under a
-different slug is yours to spot. PATCH the one that exists instead:
+`ALREADY_EXISTS` means another dish holds that slug: pick a more specific one. When the user chose to
+replace the recipe step 1 found, PATCH that one instead of creating:
 
 ```bash
-./scripts/prov PATCH '/recipes/<slug>?updateMask=title,ingredients' @.provender/drafts/<slug>.json
+./scripts/prov PATCH '/recipes/<saved id>?updateMask=title,sourceUrl,imageUrl,baseServings,prepMin,cookMin,totalMin,costEstimate,tags,ingredients,instructions,prepAhead' @.provender/drafts/<slug>.json
 ```
 
 The create response omits the ingredients, so read them back to confirm they landed.

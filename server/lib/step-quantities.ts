@@ -87,6 +87,27 @@ export function parseStep(step: string): StepPart[] {
   return parts;
 }
 
+/** The inverse of `parseStep`: the parts as a step a recipe write accepts. */
+export function formatStep(parts: readonly StepPart[]): string {
+  return parts
+    .map((part) => {
+      if (typeof part === "string") {
+        return part;
+      }
+
+      const { quantity, unit, ingredient } = part;
+      // `scaleQuantity` rounds to three places, and a brace may not hold 0.
+      const positive = Math.max(quantity, 0.001);
+      // "3 14 oz cans" would read as a mixed number, so a whole amount before a digit keeps a decimal.
+      const decimal = Number.isInteger(positive) && /^\d/.test(unit ?? "");
+      const number = decimal ? positive.toFixed(1) : `${positive}`;
+      const amount = unit === null ? number : `${number} ${unit}`;
+
+      return ingredient === undefined ? `{${amount}}` : `{${amount}|${ingredient}}`;
+    })
+    .join("");
+}
+
 /** The first brace in a step that is not a well-formed amount, or null when there is none. */
 export function malformedQuantity(step: string): string | null {
   for (const match of step.matchAll(MARKED)) {

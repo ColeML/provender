@@ -203,6 +203,25 @@ describe("GET /v1/recipes", () => {
   });
 });
 
+describe("GET /v1/recipes?sourceUrl=", () => {
+  it("returns only the recipes saved from that page", async () => {
+    await post("/v1/recipes?recipeId=fajitas", {
+      ...fajitas,
+      sourceUrl: "https://example.com/fajitas/",
+    });
+    await post("/v1/recipes?recipeId=other", fajitas);
+
+    const link = encodeURIComponent("https://example.com/fajitas?utm_source=x");
+    const response = await request("GET", `/v1/recipes?sourceUrl=${link}`);
+
+    await expect(response.json()).resolves.toMatchObject({ recipes: [{ recipeId: "fajitas" }] });
+  });
+
+  it("rejects something that is not a URL", async () => {
+    expect((await request("GET", "/v1/recipes?sourceUrl=fajitas")).status).toBe(400);
+  });
+});
+
 describe("GET /v1/recipes with a bad token", () => {
   it("returns INVALID_ARGUMENT rather than a silently wrong page", async () => {
     const response = await request("GET", "/v1/recipes?pageToken=garbage!!");
@@ -493,6 +512,7 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
     await post("/v1/recipes?recipeId=stirfry", {
       title: "Stir fry",
       baseServings: 6,
+      instructions: ["Whisk {1/3 cup|soy sauce} soy sauce."],
       ingredients: [
         {
           ingredientName: "soy sauce",
@@ -521,10 +541,12 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
 
     const body = (await response.json()) as {
       factor: number;
+      instructions: string[];
       ingredients: { ingredientName: string; quantity: number; unit: string }[];
     };
 
     expect(body.factor).toBeCloseTo(4 / 3, 4);
+    expect(body.instructions).toEqual(["Whisk {7 tbsp|soy sauce} soy sauce."]);
     expect(body.ingredients).toEqual([
       expect.objectContaining({ ingredientName: "soy sauce", quantity: 7, unit: "tbsp" }),
       expect.objectContaining({ ingredientName: "chicken", quantity: 2, unit: "lb" }),
@@ -595,6 +617,63 @@ describe("POST /v1/recipes/{recipe}:scale", () => {
 
   it.each([0, -2])("rejects %i servings", async (targetServings) => {
     expect((await post(`/v1/recipes/stirfry:scale`, { targetServings })).status).toBe(400);
+  });
+});
+
+describe("POST /v1/recipes:scale", () => {
+  const draft = {
+    ...fajitas,
+    baseServings: 4,
+    instructions: ["Rub with {2 tbsp|chili powder} and grill 5 minutes."],
+  };
+
+  it("scales a draft into the fields a recipe write takes, saving nothing", async () => {
+    const response = await post("/v1/recipes:scale", { ...draft, targetServings: 8 });
+
+    expect(response.status).toBe(200);
+
+    const { ingredients, instructions, targetServings } = (await response.json()) as {
+      ingredients: unknown[];
+      instructions: string[];
+      targetServings: number;
+    };
+
+    expect(instructions).toEqual(["Rub with {0.25 cup|chili powder} and grill 5 minutes."]);
+    expect(ingredients).toMatchObject([
+      { ingredientName: "chili powder", quantity: 0.25, unit: "cup" },
+      { ingredientName: "salt", quantity: null, unit: null, notes: "to taste" },
+    ]);
+
+    const listed = await request("GET", "/v1/recipes");
+    await expect(listed.json()).resolves.toEqual({ recipes: [] });
+
+    const saved = await post("/v1/recipes?recipeId=fajitas", {
+      ...draft,
+      baseServings: targetServings,
+      ingredients,
+      instructions,
+    });
+    expect(saved.status).toBe(200);
+  });
+
+  it("scales a draft that has no steps yet, as a recipe write accepts one", async () => {
+    const { instructions: _, ...stepless } = draft;
+    const response = await post("/v1/recipes:scale", { ...stepless, targetServings: 8 });
+
+    await expect(response.json()).resolves.toMatchObject({ targetServings: 8, instructions: [] });
+  });
+
+  it("returns INVALID_ARGUMENT for a step link that names no ingredient", async () => {
+    const response = await post("/v1/recipes:scale", {
+      ...draft,
+      targetServings: 8,
+      instructions: ["Add {1 tsp|nutmeg}."],
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { status: "INVALID_ARGUMENT", message: expect.stringContaining("nutmeg") },
+    });
   });
 });
 
