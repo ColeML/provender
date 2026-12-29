@@ -2,9 +2,9 @@ import "server-only";
 
 import { db as defaultDb, schema, type Database, type Queryable } from "@server/db";
 import { slug } from "@server/lib/slug";
-import { ingredientKey, parseStep, unknownLink } from "@server/lib/step-quantities";
+import { formatStep, ingredientKey, parseStep, unknownLink } from "@server/lib/step-quantities";
 import { scaleFactor, scaleQuantity, type ScalingKind } from "@server/lib/units";
-import { and, asc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, sql, type AnyColumn } from "drizzle-orm";
 
 /**
  * The recipe library.
@@ -197,6 +197,20 @@ export function assertStepLinks(
   }
 }
 
+/** An ingredient's columns as every write stores them. */
+function ingredientColumns(input: IngredientInput) {
+  return {
+    name: input.name,
+    quantity: input.quantity?.toString() ?? null,
+    // The shopping list merges by (name, unit), so `Tbsp` and `tbsp` must be stored alike.
+    unit: input.unit?.trim().toLowerCase() || null,
+    category: input.category,
+    notes: input.notes?.trim() || null,
+    scaling: input.scaling,
+    ingredientGroup: normalizeGroup(input.group),
+  };
+}
+
 function ingredientRows(
   householdId: string,
   recipeId: string,
@@ -208,14 +222,7 @@ function ingredientRows(
     householdId,
     id: ingredientId(recipeId, input.name, taken),
     recipeId,
-    name: input.name,
-    quantity: input.quantity?.toString() ?? null,
-    // The shopping list merges by (name, unit), so `Tbsp` and `tbsp` must be stored alike.
-    unit: input.unit?.trim().toLowerCase() || null,
-    category: input.category,
-    notes: input.notes?.trim() || null,
-    scaling: input.scaling,
-    ingredientGroup: normalizeGroup(input.group),
+    ...ingredientColumns(input),
     position: startPosition + index,
   }));
 }
@@ -259,9 +266,14 @@ export interface RecipeSummary {
   totalMin: number | null;
 }
 
+/** A link without its query, fragment and trailing slashes, which vary between copies of it. */
+function pageOf(url: AnyColumn | string) {
+  return sql`rtrim(split_part(split_part(${url}, '#', 1), '?', 1), '/')`;
+}
+
 export async function listRecipes(
   householdId: string,
-  options: { pageSize?: number; pageToken?: string } = {},
+  options: { pageSize?: number; pageToken?: string; sourceUrl?: string } = {},
   db: Database = defaultDb,
 ) {
   const pageSize = Math.min(Math.max(options.pageSize ?? DEFAULT_PAGE_SIZE, 1), MAX_PAGE_SIZE);
@@ -275,6 +287,9 @@ export async function listRecipes(
       and(
         eq(schema.recipes.householdId, householdId),
         after ? gt(schema.recipes.id, after) : undefined,
+        options.sourceUrl
+          ? eq(pageOf(schema.recipes.sourceUrl), pageOf(options.sourceUrl))
+          : undefined,
       ),
     )
     .orderBy(asc(schema.recipes.id))
@@ -629,7 +644,7 @@ export async function deleteIngredient(
 }
 
 /**
- * A recipe's ingredients and marked step amounts at a different serving count, writing nothing.
+ * Ingredients and marked step amounts at a different serving count.
  *
  * Each ingredient follows its scaling kind's curve, chosen when the recipe was saved. Cook time and
  * pan size stay with the caller. A marked step amount follows the curve of the ingredient it links
@@ -639,22 +654,33 @@ export async function deleteIngredient(
  * (`4/9 cup` becomes `7 tbsp`). An ingredient with no quantity — "salt, to taste" — passes
  * through untouched.
  */
-export async function scaleRecipe(
-  householdId: string,
-  recipeId: string,
+function scaleContents(
+  baseServings: number,
   targetServings: number,
-  db: Database = defaultDb,
+  ingredients: readonly ReturnType<typeof ingredientColumns>[],
+  instructions: readonly string[],
 ) {
-  const [recipe, ingredients] = await Promise.all([
-    getRecipe(householdId, recipeId, db),
-    listIngredients(householdId, recipeId, db),
-  ]);
-  const factor = scaleFactor(recipe.baseServings, targetServings);
+  const factor = scaleFactor(baseServings, targetServings);
   const kinds = new Map(ingredients.map(({ name, scaling }) => [ingredientKey(name), scaling]));
 
+  const steps = instructions.map((step) =>
+    parseStep(step).map((part) =>
+      typeof part === "string"
+        ? part
+        : {
+            ...part,
+            ...scaleQuantity(
+              part.quantity,
+              part.unit,
+              factor,
+              (part.ingredient && kinds.get(ingredientKey(part.ingredient))) || "linear",
+            ),
+          },
+    ),
+  );
+
   return {
-    recipeId,
-    baseServings: recipe.baseServings,
+    baseServings,
     targetServings,
     factor,
     ingredients: ingredients.map(
@@ -669,17 +695,47 @@ export async function scaleRecipe(
         group: ingredientGroup,
       }),
     ),
-    instructions: recipe.instructions.map((step) =>
-      parseStep(step).map((part) =>
-        typeof part === "string"
-          ? part
-          : scaleQuantity(
-              part.quantity,
-              part.unit,
-              factor,
-              (part.ingredient && kinds.get(ingredientKey(part.ingredient))) || "linear",
-            ),
+    instructions: steps.map((parts) =>
+      parts.map((part) =>
+        typeof part === "string" ? part : { quantity: part.quantity, unit: part.unit },
       ),
     ),
+    /** The same steps as text, amounts in braces and links kept, ready for a recipe write. */
+    markedInstructions: steps.map(formatStep),
   };
+}
+
+/** A saved recipe at a different serving count, writing nothing. */
+export async function scaleRecipe(
+  householdId: string,
+  recipeId: string,
+  targetServings: number,
+  db: Database = defaultDb,
+) {
+  const [recipe, ingredients] = await Promise.all([
+    getRecipe(householdId, recipeId, db),
+    listIngredients(householdId, recipeId, db),
+  ]);
+
+  return {
+    recipeId,
+    ...scaleContents(recipe.baseServings, targetServings, ingredients, recipe.instructions),
+  };
+}
+
+/** An unsaved recipe at a different serving count, refusing one that a save would refuse. */
+export function scaleDraft(
+  draft: { baseServings: number; ingredients: IngredientInput[]; instructions: string[] },
+  targetServings: number,
+) {
+  assertConsistentScaling(draft.ingredients);
+  assertContiguousGroups(draft.ingredients);
+  assertStepLinks(draft.instructions, draft.ingredients);
+
+  return scaleContents(
+    draft.baseServings,
+    targetServings,
+    draft.ingredients.map(ingredientColumns),
+    draft.instructions,
+  );
 }

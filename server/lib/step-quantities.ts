@@ -87,6 +87,22 @@ export function parseStep(step: string): StepPart[] {
   return parts;
 }
 
+/** The inverse of `parseStep`: the parts as a step a recipe write accepts. */
+export function formatStep(parts: readonly StepPart[]): string {
+  return parts
+    .map((part) => {
+      if (typeof part === "string") {
+        return part;
+      }
+
+      const { quantity, unit, ingredient } = part;
+      const amount = unit === null ? `${quantity}` : `${quantity} ${unit}`;
+
+      return ingredient === undefined ? `{${amount}}` : `{${amount}|${ingredient}}`;
+    })
+    .join("");
+}
+
 /** The first brace in a step that is not a well-formed amount, or null when there is none. */
 export function malformedQuantity(step: string): string | null {
   for (const match of step.matchAll(MARKED)) {

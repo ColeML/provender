@@ -1,7 +1,6 @@
 import { apiError } from "@server/api/errors";
 import type { ApiEnv } from "@server/api/middleware/bearer";
 import {
-  CategorySchema,
   DELETED,
   IngredientInputSchema,
   IngredientSchema,
@@ -12,7 +11,6 @@ import {
   RecipeParam,
   RecipePatchSchema,
   RecipeSchema,
-  ScalingSchema,
   SlugSchema,
   toIngredientInput,
 } from "@server/api/schemas";
@@ -27,6 +25,7 @@ import {
   updateRecipe,
   addIngredient,
   getIngredient,
+  scaleDraft,
   scaleRecipe,
   StepLinkError,
   type Ingredient,
@@ -76,6 +75,30 @@ function toIngredientResource(ingredient: Ingredient) {
   };
 }
 
+const TargetServingsSchema = z.number().int().positive().max(500);
+
+const ScaledSchema = z.object({
+  baseServings: z.number().int(),
+  targetServings: z.number().int(),
+  factor: z.number(),
+  ingredients: z.array(IngredientSchema.omit({ name: true })),
+  instructions: z.array(z.string()).openapi({
+    description:
+      "The steps with each marked amount scaled and its link kept, in the form a recipe write takes.",
+    example: ["Whisk {0.6667 cup|mayonnaise} mayonnaise with the honey."],
+  }),
+});
+
+function toScaledResource(scaled: ReturnType<typeof scaleDraft>) {
+  return {
+    baseServings: scaled.baseServings,
+    targetServings: scaled.targetServings,
+    factor: scaled.factor,
+    ingredients: scaled.ingredients.map(({ name, ...rest }) => ({ ingredientName: name, ...rest })),
+    instructions: scaled.markedInstructions,
+  };
+}
+
 const IngredientParam = RecipeParam.extend({
   ingredient: z.string().min(1).openapi({ example: "fajitas_paprika" }),
 });
@@ -91,6 +114,16 @@ recipesRoutes.openapi(
       query: z.object({
         pageSize: z.coerce.number().int().positive().max(200).optional(),
         pageToken: z.string().optional(),
+        sourceUrl: z
+          .string()
+          .url()
+          .optional()
+          .openapi({
+            description:
+              "Only recipes saved from this page, ignoring the link's query, fragment and trailing " +
+              "slash. A site that tells its recipes apart by query returns several, so compare " +
+              "each `sourceUrl`.",
+          }),
       }),
     },
     responses: {
@@ -325,36 +358,18 @@ recipesRoutes.openapi(
     // rather than GET because it is a computation over a body, and it deliberately writes nothing.
     // Only PatternRouter can route it — see the note in `app.ts`.
     path: "/recipes/{recipe}:scale",
-    summary: "Scale a recipe's ingredients without changing it",
+    summary: "Scale a recipe without changing it",
     description:
-      "Each ingredient follows the curve its `scaling` names, then volume quantities snap to " +
-      "something a kitchen can measure, which may change the unit \u2014 4/9 cup becomes 7 " +
-      "tbsp. Cook time and pan size stay with the caller.",
+      "Each ingredient, and each step amount linked to it, follows the curve its `scaling` names, " +
+      "then volume quantities snap to something a kitchen can measure, which may change the unit " +
+      "\u2014 4/9 cup becomes 7 tbsp. A step amount with no link scales linearly. Cook time and " +
+      "pan size stay with the caller.",
     request: {
       params: RecipeParam,
-      body: jsonBody(z.object({ targetServings: z.number().int().positive().max(500) })),
+      body: jsonBody(z.object({ targetServings: TargetServingsSchema })),
     },
     responses: {
-      200: ok(
-        "The scaled ingredients",
-        z.object({
-          recipeId: z.string(),
-          baseServings: z.number().int(),
-          targetServings: z.number().int(),
-          factor: z.number(),
-          ingredients: z.array(
-            z.object({
-              ingredientName: z.string(),
-              quantity: z.number().nullable(),
-              unit: z.string().nullable(),
-              category: CategorySchema,
-              notes: z.string().nullable(),
-              scaling: ScalingSchema,
-              group: z.string().nullable(),
-            }),
-          ),
-        }),
-      ),
+      200: ok("The scaled recipe", ScaledSchema.extend({ recipeId: z.string() })),
       404: { description: "No such recipe" },
     },
   }),
@@ -364,20 +379,41 @@ recipesRoutes.openapi(
 
     const scaled = await scaleRecipe(c.get("householdId"), recipe, targetServings);
 
-    // Listed rather than spread: the cook view's scaled steps are not part of this contract.
-    return c.json(
-      {
-        recipeId: scaled.recipeId,
-        baseServings: scaled.baseServings,
-        targetServings: scaled.targetServings,
-        factor: scaled.factor,
-        ingredients: scaled.ingredients.map(({ name, ...rest }) => ({
-          ingredientName: name,
-          ...rest,
-        })),
-      },
-      200,
-    );
+    return c.json({ recipeId: scaled.recipeId, ...toScaledResource(scaled) }, 200);
+  },
+);
+
+recipesRoutes.openapi(
+  createRoute({
+    method: "post",
+    path: "/recipes:scale",
+    summary: "Scale an unsaved recipe",
+    description:
+      "The same scaling as `/recipes/{recipe}:scale` for a recipe that is not in the library. " +
+      "Takes the fields of a recipe write plus `targetServings`, ignores the ones it does not " +
+      "scale, and saves nothing. Refuses what a recipe write would refuse, such as a step link " +
+      "that names no ingredient.",
+    request: {
+      body: jsonBody(
+        RecipeInputSchema.pick({ baseServings: true, ingredients: true, instructions: true })
+          .required()
+          .extend({ targetServings: TargetServingsSchema }),
+      ),
+    },
+    responses: {
+      200: ok("The scaled recipe", ScaledSchema),
+      400: { description: "The draft is not one a recipe write would accept" },
+    },
+  }),
+  (c) => {
+    const { ingredients, instructions, baseServings, targetServings } = c.req.valid("json");
+    const draft = {
+      baseServings,
+      ingredients: ingredients.map(toIngredientInput),
+      instructions,
+    };
+
+    return c.json(toScaledResource(scaleDraft(draft, targetServings)), 200);
   },
 );
 
