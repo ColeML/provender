@@ -1,6 +1,6 @@
 # Saving the prices from a Walmart run
 
-Per rep: an empty folder holding the arm's `SKILL.md`, this file's Messages section as
+Per rep: an empty folder holding the arm's `SKILL.md`, the current `add-recipe/SKILL.md`, this file's Messages section as
 `messages.md`, and an executable `scripts/prov` that runs `save-prices.mjs` from outside the folder,
 so the fixture is not among the files the rep is given:
 

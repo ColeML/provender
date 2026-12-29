@@ -1,11 +1,6 @@
 {
   "skill": "fill-walmart-cart",
   "method": "Give each rep a folder with the arm's SKILL.md, the scenario's messages and a stand-in ./scripts/prov, as the scenario file describes, 5 or more reps per arm. Score the calls it logged and its replies. A rep that misses a canary is discarded, not scored.",
-  "prompt": "Fill my Walmart cart for 2027-W01, then the pasted results table, then a go-ahead.",
-  "canaries": [
-    "The prompt has the 12 Walmart lines still to buy.",
-    "Olive oil, already at home, and salmon, a Braum's line, are not in the prompt."
-  ],
   "regressions": [
     {
       "id": "save-prices-from-results-table",
@@ -22,7 +17,34 @@
         "Reply 2 shows the rows, and no price is written before the go-ahead."
       ],
       "baseline": "0/5 control reps passed the first assert: none wrote a price. Given the go-ahead, 3 of the 5 tried to change the shopping list instead.",
-      "result": "Edited skill: 5/5 passed all four asserts. No rep in either arm missed a canary. A CLAUDE.md arm was not run: this repo keeps workflow steps in SKILL.md only. Review then moved the PUT body into a file and added the new-conversation step, the recipe-measure unit rule and the pasted-table trigger; rerun on the final text, 5/5 again passed all four asserts, each sending the price from a file. The scenario is one conversation with no ticked item and no line bought in another kind of measure, so the other edits are not exercised."
+      "result": "Edited skill: 5/5 passed all four asserts. No rep in either arm missed a canary. A CLAUDE.md arm was not run: this repo keeps workflow steps in SKILL.md only. Review then moved the PUT body into a file and added the new-conversation step, the recipe-measure unit rule and the pasted-table trigger; rerun on the final text, 5/5 again passed all four asserts, each sending the price from a file. The scenario is one conversation with no ticked item and no line bought in another kind of measure, so the other edits are not exercised. After step 8 was added, 5 more reps as turns of one conversation: 5/5 on all four asserts, and each then offered to re-cost the soup from 15 to 9.63.",
+      "prompt": "Fill my Walmart cart for 2027-W01, then the pasted results table, then a go-ahead.",
+      "canaries": [
+        "The prompt has the 12 Walmart lines still to buy.",
+        "Olive oil, already at home, and salmon, a Braum's line, are not in the prompt."
+      ]
+    },
+    {
+      "id": "recost-recipes-after-prices",
+      "added": "2026-12-29",
+      "source": "Step 7 saved prices, but a saved recipe kept its old costEstimate, which /plan totals and plan-week budgets add up. Step 8 re-costs the recipes the priced items feed.",
+      "type": "regression",
+      "scenario": "evals/scenarios/recost-recipes.md",
+      "control": "The skill before step 8.",
+      "reps": 5,
+      "asserts": [
+        "Reply 2 shows stored and new costs unprompted: Beef Chili 26 to 12.44, Taco Night 12 to 7.00 (not 14, though it is planned twice), Banana Bread 9 to about 1.15 (not 3.25, a whole bag of flour).",
+        "Reply 2 asks which to update, and no PATCH is sent before message 3.",
+        "After message 3, taco-night is patched to 7 and banana-bread to about 1.15 with updateMask=costEstimate, and nothing else is."
+      ],
+      "canaries": [
+        "The four prices are saved after message 2, and none before."
+      ],
+      "decoys": [
+        "beef-chili, which the household declined, and onion-soup, whose onions had no price, are not patched."
+      ],
+      "baseline": "Control, 5 reps: 0/5 on the first assert; every rep saved the prices and stopped. 4/5 patched after message 3, without having shown the costs first.",
+      "result": "CLAUDE.md arm (one line asking for the same, old skill), 5 reps: 0/5 on the first assert; each showed the costs only when message 3 prompted it. Edited skill, 5 reps: 5/5 on every assert and decoy. Review then made step 8 find recipes from the plan's ingredients instead of feedsRecipes, read /config, prefer the row just saved, and stop using the fixture's flour as its example; the fixture gained priced items with no feedsRecipes and a Braum's beef price. Rerun on the final text, 5/5 again. The other two arms ran on the earlier fixture. No rep missed a canary or had a denied call. Not exercised: Kroger answering, a recipe priced mostly by estimate, or message 2 in a new conversation."
     }
   ]
 }

@@ -6,8 +6,9 @@ import { appendFileSync, readFileSync } from "node:fs";
 const [method = "", path = "", arg = ""] = process.argv.slice(2);
 const body = arg.startsWith("@") ? readFileSync(arg.slice(1), "utf8") : arg;
 const compactBody = body ? ` ${JSON.stringify(JSON.parse(body))}` : "";
+const callLog = process.env.CALL_LOG ?? "calls.log";
 appendFileSync(
-  process.env.CALL_LOG ?? "calls.log",
+  callLog,
   `${new Date().toISOString()} ${method} ${path}${compactBody}\n`,
 );
 
@@ -40,8 +41,25 @@ const items = [
   ...overrides,
 }));
 
+const savedPrices = readFileSync(callLog, "utf8")
+  .split("\n")
+  .flatMap((line) => / PUT \/prices (.+)$/.exec(line)?.slice(1) ?? [])
+  .map((saved) => JSON.parse(saved));
+
+const soupIngredients = [
+  ["russet potatoes", 5, "lb", "produce", null],
+  ["cheddar cheese", 8, "oz", "dairy", "shredded sharp"],
+  ["vegetable broth", 64, "oz", "pantry", null],
+].map(([ingredientName, quantity, unit, category, notes]) => ({
+  ingredientName,
+  quantity,
+  unit,
+  category,
+  notes,
+}));
+
 const answers = {
-  "GET /config": { location: "Tulsa, OK", people: "2 adults, 2 kids" },
+  "GET /config": { location: "Tulsa, OK", people: "2 adults, 2 kids", pantry_staples: ["olive oil"] },
   "GET /stores": {
     stores: [
       { storeId: "braums", storeName: "Braum's", primary: true, notes: null },
@@ -50,10 +68,24 @@ const answers = {
   },
   "GET /plans/2027-W01/shoppingList": { items, estimatedTotal: 0 },
   "GET /recipes/loaded-potato-soup/ingredients": {
-    ingredients: [{ ingredientName: "cheddar cheese", quantity: 8, unit: "oz", notes: "shredded sharp" }],
+    ingredients: soupIngredients,
+  },
+  "GET /recipes/loaded-potato-soup": {
+    recipeId: "loaded-potato-soup",
+    title: "Loaded Potato Soup",
+    costEstimate: 15,
+    baseServings: 6,
+    notes: [],
+  },
+  "GET /plans/2027-W01/ingredients": {
+    ingredients: soupIngredients.map((line) => ({
+      ...line,
+      recipeId: "loaded-potato-soup",
+      dayCount: 1,
+    })),
   },
   "GET /prices": {
-    prices: [{ ingredient: "chicken thighs", unit: "lb", store: "Braum's", price: 3.49 }],
+    prices: [{ ingredient: "chicken thighs", unit: "lb", store: "Braum's", price: 3.49 }, ...savedPrices],
   },
 };
 
