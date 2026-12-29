@@ -77,7 +77,7 @@ Rules:
 - Buy whole packages: round up to the smallest package or combination that covers the amount, and don't overbuy past that.
 - Only pick items available for pickup. If an item is out of stock, choose the closest cheap match (a similar size or brand). If there's no reasonable match, skip it.
 - Don't place the order or enter payment details. Stop once the cart is filled and the slot is reserved.
-- When you're done, give me a table: list item → product added, size, qty, price. Then list every substitution or skip, and give the cart subtotal.
+- When you're done, give me a table: list item (worded as below) → product added, size, qty, line total. Then list every substitution or skip, and give the cart subtotal.
 
 List (amount needed, notes):
 
@@ -107,4 +107,28 @@ It passes when both lists are empty. Fix the prompt until it does.
 
 The path, the line count, the store and slot in the prompt, and each line whose amount you
 converted from a recipe measure. Tell the user to open walmart.com signed in, open Claude in
-Chrome, and paste the file's contents.
+Chrome, and paste the file's contents, then paste its results table back here so the prices can be
+saved.
+
+## 7. Save the prices
+
+When the household pastes the table back, work out one price per item bought. The next shopping
+list is estimated from these.
+
+- **`ingredient`** is the list's `itemName`, exactly.
+- **`unit`** is the list line's unit, or `each` when it has none. Use the package added instead when
+  its size differs from the one the line names, or when one unit costs under 10 cents, since prices
+  are stored to the cent: flour by the ounce becomes `bag (5 lb)`.
+- **`price`** is the line total divided by the amount added, in that unit: a 2.25 lb pack of ground
+  beef at $11.23 is `4.99` per `lb`, even when the list asked for 2 lb.
+- **`store`** is the Walmart store's `storeName` from `/stores`.
+
+Leave out a line with no price, a skipped line, and a substitute that is a different product, such
+as turkey bacon for bacon. Another brand of the same product stays in.
+
+Show the rows, and each line left out with the reason, and ask whether to save them. Once the
+household agrees, write each row:
+
+```bash
+./scripts/prov PUT /prices '{"ingredient":"ground beef","unit":"lb","store":"<storeName>","price":4.99}'
+```
