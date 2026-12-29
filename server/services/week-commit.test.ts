@@ -473,4 +473,50 @@ describe("commitWeek", () => {
 
     expect(result.days[0]).toMatchObject({ side: "cookies" });
   });
+
+  it("validates a week without writing it, and reports what a commit would write", async () => {
+    const validated = await commitWeek(H, WEEK, { ...oneDay(), validateOnly: true }, db);
+
+    expect(await db.query.plans.findFirst()).toBeUndefined();
+    await expect(getRecipe(H, "gnocchi", db)).rejects.toThrow(RecipeNotFoundError);
+    expect(await listHistory(H, { withinDays: 10_000 }, db)).toHaveLength(0);
+
+    const committed = await commitWeek(H, WEEK, oneDay(), db);
+
+    const times = { createTime: expect.any(Date), updateTime: expect.any(Date) };
+
+    expect(validated).toEqual({
+      ...committed,
+      plan: { ...committed.plan, ...times },
+      days: committed.days.map((day) => ({ ...day, ...times })),
+    });
+  });
+
+  it("refuses a taken recipe id when only validating", async () => {
+    await createRecipe(H, "gnocchi", { title: "Gnocchi", baseServings: 4 }, [], db);
+
+    await expect(commitWeek(H, WEEK, { ...oneDay(), validateOnly: true }, db)).rejects.toThrow(
+      RecipeExistsError,
+    );
+  });
+
+  it("leaves a planned day and its history alone when validating a replacement", async () => {
+    await commitWeek(H, WEEK, oneDay(), db);
+    await createRecipe(H, "chili", { title: "Chili", baseServings: 8 }, [], db);
+
+    const days = [{ date: MONDAY, servings: 4, main: "chili" }];
+
+    await expect(commitWeek(H, WEEK, { days, validateOnly: true }, db)).rejects.toThrow(
+      DaysAlreadyPlannedError,
+    );
+    await commitWeek(H, WEEK, { days, validateOnly: true, replaceExistingDays: true }, db);
+
+    expect(await getPlanDay(H, WEEK, MONDAY, "dinner", db)).toMatchObject({
+      servings: 8,
+      main: "gnocchi",
+    });
+    expect(
+      (await listHistory(H, { withinDays: 10_000 }, db)).map((entry) => entry.recipeId),
+    ).toEqual(["gnocchi"]);
+  });
 });

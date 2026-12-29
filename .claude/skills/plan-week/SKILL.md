@@ -125,9 +125,32 @@ rotation, not a permitted list.
 Sum the per-recipe estimates. Over budget: swap the most expensive meals and re-estimate. Show the
 arithmetic and mark which lines came from `./scripts/prov GET /prices` rather than a guess.
 
-## 5. Present the week and STOP
+## 5. Validate, present the week and STOP
 
-One block per day, every slot filled:
+Build `.provender/week.json` as step 6 describes and check it before the household sees the week:
+
+```bash
+./scripts/prov POST '/plans/<iso-week>:commit?validateOnly=true' @.provender/week.json
+```
+
+This runs every check the commit runs and writes nothing. It stops at the first error, so resolve
+that one and send the file again until a call succeeds:
+
+- **`ALREADY_EXISTS` naming dates**: those days are already planned. Read what they hold with
+  `GET /plans/<iso-week>`, which becomes a question below. Set `replaceExistingDays` to check the
+  rest, and take it back out of the file once a call succeeds.
+- **`FAILED_PRECONDITION` naming a side or extra**: it is stored at 3x the day's servings or more,
+  which becomes a question below. To check the rest, take it off that day in the file, and out of
+  `recipes` if it is a draft. Do not raise the day's `servings` to fit it.
+- **`ALREADY_EXISTS` naming a recipe id**: the dish is already in the library, and step 3's slug
+  check missed it. Drop that entry from `recipes` and follow step 3's "Already there" rule.
+  `replaceExistingDays` does not clear this error.
+- **`INVALID_ARGUMENT`** names a mistake in the payload or a draft. Fix it in the file, and in the
+  draft it came from.
+- **Anything else** is the API failing, not the week. Retry once, then present the week and say it
+  could not be checked.
+
+Then present the week. One block per day, every slot filled:
 
 ```
 Mon 1/5: Chicken Tinga Tacos (chicken-tinga-tacos)
@@ -143,7 +166,8 @@ alone.
 Then the total against the budget. Then one line per note: the day that answers it, or why it
 went unhonored. Then one line per recipe note asking for a lasting change: what it asks, and an
 offer to change the saved recipe. Then one line per oversized side or dessert from step 3: its
-stored yield, and an offer to rescale the saved recipe to one batch or choose a different dish.
+stored yield, and an offer to rescale the saved recipe to one batch or choose a different dish. Then
+one line per day already planned: what is on it now, and whether to keep it or replace it.
 
 Wait for approval. Write nothing yet.
 
@@ -154,7 +178,7 @@ A day's `servings` is the main's `baseServings` from step 1, not a number derive
 size. Where that yield will not cover the leftovers the household expects, say so rather than
 writing a larger number the recipe cannot back.
 
-Build one payload and send it once:
+Bring `.provender/week.json` up to date with the household's answers and send it once:
 
 ```bash
 ./scripts/prov POST '/plans/<iso-week>:commit' @.provender/week.json
@@ -184,18 +208,12 @@ to the shopping list.
 
 History is recorded for you, one entry per day's main. Do not call `POST /mealHistory`.
 
-**`ALREADY_EXISTS` naming dates means those days are already planned.** Show the dates to the
-household and ask. They may have been edited since the week was planned, and `replaceExistingDays`
-discards whatever is on them — so set it only when the household says to.
+**A day that was already planned** may have been edited since, and `replaceExistingDays` discards
+whatever is on it. Set it only when the household says to replace, and leave a day they are keeping
+out of `days`, because the flag covers every day in the file.
 
-**`FAILED_PRECONDITION` naming a side or extra means it is stored at 3x the day's servings or
-more.** Take it to the household as step 5 does. Do not raise the day's `servings` to fit it.
-
-**`ALREADY_EXISTS` naming a recipe id means that dish is already in the library** — step 3's slug
-check missed it, most likely a same-dish-different-slug case add-recipe left to judgment. Drop that
-entry from `recipes`, point the day that named it at the existing id instead, and re-commit.
-`replaceExistingDays` does not apply here; it only gates the days check, so setting it will not
-clear this error and retrying unchanged just repeats it.
+**An error here** means something changed since step 5. Fix an `INVALID_ARGUMENT` and send again.
+Take a planned day, an oversized side or a taken recipe id to the household and wait for the answer.
 
 **Every ingredient in a list you send carries its `scaling` and its `group`**, copied from
 `GET /recipes/<recipe>/ingredients` or the `:scale` response, in the order they came. A `PATCH`

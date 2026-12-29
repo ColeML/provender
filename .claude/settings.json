@@ -6,5 +6,8 @@
   },
   "enabledPlugins": {
     "cml@cml": true
+  },
+  "permissions": {
+    "allow": ["Bash(./scripts/prov GET *)"]
   }
 }

@@ -232,7 +232,7 @@ export const PlanSchema = z
   .openapi("Plan");
 
 export const WeekCommitRequestSchema = z
-  .object({
+  .strictObject({
     budgetTarget: z.number().nonnegative().nullish(),
     recipes: z.array(CommitRecipeInputSchema).optional(),
     // At least one day: a commit that writes nothing is a caller mistake, not an empty success.

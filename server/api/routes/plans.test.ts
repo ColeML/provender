@@ -164,6 +164,34 @@ describe("POST /v1/plans/{plan}:commit", () => {
   });
 
   it.each([
+    ["a misspelled query flag", "?validate_only=true", {}],
+    ["validateOnly in the body", "", { validateOnly: true }],
+  ])("refuses %s rather than committing the week", async (_, query, extra) => {
+    const response = await request("POST", `/v1/plans/${WEEK}:commit${query}`, {
+      ...body,
+      ...extra,
+    });
+
+    expect(response.status).toBe(400);
+    expect((await request("GET", `/v1/plans/${WEEK}`)).status).toBe(404);
+  });
+
+  it("commits the week when validateOnly is false", async () => {
+    await request("POST", `/v1/plans/${WEEK}:commit?validateOnly=false`, body);
+
+    expect((await request("GET", `/v1/plans/${WEEK}`)).status).toBe(200);
+  });
+
+  it("validates the week without writing it when validateOnly is set", async () => {
+    const response = await request("POST", `/v1/plans/${WEEK}:commit?validateOnly=true`, body);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ createdRecipeIds: ["gnocchi"] });
+    expect((await request("GET", `/v1/plans/${WEEK}`)).status).toBe(404);
+    expect((await request("GET", "/v1/recipes/gnocchi")).status).toBe(404);
+  });
+
+  it.each([
     [
       "without a scaling kind",
       [{ ingredientName: "salt", quantity: 1, unit: "tsp", category: "pantry" }],

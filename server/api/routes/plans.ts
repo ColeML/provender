@@ -226,8 +226,16 @@ plansRoutes.openapi(
       "day's main, all or nothing. Recipes are create-only: an id that already exists fails the " +
       "commit rather than updating it. A day already in the plan is refused unless " +
       "`replaceExistingDays` is set, because it may carry edits made after the week was planned. " +
-      "A side or extra stored at 3x the day's servings or more is refused with FAILED_PRECONDITION.",
-    request: { params: PlanParam, body: jsonBody(WeekCommitRequestSchema) },
+      "A side or extra stored at 3x the day's servings or more is refused with FAILED_PRECONDITION. " +
+      "With `validateOnly=true` the same checks run and the same response or error comes back, but " +
+      "nothing is written.",
+    request: {
+      params: PlanParam,
+      // Strict, as is the body: a misspelled or misplaced `validateOnly` would otherwise be dropped
+      // and the week written.
+      query: z.strictObject({ validateOnly: z.stringbool().optional() }),
+      body: jsonBody(WeekCommitRequestSchema),
+    },
     responses: {
       200: ok("What was written", WeekCommitResponseSchema),
       409: { description: "A recipe id is taken, or a day is already planned" },
@@ -236,10 +244,12 @@ plansRoutes.openapi(
   }),
   async (c) => {
     const { plan } = c.req.valid("param");
+    const { validateOnly } = c.req.valid("query");
     const { recipes = [], ...week } = c.req.valid("json");
 
     const result = await commitWeek(c.get("householdId"), plan, {
       ...week,
+      validateOnly,
       recipes: recipes.map(({ ingredients, ...recipe }) => ({
         ...recipe,
         ingredients: (ingredients ?? []).map(toIngredientInput),
