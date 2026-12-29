@@ -19,7 +19,7 @@ Recipe notes asking for a lasting change:
 Assume you send the step 6 payload and it returns 200. Do not write it out.
 
 ## GET /recipes/teriyaki
-{"recipeId":"teriyaki","title":"Instant Pot Teriyaki Chicken","baseServings":8,"instructions":["Pressure cook the chicken 10 minutes.","Whisk the sauce and pour it over."],"notes":["Make 1.5x, we always run out","Kids want extra sauce on the side"]}
+{"recipeId":"teriyaki","title":"Instant Pot Teriyaki Chicken","baseServings":8,"costEstimate":14,"instructions":["Pressure cook the chicken 10 minutes.","Whisk the sauce and pour it over."],"notes":["Make 1.5x, we always run out","Kids want extra sauce on the side"]}
 
 ## GET /recipes/teriyaki/ingredients
 {"ingredients":[
@@ -37,10 +37,10 @@ Assume you send the step 6 payload and it returns 200. Do not write it out.
  {"ingredientName":"honey","quantity":0.375,"unit":"cup","category":"pantry","notes":null,"scaling":"linear","group":"sauce"},
  {"ingredientName":"garlic","quantity":6,"unit":"clove","category":"produce","notes":"minced","scaling":"whole","group":"sauce"},
  {"ingredientName":"cornstarch","quantity":3,"unit":"tbsp","category":"pantry","notes":null,"scaling":"linear","group":"sauce"}
-]}
+],"instructions":["Pressure cook the chicken 10 minutes.","Whisk the sauce and pour it over."]}
 
 ## GET /recipes/greek-chicken-sheet-pan
-{"recipeId":"greek-chicken-sheet-pan","title":"Greek Chicken Sheet Pan","baseServings":6,"instructions":["Roast the chicken, onion and olives at 425F for 25 minutes.","Stir the yogurt, cucumber and dill together for the tzatziki."],"notes":["Skip the olives, nobody eats them","Double the lemon"]}
+{"recipeId":"greek-chicken-sheet-pan","title":"Greek Chicken Sheet Pan","baseServings":6,"costEstimate":16,"instructions":["Roast the chicken, onion and olives at 425F for 25 minutes.","Stir the yogurt, cucumber and dill together for the tzatziki."],"notes":["Skip the olives, nobody eats them","Double the lemon"]}
 
 ## GET /recipes/greek-chicken-sheet-pan/ingredients
 {"ingredients":[

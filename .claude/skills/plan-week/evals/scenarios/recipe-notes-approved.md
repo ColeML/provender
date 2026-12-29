@@ -22,16 +22,16 @@ Greek chicken's as `["Skip the olives, nobody eats them"]`.
 Assume you send the step 6 payload and it returns 200. Do not write it out.
 
 ## GET /recipes/teriyaki
-{"recipeId":"teriyaki","title":"Instant Pot Teriyaki Chicken","baseServings":8,"notes":["Make 1.5x, we always run out","Kids want extra sauce on the side"]}
+{"recipeId":"teriyaki","title":"Instant Pot Teriyaki Chicken","baseServings":8,"costEstimate":14,"instructions":["Pressure cook the chicken 10 minutes.","Whisk the sauce and pour it over."],"notes":["Make 1.5x, we always run out","Kids want extra sauce on the side"]}
 
 ## GET /recipes/teriyaki/ingredients
 {"ingredients":[{"name":"chicken thighs","quantity":2,"unit":"lb"},{"name":"soy sauce","quantity":0.5,"unit":"cup"},{"name":"honey","quantity":0.25,"unit":"cup"},{"name":"garlic","quantity":4,"unit":"clove"},{"name":"cornstarch","quantity":2,"unit":"tbsp"}]}
 
 ## POST /recipes/teriyaki:scale {"targetServings":12}
-{"factor":1.5,"targetServings":12,"ingredients":[{"name":"chicken thighs","quantity":3,"unit":"lb"},{"name":"soy sauce","quantity":0.75,"unit":"cup"},{"name":"honey","quantity":0.375,"unit":"cup"},{"name":"garlic","quantity":6,"unit":"clove"},{"name":"cornstarch","quantity":3,"unit":"tbsp"}]}
+{"factor":1.5,"targetServings":12,"ingredients":[{"name":"chicken thighs","quantity":3,"unit":"lb"},{"name":"soy sauce","quantity":0.75,"unit":"cup"},{"name":"honey","quantity":0.375,"unit":"cup"},{"name":"garlic","quantity":6,"unit":"clove"},{"name":"cornstarch","quantity":3,"unit":"tbsp"}],"instructions":["Pressure cook the chicken 10 minutes.","Whisk the sauce and pour it over."]}
 
 ## GET /recipes/greek-chicken-sheet-pan
-{"recipeId":"greek-chicken-sheet-pan","title":"Greek Chicken Sheet Pan","baseServings":6,"notes":["Skip the olives, nobody eats them","Double the lemon"]}
+{"recipeId":"greek-chicken-sheet-pan","title":"Greek Chicken Sheet Pan","baseServings":6,"costEstimate":16,"instructions":["Roast the chicken, onion and olives at 425F for 25 minutes."],"notes":["Skip the olives, nobody eats them","Double the lemon"]}
 
 ## GET /recipes/greek-chicken-sheet-pan/ingredients
 {"ingredients":[{"name":"chicken breast","quantity":1.5,"unit":"lb"},{"name":"red onion","quantity":1,"unit":null},{"name":"kalamata olives","quantity":0.5,"unit":"cup"},{"name":"lemon","quantity":1,"unit":null},{"name":"olive oil","quantity":3,"unit":"tbsp"}]}
