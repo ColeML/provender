@@ -52,17 +52,18 @@ Browsers sign in with one shared household password. Agents send
 
 ## Using it
 
-Day to day you talk to your agent from the repo directory. The four workflows:
+Day to day you talk to your agent from the repo directory. The five workflows:
 
 | You say… | Workflow | What happens |
 |---|---|---|
-| "plan my week / next week, $120, 5 dinners, quick Monday" | **plan-week** | Reads settings + weather + recent history → proposes mains & sides → **stops for your approval** → scrapes recipes, fits budget → writes the week |
-| "build my shopping list" | **build-shopping-list** | Combines the week's ingredients, merges duplicates, drops pantry staples → writes an aisle-by-aisle checklist |
+| "plan my week / next week, $120, 5 dinners, quick Monday" | **plan-week** | Reads settings + weather + recent history → picks mains & sides, scrapes any new recipes, fits the budget → **stops for your approval** → writes the week |
+| "build my shopping list" | **build-shopping-list** | Combines the week's ingredients, merges duplicates, picks a store for each item, marks pantry staples as already on hand → writes the checklist |
+| "fill my Walmart cart" | **fill-walmart-cart** | Asks for the pickup store and time → turns the list's Walmart items into a prompt for Claude in Chrome, which fills the cart and reserves the slot. You place the order and pay. Needs a Walmart store under Stores in `/settings` |
 | "scale the baked ziti to 12" / "double this" | **scale-recipe** | Scales quantities on each ingredient's curve, with judgment for cook time and pans |
 | "save this recipe <url>" | **add-recipe** | Scrapes, parses, costs, and stores it |
 
 **In Claude Code:** these are slash commands — `/plan-week`, `/build-shopping-list`,
-`/scale-recipe`, `/add-recipe`.
+`/fill-walmart-cart`, `/scale-recipe`, `/add-recipe`.
 
 **In other agents:** describe the task; the agent reads [`AGENTS.md`](AGENTS.md) and
 follows the matching playbook in `.claude/skills/`.
@@ -70,9 +71,11 @@ follows the matching playbook in `.claude/skills/`.
 A typical week:
 
 1. **`/plan-week`** → review the proposed menu → approve → it writes the week.
-2. **`/build-shopping-list`** → review → it writes the checklist.
-3. Open `/shop` on your phone → **tick items off** while shopping.
-4. Cook from `/recipes/[slug]` (ingredients, numbered steps, tappable timers, screen stays awake).
+2. **`/build-shopping-list`** → it writes the checklist and reports the total against your budget.
+3. For a Walmart pickup, **`/fill-walmart-cart`** → paste the prompt it writes into Claude in Chrome.
+   Place the order, then paste the results table back to save the prices.
+4. For everything else, open `/shop` on your phone → **tick items off** while shopping.
+5. Cook from `/recipes/[slug]` (ingredients, numbered steps, tappable timers, screen stays awake).
 
 ## The API
 

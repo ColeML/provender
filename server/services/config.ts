@@ -39,7 +39,7 @@ export class InvalidSettingError extends Error {
   }
 }
 
-const WHOLE_NUMBER = /^[1-9]\d*$/;
+const WHOLE_NUMBER = /^(0|[1-9]\d*)$/;
 const AMOUNT = /^\d+(\.\d{1,2})?$/;
 
 /** Checked here rather than in either transport, so REST and tRPC refuse the same values. */
@@ -52,10 +52,11 @@ function checkSetting(key: string, value: string) {
   const setting = findSetting(key);
 
   if (setting?.kind === "count") {
-    const { max } = setting;
+    const { min = 1, max } = setting;
+    const count = Number(value);
 
-    if (!WHOLE_NUMBER.test(value) || (max !== undefined && Number(value) > max)) {
-      const range = max === undefined ? "of 1 or more" : `from 1 to ${max}`;
+    if (!WHOLE_NUMBER.test(value) || count < min || (max !== undefined && count > max)) {
+      const range = max === undefined ? `of ${min} or more` : `from ${min} to ${max}`;
 
       throw new InvalidSettingError(key, `${setting.label} must be a whole number ${range}.`);
     }
