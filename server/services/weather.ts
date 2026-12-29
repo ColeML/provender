@@ -167,7 +167,7 @@ export async function geocode(location: string) {
 export interface ForecastOptions {
   /** Defaults to the household's `location` setting. */
   location?: string;
-  /** 1–16. Seven covers a week's planning, which is what this is for. */
+  /** 1–16, counting today. Defaults to 7. */
   days?: number;
   fahrenheit?: boolean;
 }

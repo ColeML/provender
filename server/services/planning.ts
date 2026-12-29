@@ -1,7 +1,11 @@
 import "server-only";
 
 import { db as defaultDb, schema, type Database } from "@server/db";
+import { utc } from "@server/lib/dates";
+import { weekDates } from "@server/lib/iso-week";
 import { resolveNoRepeatDays } from "@server/services/history";
+import { requireIsoWeek } from "@server/services/plans";
+import { householdToday } from "@server/services/today";
 import { and, count, eq, max } from "drizzle-orm";
 
 /**
@@ -30,11 +34,15 @@ export interface RotationEntry {
 
 const TIER_ORDER: Record<RotationTier, number> = { unplanned: 0, eligible: 1, blocked: 2 };
 
+/** Days count from the Monday of `week`, or from the household's today when that is later or `week` is omitted. */
 export async function planningRotation(
   householdId: string,
+  week?: string,
   db: Database = defaultDb,
 ): Promise<RotationEntry[]> {
-  const [recipes, noRepeatDays] = await Promise.all([
+  const monday = week === undefined ? "" : weekDates(requireIsoWeek(week))[0];
+
+  const [recipes, noRepeatDays, today] = await Promise.all([
     db
       .select({
         recipeId: schema.recipes.id,
@@ -60,9 +68,10 @@ export async function planningRotation(
       .where(eq(schema.recipes.householdId, householdId))
       .groupBy(schema.recipes.householdId, schema.recipes.id),
     resolveNoRepeatDays(householdId, db),
+    householdToday(householdId, db),
   ]);
 
-  const now = Date.now();
+  const from = utc(monday > today ? monday : today).getTime();
 
   const rows = recipes.map((recipe): RotationEntry => {
     const costEstimate = recipe.costEstimate === null ? null : Number(recipe.costEstimate);
@@ -71,7 +80,7 @@ export async function planningRotation(
       return { ...recipe, costEstimate, tier: "unplanned", daysUntilEligible: null };
     }
 
-    const elapsed = Math.floor((now - Date.parse(recipe.lastPlanned)) / 86_400_000);
+    const elapsed = (from - Date.parse(recipe.lastPlanned)) / 86_400_000;
     const blocked = elapsed < noRepeatDays;
 
     return {

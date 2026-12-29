@@ -11,8 +11,8 @@ You choose the menu. The API stores it. Nothing is written until the user approv
 
 ```bash
 ./scripts/prov GET /config
-./scripts/prov GET /weather
-./scripts/prov GET /planning/rotation
+./scripts/prov GET '/weather?days=14'
+./scripts/prov GET '/planning/rotation?week=<iso-week>'
 ./scripts/prov GET /weeks/<iso-week>/notes
 ```
 
@@ -20,10 +20,13 @@ You choose the menu. The API stores it. Nothing is written until the user approv
 `dietary_restrictions`, `equipment`, `preferences`, `no_repeat_days`, and optionally
 `new_mains_per_week`. Ask only for what the user is overriding. Every value is a string.
 
+`weather` starts today. Use only the dates in the week you are planning.
+
 `GET /planning/rotation` returns `recipes`, every recipe tiered. `unplanned` has never been
-planned, `eligible` is outside `no_repeat_days`, `blocked` is inside it and says when it frees up.
-The tier is the answer — do not recompute it from dates. Each row also carries `baseServings`,
-the yield the recipe is stored at, which is what a day's `servings` takes in step 6.
+planned, `eligible` is outside `no_repeat_days`, `blocked` is inside it, and `daysUntilEligible`
+says when it frees up. Both count from the planned week's Monday, or from today if that week has
+started. The tier is the answer — do not recompute it from dates. Each row also carries
+`baseServings`, the yield the recipe is stored at, which is what a day's `servings` takes in step 6.
 
 `notes` are what the household wrote down for the week being planned, so read the week you are
 planning and no other. Each has a `body` and a `date`; a null `date` means any day. An empty list
@@ -39,7 +42,8 @@ Apply in order:
    a new one. A dated note applies to its day. A note that conflicts with rule 1 goes unhonored.
 3. **Dislikes** — avoid unless the user asks.
 4. **Weather.** Cold or wet → soups, braises, comfort food. Hot → grill, salads, no oven. Match the
-   day to its forecast, not the week to an average.
+   day to its forecast, not the week to an average. Skip this rule for a day with no forecast, and
+   say so in step 5.
 5. **Day preferences.** "Quick Monday" means ≤30 minutes, and say the number.
 6. **Equipment honesty.** Cite a device in a day's note only if that recipe uses it. Verify after
    scraping, and change the note rather than the recipe.

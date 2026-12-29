@@ -46,15 +46,25 @@ export const planningRoutes = new OpenAPIHono<ApiEnv>().openapi(
     summary: "The cookbook ranked for planning",
     description:
       "Every recipe, tiered. `unplanned` has never been planned, `eligible` is outside " +
-      "`no_repeat_days`, `blocked` is inside it and carries `daysUntilEligible`. Rows are sorted " +
-      "for readability but `tier` is the contract — position within a tier means nothing. " +
+      "`no_repeat_days`, `blocked` is inside it and carries `daysUntilEligible`. Both count " +
+      "from the Monday of `week`, or from today when that is later or `week` is omitted. Rows are " +
+      "sorted for readability but `tier` is the contract — position within a tier means nothing. " +
       "This reports only: a blocked dish is still plannable on request.",
+    request: {
+      query: z.object({
+        week: z.string().min(1).optional().openapi({
+          example: "2027-W01",
+          description: "The ISO week being planned",
+        }),
+      }),
+    },
     responses: {
       200: ok("The ranked cookbook", z.object({ recipes: z.array(RotationEntrySchema) })),
+      400: { description: "The week is not an ISO week id" },
     },
   }),
   async (c) => {
-    const rows = await planningRotation(c.get("householdId"));
+    const rows = await planningRotation(c.get("householdId"), c.req.valid("query").week);
 
     return c.json({ recipes: rows.map(toResource) }, 200);
   },
