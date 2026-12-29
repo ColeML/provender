@@ -22,8 +22,8 @@ The API stores the list. You do the merging, the aisles, and the prices.
 `dayCount`, how many of the week's meals use that recipe.
 
 - **Quantities are for one cooking**, already at the servings that will be cooked. Multiply by the
-  number of times the recipe is cooked: `dayCount`, less any day whose `notes` say it is leftovers.
-  Do not re-scale them otherwise.
+  number of times the recipe is cooked: `dayCount`, less any day whose `notes` or `status` say it is
+  leftovers. Do not re-scale them otherwise.
 - **A recipe on a day's `main`, `side` or `extras` with no entry** has no ingredients saved. Name it
   in the report, since nothing for it reaches the list.
 
@@ -88,7 +88,8 @@ Skip this step when `/stores` is empty; every line goes out with no `store`.
 
 In order: a match from `./scripts/prov GET /prices` — at the line's store when there is one —
 then `./scripts/prov GET '/kroger/prices?term=<item>'`, then your own estimate. Say which lines
-were estimated. A learned price is for one of its `unit`, and `each` matches a line with no unit.
+were estimated. A learned price is for one of its `unit`: `each` matches a line with no unit, and a
+package such as `bag (5 lb)` is priced by how many packages cover the line.
 
 Kroger is opt-in and answers `FAILED_PRECONDITION` when the deployment has no credentials or the
 household has picked no store. Skip that tier for the rest of the list the first time it does.

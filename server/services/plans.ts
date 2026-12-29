@@ -195,10 +195,7 @@ export async function getPlan(householdId: string, planId: string, db: Database 
   };
 }
 
-/**
- * Every ingredient of every recipe planned that week, at the amount one cooking of its recipe
- * takes. `dayCount` is how many of the week's meals use the recipe.
- */
+/** The ingredients of every recipe planned that week, each amount for one cooking of its recipe. */
 export async function listPlanIngredients(
   householdId: string,
   planId: string,

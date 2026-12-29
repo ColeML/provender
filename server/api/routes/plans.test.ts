@@ -150,6 +150,10 @@ describe("GET /v1/plans/{plan}/ingredients", () => {
   it("returns NOT_FOUND for an unplanned week", async () => {
     expect((await request("GET", `/v1/plans/${WEEK}/ingredients`)).status).toBe(404);
   });
+
+  it("rejects an id that is not an ISO week", async () => {
+    expect((await request("GET", "/v1/plans/next-week/ingredients")).status).toBe(400);
+  });
 });
 
 describe("PATCH /v1/plans/{plan}", () => {

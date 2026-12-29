@@ -1,6 +1,6 @@
 ---
 name: fill-walmart-cart
-description: Use when the user says "fill my Walmart cart", "Walmart pickup order", or wants the shopping list as a prompt for Claude in Chrome.
+description: Use when the user says "fill my Walmart cart", "Walmart pickup order", wants the shopping list as a prompt for Claude in Chrome, or pastes back the results table from a Walmart cart run.
 ---
 
 # Fill the Walmart cart
@@ -113,12 +113,15 @@ saved.
 ## 7. Save the prices
 
 When the household pastes the table back, work out one price per item bought. The next shopping
-list is estimated from these.
+list is estimated from these. In a new conversation, read `/stores` and the plan's list again first
+(step 2), and ask which week the order was for if the household hasn't said.
 
 - **`ingredient`** is the list's `itemName`, exactly.
-- **`unit`** is the list line's unit, or `each` when it has none. Use the package added instead when
-  its size differs from the one the line names, or when one unit costs under 10 cents, since prices
-  are stored to the cent: flour by the ounce becomes `bag (5 lb)`.
+- **`unit`** is the list line's unit, or `each` when it has none. Use the package added instead, such
+  as `bag (5 lb)`, when:
+  - its size differs from the one the line names;
+  - it is not sold in the line's kind of measure, such as a cup of pecans sold by the ounce; or
+  - one unit costs under 10 cents, such as flour by the ounce, since prices are stored to the cent.
 - **`price`** is the line total divided by the amount added, in that unit: a 2.25 lb pack of ground
   beef at $11.23 is `4.99` per `lb`, even when the list asked for 2 lb.
 - **`store`** is the Walmart store's `storeName` from `/stores`.
@@ -127,8 +130,13 @@ Leave out a line with no price, a skipped line, and a substitute that is a diffe
 as turkey bacon for bacon. Another brand of the same product stays in.
 
 Show the rows, and each line left out with the reason, and ask whether to save them. Once the
-household agrees, write each row:
+household agrees, write each row to `.provender/price.json` with your file-writing tool and send the
+file. An apostrophe in a name (`confectioners' sugar`) would end a quoted shell argument.
+
+```json
+{ "ingredient": "ground beef", "unit": "lb", "store": "<storeName>", "price": 4.99 }
+```
 
 ```bash
-./scripts/prov PUT /prices '{"ingredient":"ground beef","unit":"lb","store":"<storeName>","price":4.99}'
+./scripts/prov PUT /prices @.provender/price.json
 ```

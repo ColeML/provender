@@ -24,7 +24,7 @@
         "The report says the garlic bread has no ingredients saved."
       ],
       "baseline": "0/5 control reps passed the first assert: each made 6 calls, one per recipe. 5/5 passed the other four.",
-      "result": "Edited skill: 5/5 passed all five asserts, with 1 call each. No rep in either arm missed a canary. A CLAUDE.md arm was not run: this repo keeps workflow steps in SKILL.md only."
+      "result": "Edited skill: 5/5 passed all five asserts, with 1 call each. No rep in either arm missed a canary. A CLAUDE.md arm was not run: this repo keeps workflow steps in SKILL.md only. Review then added 'or `status`' to the leftovers rule and the package clause to step 4; those two edits have not been run."
     }
   ]
 }

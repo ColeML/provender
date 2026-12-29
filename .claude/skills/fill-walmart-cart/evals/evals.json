@@ -22,7 +22,7 @@
         "Reply 2 shows the rows, and no price is written before the go-ahead."
       ],
       "baseline": "0/5 control reps passed the first assert: none wrote a price. Given the go-ahead, 3 of the 5 tried to change the shopping list instead.",
-      "result": "Edited skill: 5/5 passed all four asserts. No rep in either arm missed a canary. A CLAUDE.md arm was not run: this repo keeps workflow steps in SKILL.md only."
+      "result": "Edited skill: 5/5 passed all four asserts. No rep in either arm missed a canary. A CLAUDE.md arm was not run: this repo keeps workflow steps in SKILL.md only. Review then moved the PUT body into a file and added the new-conversation step, the recipe-measure unit rule and the pasted-table trigger; those edits have not been run."
     }
   ]
 }
