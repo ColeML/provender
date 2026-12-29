@@ -141,3 +141,32 @@ file. An apostrophe in a name (`confectioners' sugar`) would end a quoted shell 
 ```bash
 ./scripts/prov PUT /prices @.provender/price.json
 ```
+
+## 8. Re-cost the recipes
+
+In the same reply that confirms the prices are saved, re-cost every recipe of the week with an
+ingredient you just priced. Find them in the plan's ingredients, since an item's `feedsRecipes` can
+be empty or out of date. `/plan` totals and the next week's budget add up each recipe's stored
+`costEstimate`, which a new price does not change.
+
+```bash
+./scripts/prov GET '/plans/<plan>/ingredients'
+./scripts/prov GET /config
+./scripts/prov GET /prices
+./scripts/prov GET /recipes/<recipe>
+```
+
+Price all of a recipe's ingredients the way **add-recipe** step 2 prices `costEstimate`, with three
+limits:
+
+- **One cooking.** `quantity` already is one, so leave `dayCount` out of it.
+- **The amount the recipe uses**, not the package: 2 tbsp of mayonnaise from a `jar (30 oz)` at
+  $4.80 is about $0.16.
+- **The row just saved**, when an ingredient has several in `/prices`.
+
+Show each recipe's stored cost, its new cost and the lines you estimated, and ask which to update.
+Then, for each one the household agrees to:
+
+```bash
+./scripts/prov PATCH '/recipes/<recipe>?updateMask=costEstimate' '{"costEstimate":<cost>}'
+```

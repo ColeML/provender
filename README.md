@@ -58,7 +58,7 @@ Day to day you talk to your agent from the repo directory. The five workflows:
 |---|---|---|
 | "plan my week / next week, $120, 5 dinners, quick Monday" | **plan-week** | Reads settings + weather + recent history → picks mains & sides, scrapes any new recipes, fits the budget → **stops for your approval** → writes the week |
 | "build my shopping list" | **build-shopping-list** | Combines the week's ingredients, merges duplicates, picks a store for each item, marks pantry staples as already on hand → writes the checklist |
-| "fill my Walmart cart" | **fill-walmart-cart** | Asks for the pickup store and time → turns the list's Walmart items into a prompt for Claude in Chrome, which fills the cart and reserves the slot. You place the order and pay. Needs a Walmart store under Stores in `/settings` |
+| "fill my Walmart cart" | **fill-walmart-cart** | Asks for the pickup store and time → turns the list's Walmart items into a prompt for Claude in Chrome, which fills the cart and reserves the slot. You place the order and pay. Paste its results table back to save the prices and update the recipe costs you approve. Needs a Walmart store under Stores in `/settings` |
 | "scale the baked ziti to 12" / "double this" | **scale-recipe** | Scales quantities on each ingredient's curve, with judgment for cook time and pans |
 | "save this recipe <url>" | **add-recipe** | Scrapes, parses, costs, and stores it |
 
