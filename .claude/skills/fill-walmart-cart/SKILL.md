@@ -1,6 +1,6 @@
 ---
 name: fill-walmart-cart
-description: Use when the user says "fill my Walmart cart", "Walmart pickup order", or wants the shopping list as a prompt for Claude in Chrome.
+description: Use when the user says "fill my Walmart cart", "Walmart pickup order", wants the shopping list as a prompt for Claude in Chrome, or pastes back the results table from a Walmart cart run.
 ---
 
 # Fill the Walmart cart
@@ -77,7 +77,7 @@ Rules:
 - Buy whole packages: round up to the smallest package or combination that covers the amount, and don't overbuy past that.
 - Only pick items available for pickup. If an item is out of stock, choose the closest cheap match (a similar size or brand). If there's no reasonable match, skip it.
 - Don't place the order or enter payment details. Stop once the cart is filled and the slot is reserved.
-- When you're done, give me a table: list item → product added, size, qty, price. Then list every substitution or skip, and give the cart subtotal.
+- When you're done, give me a table: list item (worded as below) → product added, size, qty, line total. Then list every substitution or skip, and give the cart subtotal.
 
 List (amount needed, notes):
 
@@ -107,4 +107,37 @@ It passes when both lists are empty. Fix the prompt until it does.
 
 The path, the line count, the store and slot in the prompt, and each line whose amount you
 converted from a recipe measure. Tell the user to open walmart.com signed in, open Claude in
-Chrome, and paste the file's contents.
+Chrome, and paste the file's contents, then paste its results table back here so the prices can be
+saved.
+
+## 7. Save the prices
+
+When the household pastes the table back, work out one price per item bought. The next shopping
+list is estimated from these. In a new conversation, read `/stores` and the plan's shopping list
+again first, and ask which week the order was for if the household hasn't said. Match the table
+against all of the Walmart store's items, ticked or not.
+
+- **`ingredient`** is the list's `itemName`, exactly.
+- **`unit`** is the list line's unit, or `each` when it has none. Use the package added instead, such
+  as `bag (5 lb)`, when:
+  - its size differs from the one the line names;
+  - it is not sold in the line's kind of measure, such as a cup of pecans sold by the ounce; or
+  - one unit costs under 10 cents, such as flour by the ounce, since prices are stored to the cent.
+- **`price`** is the line total divided by the amount added, in that unit: a 2.25 lb pack of ground
+  beef at $11.23 is `4.99` per `lb`, even when the list asked for 2 lb.
+- **`store`** is the Walmart store's `storeName` from `/stores`.
+
+Leave out a line with no price, a skipped line, and a substitute that is a different product, such
+as turkey bacon for bacon. Another brand of the same product stays in.
+
+Show the rows, and each line left out with the reason, and ask whether to save them. Once the
+household agrees, write each row to `.provender/price.json` with your file-writing tool and send the
+file. An apostrophe in a name (`confectioners' sugar`) would end a quoted shell argument.
+
+```json
+{ "ingredient": "ground beef", "unit": "lb", "store": "<storeName>", "price": 4.99 }
+```
+
+```bash
+./scripts/prov PUT /prices @.provender/price.json
+```

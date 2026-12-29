@@ -104,6 +104,58 @@ describe("GET /v1/plans/{plan}", () => {
   });
 });
 
+describe("GET /v1/plans/{plan}/ingredients", () => {
+  it("names each line's recipe and how many planned days use it", async () => {
+    await createRecipe(
+      "loewer",
+      "salsa",
+      { title: "Salsa", baseServings: 8 },
+      [
+        {
+          name: "tomato",
+          quantity: 1.5,
+          unit: "lb",
+          category: "produce",
+          scaling: "linear",
+          group: "sauce",
+        },
+      ],
+      testDb,
+    );
+    await request("POST", `/v1/plans?planId=${WEEK}`, {});
+    await request("PUT", `/v1/plans/${WEEK}/days/${MONDAY}`, { servings: 8, side: "salsa" });
+    await request("PUT", `/v1/plans/${WEEK}/days/2026-09-01`, { servings: 8, side: "salsa" });
+
+    const response = await request("GET", `/v1/plans/${WEEK}/ingredients`);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      ingredients: [
+        {
+          name: "recipes/salsa/ingredients/salsa_tomato",
+          recipeId: "salsa",
+          dayCount: 2,
+          ingredientName: "tomato",
+          quantity: 1.5,
+          unit: "lb",
+          category: "produce",
+          notes: null,
+          scaling: "linear",
+          group: "sauce",
+        },
+      ],
+    });
+  });
+
+  it("returns NOT_FOUND for an unplanned week", async () => {
+    expect((await request("GET", `/v1/plans/${WEEK}/ingredients`)).status).toBe(404);
+  });
+
+  it("rejects an id that is not an ISO week", async () => {
+    expect((await request("GET", "/v1/plans/next-week/ingredients")).status).toBe(400);
+  });
+});
+
 describe("PATCH /v1/plans/{plan}", () => {
   it("returns NOT_FOUND for an id that is not an ISO week", async () => {
     const response = await request("PATCH", "/v1/plans/next-week?updateMask=budgetTarget", {

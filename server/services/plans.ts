@@ -3,7 +3,7 @@ import "server-only";
 import { db as defaultDb, schema, type Database, type Queryable } from "@server/db";
 import { isCalendarDate, isoWeekFor, parseIsoWeek, weekDates } from "@server/lib/iso-week";
 import { householdToday } from "@server/services/today";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 
 import { getConfig } from "./config";
 import { detachHistoryFromDay, historyId } from "./history";
@@ -193,6 +193,43 @@ export async function getPlan(householdId: string, planId: string, db: Database 
       ),
     })) satisfies PlanDayWithRecipes[],
   };
+}
+
+/** The ingredients of every recipe planned that week, each amount for one cooking of its recipe. */
+export async function listPlanIngredients(
+  householdId: string,
+  planId: string,
+  db: Database = defaultDb,
+) {
+  requireIsoWeek(planId);
+
+  const planned = db
+    .select({ recipeId: schema.planDayRecipes.recipeId, dayCount: count().as("day_count") })
+    .from(schema.planDayRecipes)
+    .where(
+      and(
+        eq(schema.planDayRecipes.householdId, householdId),
+        eq(schema.planDayRecipes.planId, planId),
+      ),
+    )
+    .groupBy(schema.planDayRecipes.recipeId)
+    .as("planned");
+
+  const [plan, rows] = await Promise.all([
+    findPlan(householdId, planId, db),
+    db
+      .select({ ingredient: schema.ingredients, dayCount: planned.dayCount })
+      .from(schema.ingredients)
+      .innerJoin(planned, eq(planned.recipeId, schema.ingredients.recipeId))
+      .where(eq(schema.ingredients.householdId, householdId))
+      .orderBy(asc(schema.ingredients.recipeId), asc(schema.ingredients.position)),
+  ]);
+
+  if (!plan) {
+    throw new PlanNotFoundError(planId);
+  }
+
+  return rows.map(({ ingredient, dayCount }) => ({ ...ingredient, dayCount }));
 }
 
 /**

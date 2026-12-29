@@ -2,6 +2,7 @@ import type { ApiEnv } from "@server/api/middleware/bearer";
 import {
   DateSchema,
   DELETED,
+  IngredientSchema,
   jsonBody,
   MealSlotSchema,
   ok,
@@ -19,6 +20,7 @@ import {
   deletePlanDay,
   getPlan,
   getPlanDay,
+  listPlanIngredients,
   setPlanDay,
   updatePlan,
   type Plan,
@@ -26,6 +28,8 @@ import {
 } from "@server/services/plans";
 import { commitWeek } from "@server/services/week-commit";
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
+
+import { toIngredientResource } from "./recipes";
 
 function toDayResource(planId: string, day: PlanDayWithRecipes) {
   return {
@@ -63,6 +67,19 @@ const ERRORS = {
   404: { description: "No such plan or day" },
 } as const;
 
+const PlanIngredientSchema = IngredientSchema.extend({
+  recipeId: z.string().openapi({ example: "chicken-fajitas" }),
+  dayCount: z
+    .number()
+    .int()
+    .openapi({
+      description:
+        "How many of the week's meals use the recipe. `quantity` is for one cooking, so a recipe " +
+        "cooked on two days takes twice as much.",
+      example: 1,
+    }),
+}).openapi("PlanIngredient");
+
 export const plansRoutes = new OpenAPIHono<ApiEnv>();
 
 plansRoutes.openapi(
@@ -77,6 +94,36 @@ plansRoutes.openapi(
     const { plan, days } = await getPlan(c.get("householdId"), c.req.valid("param").plan);
 
     return c.json(toPlanResource(plan, days), 200);
+  },
+);
+
+plansRoutes.openapi(
+  createRoute({
+    method: "get",
+    path: "/plans/{plan}/ingredients",
+    summary: "List every ingredient the week's recipes call for",
+    description:
+      "One entry per ingredient of each main, side and extra, not merged across recipes. A " +
+      "planned recipe with no ingredients stored has no entry.",
+    request: { params: PlanParam },
+    responses: {
+      200: ok("The ingredients", z.object({ ingredients: z.array(PlanIngredientSchema) })),
+      ...ERRORS,
+    },
+  }),
+  async (c) => {
+    const lines = await listPlanIngredients(c.get("householdId"), c.req.valid("param").plan);
+
+    return c.json(
+      {
+        ingredients: lines.map((line) => ({
+          ...toIngredientResource(line),
+          recipeId: line.recipeId,
+          dayCount: line.dayCount,
+        })),
+      },
+      200,
+    );
   },
 );
 
