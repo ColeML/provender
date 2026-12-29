@@ -24,8 +24,8 @@ afterEach(async () => {
 });
 
 describe("the known settings", () => {
-  it("are fourteen rows plus the Kroger store name, which has none", () => {
-    expect(SETTINGS.filter((setting) => !setting.hidden)).toHaveLength(14);
+  it("are fifteen rows plus the Kroger store name, which has none", () => {
+    expect(SETTINGS.filter((setting) => !setting.hidden)).toHaveLength(15);
     expect(SETTINGS.find((setting) => setting.key === "kroger_location_name")).toMatchObject({
       hidden: true,
     });
@@ -36,6 +36,7 @@ describe("setConfigValue", () => {
   it.each([
     ["people", "4"],
     ["default_meals", "7"],
+    ["new_mains_per_week", "7"],
     ["default_budget", "120"],
     ["default_budget", "89.50"],
     ["no_repeat_days", "365"],
@@ -56,6 +57,8 @@ describe("setConfigValue", () => {
     ["people", "2.5"],
     ["people", "four"],
     ["default_meals", "8"],
+    ["new_mains_per_week", "0"],
+    ["new_mains_per_week", "8"],
     ["default_budget", "$120"],
     ["default_budget", "0"],
     ["default_budget", "12.345"],

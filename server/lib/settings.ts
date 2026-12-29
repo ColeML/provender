@@ -29,7 +29,7 @@ export interface Setting {
   hint?: string;
   placeholder?: string;
   max?: number;
-  /** What the app uses when the key is unset, as the row shows it. */
+  /** What the app or the planning skill uses when the key is unset, as the row shows it. */
   fallback?: string;
   /** Written alongside another setting, so it has no row of its own. */
   hidden?: true;
@@ -70,9 +70,18 @@ export const SETTINGS: readonly Setting[] = [
     label: "Notes for the planner",
     section: "food",
     kind: "longText",
-    placeholder: "Quick weeknights. One new main a week.",
+    placeholder: "Quick weeknights. Leftovers for lunch.",
   },
   { key: "default_meals", label: "Dinners per week", section: "planning", kind: "count", max: 7 },
+  {
+    key: "new_mains_per_week",
+    label: "New mains per week",
+    section: "planning",
+    kind: "count",
+    max: 7,
+    // The plan-week skill sets this default in its novelty quota rule. Change both together.
+    fallback: "A third of the mains, rounded up (default)",
+  },
   { key: "default_budget", label: "Weekly budget", section: "planning", kind: "money" },
   {
     key: "no_repeat_days",
