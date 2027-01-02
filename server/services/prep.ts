@@ -3,7 +3,7 @@ import "server-only";
 import { db as defaultDb, schema, type Queryable } from "@server/db";
 import { MEAL_ORDER } from "@server/db/schema/plans";
 import { dishRecipe, type MealSlot } from "@server/services/plans";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 
 /** One dish on a date that needs something started the night before. */
 export interface DishPrep {
@@ -15,23 +15,24 @@ export interface DishPrep {
 }
 
 /**
- * What has to be started ahead for the dishes planned on `date`: every slot, and every main, side
- * and extra in it.
+ * What has to be started ahead for the dishes planned on each of `dates`: every slot, and every
+ * main, side and extra in it.
  *
- * Only dishes with prep are listed, so an empty list means there is nothing to do tonight, whether
- * the date is unplanned or nothing on it needs prep. Ordered as the day reads: by `MEAL_ORDER`,
- * then main, side and extras in their order.
+ * Only dishes with prep are listed, and a date with none is left out, whether it is unplanned or
+ * nothing on it needs prep. Each date is ordered as the day reads: by `MEAL_ORDER`, then main, side
+ * and extras in their order.
  *
  * Read by date alone, not through the week's plan, so a date in a week nobody planned is simply
- * empty. The home page's Tonight card and the evening push both read it.
+ * missing.
  */
-export async function getPrepFor(
+export async function getPrepByDate(
   householdId: string,
-  date: string,
+  dates: string[],
   db: Queryable = defaultDb,
-): Promise<DishPrep[]> {
+): Promise<Record<string, DishPrep[]>> {
   const rows = await db
     .select({
+      date: schema.planDayRecipes.date,
       slot: schema.planDayRecipes.mealSlot,
       recipeId: schema.recipes.id,
       title: schema.recipes.title,
@@ -40,13 +41,31 @@ export async function getPrepFor(
     .from(schema.planDayRecipes)
     .innerJoin(schema.recipes, dishRecipe)
     .where(
-      and(eq(schema.planDayRecipes.householdId, householdId), eq(schema.planDayRecipes.date, date)),
+      and(
+        eq(schema.planDayRecipes.householdId, householdId),
+        inArray(schema.planDayRecipes.date, dates),
+      ),
     )
     // Postgres orders an enum by when each value was created. That is main, side, extra for `role`,
     // but not the order meals are eaten for `meal_slot`, so slots are sorted below.
     .orderBy(asc(schema.planDayRecipes.role), asc(schema.planDayRecipes.position));
 
-  return rows
+  const prep: Record<string, DishPrep[]> = {};
+
+  for (const { date, ...dish } of rows
     .filter((row) => row.tasks.length > 0)
-    .sort((a, b) => MEAL_ORDER.indexOf(a.slot) - MEAL_ORDER.indexOf(b.slot));
+    .sort((a, b) => MEAL_ORDER.indexOf(a.slot) - MEAL_ORDER.indexOf(b.slot))) {
+    (prep[date] ??= []).push(dish);
+  }
+
+  return prep;
+}
+
+/** `getPrepByDate` for one date: empty when there is nothing to do the night before. */
+export async function getPrepFor(
+  householdId: string,
+  date: string,
+  db: Queryable = defaultDb,
+): Promise<DishPrep[]> {
+  return (await getPrepByDate(householdId, [date], db))[date] ?? [];
 }

@@ -22,6 +22,7 @@ A `/plan` row leads with the date and the main dish, with sides and extras as ch
 separated by space, not rules, and today is the one block filled with `primary`. The home page (`/`)
 uses the same rows to show the week at a glance: its dishes link to their recipes, it lists breakfast
 and lunch too, and it has no edit controls.
+A Day | Week switch beside its title narrows it to one day's row, with arrows to the week's other days.
 
 The day page (`/plan/[date]`), the recipe library and `/notes` use the same row spacing and title
 weight. The day page and the library put each dish's facts on a muted sans line, with its photo on the

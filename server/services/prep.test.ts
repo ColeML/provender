@@ -3,7 +3,7 @@ import { createTestDb } from "@server/db/testing";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { createPlan, setPlanDay } from "./plans";
-import { getPrepFor } from "./prep";
+import { getPrepByDate, getPrepFor } from "./prep";
 import { createRecipe } from "./recipes";
 
 const H = "loewer";
@@ -111,5 +111,19 @@ describe("getPrepFor", () => {
     );
 
     await expect(getPrepFor(H, WEDNESDAY, db)).resolves.toEqual([]);
+  });
+});
+
+describe("getPrepByDate", () => {
+  it("keeps each date's prep apart, and leaves out a date with none", async () => {
+    await setPlanDay(H, WEEK, TUESDAY, "dinner", { servings: 8, main: "fajitas" }, db);
+    await setPlanDay(H, WEEK, WEDNESDAY, "breakfast", { servings: 4, main: "oats" }, db);
+    await setPlanDay(H, WEEK, "2026-11-26", "dinner", { servings: 8, main: "rice" }, db);
+
+    const prep = await getPrepByDate(H, [TUESDAY, WEDNESDAY, "2026-11-26"], db);
+
+    expect(Object.keys(prep).sort()).toEqual([TUESDAY, WEDNESDAY]);
+    expect(prep[TUESDAY].map((dish) => dish.recipeId)).toEqual(["fajitas"]);
+    expect(prep[WEDNESDAY].map((dish) => dish.recipeId)).toEqual(["oats"]);
   });
 });
