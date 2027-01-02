@@ -12,10 +12,8 @@ const W37 = weekDates({ year: 2026, week: 37 });
 const overview = vi.fn<() => Promise<WeekOverview>>();
 const prepByDate =
   vi.fn<(householdId: string, dates: string[]) => Promise<Record<string, DishPrep[]>>>();
-const today = vi.fn<() => Promise<string>>();
 
 vi.mock("@server/services/overview", () => ({ weekOverview: () => overview() }));
-vi.mock("@server/services/today", () => ({ householdToday: () => today() }));
 vi.mock("@server/services/prep", () => ({
   getPrepByDate: (householdId: string, dates: string[]) => prepByDate(householdId, dates),
 }));
@@ -47,10 +45,9 @@ const day = (o: Partial<Day> & { date: string }): Day => ({
 });
 
 /** The current week, 2026-W37, with nothing planned on it, except where `week` says otherwise. */
-async function renderHome(week: Partial<WeekOverview> = {}) {
+async function renderHome(week: Partial<WeekOverview> = {}, beforeOpening = () => {}) {
   overview.mockResolvedValue({
     planId: "2026-W37",
-    isCurrentWeek: true,
     timeZone: "America/Chicago",
     dates: W37,
     days: [],
@@ -59,7 +56,10 @@ async function renderHome(week: Partial<WeekOverview> = {}) {
     ...week,
   });
 
-  render(await Home());
+  const page = await Home();
+
+  beforeOpening();
+  render(page);
 }
 
 function dayRow(linkName: string) {
@@ -76,7 +76,6 @@ beforeEach(() => {
   overview.mockReset();
   prepByDate.mockReset();
   prepByDate.mockResolvedValue({});
-  today.mockResolvedValue("2026-09-07");
   document.cookie = "home-view=; max-age=0; path=/";
 });
 
@@ -165,7 +164,10 @@ describe("the home screen", () => {
 
     const monday = dayRow("Monday, Sep 7");
 
-    expect(within(monday).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Day",
+      "Week",
+    ]);
     expect(within(monday).getByText(/60 min/)).toBeInTheDocument();
     expect(monday.querySelector("img")).toHaveAttribute("src", "https://example.com/ziti.jpg");
     expect(within(monday).getByRole("link", { name: "Garlic Bread" })).toHaveAttribute(
@@ -193,7 +195,7 @@ describe("the home screen", () => {
   });
 
   it("says which week it is when the current one is not planned", async () => {
-    await renderHome({ planId: "2026-W36", isCurrentWeek: false });
+    await renderHome({ planId: "2026-W36", dates: weekDates({ year: 2026, week: 36 }) });
 
     expect(screen.getByText(/the most recent week planned/)).toBeInTheDocument();
   });
@@ -322,7 +324,7 @@ describe("the home screen", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-16T12:00:00Z"));
 
-    await renderHome({ isCurrentWeek: false });
+    await renderHome();
 
     expect(document.querySelector('[aria-current="date"]')).toBeNull();
     expect(screen.getByRole("link", { name: "Sunday, Sep 13" }).closest("li")).toHaveClass(
@@ -393,11 +395,10 @@ const prep = (recipeId: string, title: string): DishPrep[] => [
   { slot: "dinner", recipeId, title, tasks: [`Start the ${title}.`] },
 ];
 
-/** Puts both the server and the browser at noon in Chicago on `date`. */
+/** Noon in Chicago on `date`, for the server and the browser. */
 function setToday(date: string) {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(`${date}T17:00:00Z`));
-  today.mockResolvedValue(date);
 }
 
 describe("the Tonight card", () => {
@@ -413,7 +414,7 @@ describe("the Tonight card", () => {
 
   it("also reads tonight's when today is outside the week shown", async () => {
     setToday("2026-09-16");
-    await renderHome({ isCurrentWeek: false });
+    await renderHome();
 
     expect(prepByDate.mock.calls[0][1]).toContain("2026-09-17");
   });
@@ -438,19 +439,31 @@ describe("the Tonight card", () => {
     expect(screen.queryByRole("region", TONIGHT)).not.toBeInTheDocument();
   });
 
-  // The saved copy still holds the server's Monday; the browser knows it is Tuesday.
-  it("moves to the next night in a copy opened a day later", async () => {
-    prepByDate.mockResolvedValue({
+  it.each([
+    { saved: "2026-09-07", opened: "2026-09-08", title: "Beans" },
+    // Sunday's copy, opened on a Monday outside the week it holds.
+    { saved: "2026-09-13", opened: "2026-09-14", title: "Oats" },
+  ])("moves to the next night in a copy saved $saved and opened $opened", async (copy) => {
+    const byDate: Record<string, DishPrep[]> = {
       "2026-09-08": prep("fajitas", "Fajitas"),
       "2026-09-09": prep("beans", "Beans"),
-    });
-    vi.setSystemTime(new Date("2026-09-08T17:00:00Z"));
-    await renderHome();
+      "2026-09-14": prep("ziti", "Ziti"),
+      "2026-09-15": prep("oats", "Oats"),
+    };
+
+    prepByDate.mockImplementation(async (_, dates) =>
+      Object.fromEntries(Object.entries(byDate).filter(([date]) => dates.includes(date))),
+    );
+    setToday(copy.saved);
+    await renderHome({}, () => setToday(copy.opened));
 
     const card = screen.getByRole("region", TONIGHT);
 
-    expect(within(card).getByRole("link", { name: "Beans" })).toBeInTheDocument();
-    expect(within(card).queryByRole("link", { name: "Fajitas" })).not.toBeInTheDocument();
+    expect(
+      within(card)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual([copy.title]);
   });
 
   // A Sunday before a Monday in a week planned on its own: the week shown is unplanned, but
@@ -519,7 +532,6 @@ describe("the day view", () => {
     document.cookie = "home-view=day; path=/";
     overview.mockResolvedValue({
       planId: "2026-W37",
-      isCurrentWeek: true,
       timeZone: "America/Chicago",
       dates: W37,
       recipeIds: [],
@@ -549,13 +561,26 @@ describe("the day view", () => {
     ).toBeInTheDocument();
   });
 
-  it("stops at the ends of the week, and still shows Sunday's prep", async () => {
+  it("steps back to Monday and no further", async () => {
+    setToday("2026-09-08");
+    const user = await openDay();
+
+    await user.click(screen.getByRole("button", { name: "Previous day" }));
+    await user.click(screen.getByRole("button", { name: "Previous day" }));
+
+    expect(screen.getByRole("heading", { level: 1, name: "Monday" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Previous day" })).toHaveFocus();
+  });
+
+  it("stops at Sunday, and still shows Sunday's prep", async () => {
     setToday("2026-09-13");
     prepByDate.mockResolvedValue({ "2026-09-14": prep("beans", "Beans") });
     await openDay();
 
-    expect(screen.getByRole("button", { name: "Next day" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Previous day" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Next day" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     expect(screen.getByRole("link", { name: "Beans" })).toBeInTheDocument();
   });
 
@@ -581,7 +606,7 @@ describe("the day view", () => {
   it("says so when today is outside the week shown, and keeps tonight's prep", async () => {
     setToday("2026-09-16");
     prepByDate.mockResolvedValue({ "2026-09-17": prep("beans", "Beans") });
-    await openDay({ ...WEEK, isCurrentWeek: false });
+    await openDay();
 
     expect(screen.getByText(/Today isn’t in the planned week \(Sep 7–13\)/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Plan this week" })).toHaveAttribute(
@@ -592,14 +617,32 @@ describe("the day view", () => {
     expect(screen.queryByRole("button", { name: "Next day" })).not.toBeInTheDocument();
   });
 
-  it("moves to the new day when the app is reopened the next morning", async () => {
-    await openDay();
+  it("moves to the new day when reopened the next morning, even after stepping away and back", async () => {
+    const user = await openDay();
 
+    await user.click(screen.getByRole("button", { name: "Next day" }));
+    await user.click(screen.getByRole("button", { name: "Previous day" }));
     vi.setSystemTime(new Date("2026-09-10T12:00:00Z"));
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
 
     expect(screen.getByRole("heading", { level: 1, name: "Thursday" })).toBeInTheDocument();
+  });
+
+  it("renews the remembered choice on every visit, before the browser drops it", async () => {
+    document.cookie = "home-view=day; path=/";
+    const write = vi.spyOn(document, "cookie", "set");
+
+    await renderHome(WEEK);
+
+    expect(write).toHaveBeenCalledWith(expect.stringMatching(/^home-view=day;.*max-age=31536000/));
+    write.mockRestore();
+  });
+
+  it("does not call last week this week in a copy opened after it ended", async () => {
+    await renderHome(WEEK, () => setToday("2026-09-16"));
+
+    expect(screen.getByText(/the most recent week planned/)).toBeInTheDocument();
   });
 });

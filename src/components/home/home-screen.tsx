@@ -86,6 +86,7 @@ function DayStepper({
     { label: "Next day", arrow: "→", to: addDays(date, 1) },
   ];
 
+  // `aria-disabled` rather than `disabled`, which would drop keyboard focus at either end.
   return (
     <div className="flex">
       {steps.map(({ label, arrow, to }) => (
@@ -93,9 +94,9 @@ function DayStepper({
           key={label}
           type="button"
           aria-label={label}
-          disabled={!dates.includes(to)}
-          onClick={() => onChange(to)}
-          className={cn(CONTROL, "disabled:opacity-40")}
+          aria-disabled={!dates.includes(to)}
+          onClick={() => dates.includes(to) && onChange(to)}
+          className={cn(CONTROL, "aria-disabled:opacity-40")}
         >
           <span aria-hidden>{arrow}</span>
         </button>
@@ -129,7 +130,7 @@ interface Props {
 
 /** The week at a glance, or one day of it. Both read the same data, so switching works offline. */
 export function HomeScreen({ overview, prep, serverToday, serverView }: Props) {
-  const { planId, isCurrentWeek, timeZone, dates, days, outstandingItems } = overview;
+  const { planId, timeZone, dates, days, outstandingItems } = overview;
   const today = useToday(timeZone, serverToday);
   const [view, setView] = useHomeView(serverView);
   /** The day stepped to, or null to follow today. */
@@ -189,12 +190,18 @@ export function HomeScreen({ overview, prep, serverToday, serverView }: Props) {
           ) : (
             <>
               {formatDay(dates[0])} – {formatDay(dates[6])}
-              {isCurrentWeek ? null : " — the most recent week planned"}
+              {dates.includes(today) ? null : " — the most recent week planned"}
             </>
           )}
           <ItemsToBuy count={outstandingItems} />
         </p>
-        {isDay && inWeek ? <DayStepper dates={dates} date={shown} onChange={setPicked} /> : null}
+        {isDay && inWeek ? (
+          <DayStepper
+            dates={dates}
+            date={shown}
+            onChange={(date) => setPicked(date === today ? null : date)}
+          />
+        ) : null}
       </div>
 
       {nightBefore}

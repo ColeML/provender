@@ -18,12 +18,8 @@ export interface DishPrep {
  * What has to be started ahead for the dishes planned on each of `dates`: every slot, and every
  * main, side and extra in it.
  *
- * Only dishes with prep are listed, and a date with none is left out, whether it is unplanned or
- * nothing on it needs prep. Each date is ordered as the day reads: by `MEAL_ORDER`, then main, side
- * and extras in their order.
- *
- * Read by date alone, not through the week's plan, so a date in a week nobody planned is simply
- * missing.
+ * A date with no prep is left out, whether or not it is planned. Each date is ordered as the day
+ * reads: by `MEAL_ORDER`, then main, side and extras in their order.
  */
 export async function getPrepByDate(
   householdId: string,

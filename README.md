@@ -39,7 +39,7 @@ Next.js (App Router) on Vercel, with a Neon Postgres database. Its pages:
 
 | Page              | What it is                                           |
 | ----------------- | ---------------------------------------------------- |
-| `/`               | This week at a glance                                |
+| `/`               | This week at a glance, or one day of it              |
 | `/plan`           | The week's dinners, one row per date                 |
 | `/plan/[date]`    | One day: breakfast, lunch, dinner, sides and extras  |
 | `/recipes`        | The recipe library                                   |

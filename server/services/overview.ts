@@ -2,7 +2,7 @@ import { type Database, db as defaultDb } from "@server/db";
 import * as schema from "@server/db/schema";
 import { MEAL_ORDER } from "@server/db/schema/plans";
 import { dateIn } from "@server/lib/dates";
-import { isoWeekFor, weekDates } from "@server/lib/iso-week";
+import { weekDates } from "@server/lib/iso-week";
 import {
   currentOrLatestPlan,
   dishRecipe,
@@ -26,8 +26,6 @@ export interface OverviewDay {
 
 export interface WeekOverview {
   planId: string | null;
-  /** False when the plan shown is an earlier week, so the screen can say which week it is. */
-  isCurrentWeek: boolean;
   /** The household's IANA zone, so the screen can tell which date is today wherever it runs. */
   timeZone: string;
   /** The plan week's seven dates, Monday first, so the screen can show the days nothing is planned. */
@@ -56,7 +54,6 @@ export async function weekOverview(
   if (!plan) {
     return {
       planId: null,
-      isCurrentWeek: false,
       timeZone,
       dates: [],
       days: [],
@@ -111,7 +108,6 @@ export async function weekOverview(
 
   return {
     planId: plan.id,
-    isCurrentWeek: plan.id === isoWeekFor(today),
     timeZone,
     dates: weekDates(requireIsoWeek(plan.id)),
     days: days

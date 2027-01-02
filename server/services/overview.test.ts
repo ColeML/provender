@@ -11,7 +11,7 @@ import { weekOverview } from "./overview";
 
 const H = "loewer";
 
-// `isCurrentWeek` reads the clock when the service is called, so deriving the expected week from a
+// `weekOverview` reads the clock when the service is called, so deriving the expected week from a
 // second reading can straddle a UTC midnight. Only `Date` is faked, leaving awaits on real timers.
 const NOW = new Date("2026-09-16T12:00:00.000Z");
 const THIS_WEEK = isoWeekFor(NOW.toISOString().slice(0, 10));
@@ -36,7 +36,6 @@ describe("weekOverview", () => {
   it("reports no plan rather than failing when nothing is planned", async () => {
     expect(await weekOverview(H, db)).toEqual({
       planId: null,
-      isCurrentWeek: false,
       timeZone: "America/Chicago",
       dates: [],
       days: [],
@@ -88,7 +87,6 @@ describe("weekOverview", () => {
     const overview = await weekOverview(H, db);
 
     expect(overview.planId).toBe(THIS_WEEK);
-    expect(overview.isCurrentWeek).toBe(true);
     expect(overview.days).toEqual([
       {
         date: MONDAY_OF_THIS_WEEK,
@@ -209,13 +207,12 @@ describe("weekOverview", () => {
     ]);
   });
 
-  it("falls back to the most recent week, and says it is not the current one", async () => {
+  it("falls back to the most recent week", async () => {
     await createPlan(H, "2020-W01", 100, db);
 
     const overview = await weekOverview(H, db);
 
     expect(overview.planId).toBe("2020-W01");
-    expect(overview.isCurrentWeek).toBe(false);
   });
 
   it("keeps one household's week out of another's", async () => {
@@ -240,13 +237,12 @@ describe("weekOverview", () => {
       await createPlan(H, "2026-W48", 120, db);
       await createPlan(H, "2026-W49", 120, db);
 
-      expect(await weekOverview(H, db)).toMatchObject({ planId: "2026-W48", isCurrentWeek: true });
+      expect(await weekOverview(H, db)).toMatchObject({ planId: "2026-W48" });
 
       await setConfigValue(H, "timezone", "UTC", db);
 
       expect(await weekOverview(H, db)).toMatchObject({
         planId: "2026-W49",
-        isCurrentWeek: true,
         timeZone: "UTC",
       });
     });

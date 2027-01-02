@@ -53,7 +53,6 @@ function Meal({ meal }: { meal: OverviewDay }) {
 }
 
 interface Props {
-  /** The dates to draw a row for. */
   dates: string[];
   days: OverviewDay[];
   today: string;

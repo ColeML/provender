@@ -1,8 +1,7 @@
 import { householdForSession } from "@server/auth/household";
-import { addDays } from "@server/lib/dates";
+import { addDays, dateIn } from "@server/lib/dates";
 import { weekOverview } from "@server/services/overview";
 import { getPrepByDate } from "@server/services/prep";
-import { householdToday } from "@server/services/today";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -23,16 +22,13 @@ export default async function Home() {
   }
 
   const householdId = householdForSession(session);
-  const [overview, today, cookieStore] = await Promise.all([
-    weekOverview(householdId),
-    householdToday(householdId),
-    cookies(),
-  ]);
-  const { planId, dates, recipeIds } = overview;
+  const [overview, cookieStore] = await Promise.all([weekOverview(householdId), cookies()]);
+  const { planId, timeZone, dates, recipeIds } = overview;
+  const today = dateIn(timeZone, new Date());
   // By date rather than from the week shown: Sunday's prep is for a Monday in the next week, and
-  // today can be outside the week shown.
+  // today can be outside the week shown. Tomorrow night's is for a copy opened offline a day later.
   const prep = await getPrepByDate(householdId, [
-    ...new Set([...dates, today].map((date) => addDays(date, 1))),
+    ...new Set([...dates, today, addDays(today, 1)].map((date) => addDays(date, 1))),
   ]);
   const prepRecipeIds = Object.values(prep).flatMap((dishes) =>
     dishes.map((dish) => dish.recipeId),

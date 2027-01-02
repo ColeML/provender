@@ -25,7 +25,8 @@ With no week planned, the page keeps its message, "Plan one" link and prep card,
 - **Today** comes from the browser's clock in the household's time zone, and is read again when the
   app returns to the foreground. The server's date is used only for the first paint.
 - **Stepping:** Day opens on today. Arrows move within the week shown, Monday to Sunday.
-- **Prep:** the page loads prep for the night of every day in the week, plus tonight. Sunday's card
+- **Prep:** the page loads prep for the night of every day in the week, plus tonight and
+  tomorrow night. Sunday's card
   reads the next Monday, whichever week that is in. An offline copy opened a day later therefore
   shows the right night's card in both views.
 - **Today outside the week shown:** Day says "Today isn't in the planned week" with that week's
