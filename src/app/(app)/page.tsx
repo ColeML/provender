@@ -6,7 +6,6 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { HomeScreen } from "@/components/home/home-screen";
-import { HOME_VIEW_COOKIE, parseHomeView } from "@/components/home/home-view";
 import { SaveWeekOffline } from "@/components/offline/service-worker";
 import { Verse } from "@/components/ui/verse";
 
@@ -40,7 +39,7 @@ export default async function Home() {
         overview={overview}
         prep={prep}
         serverToday={today}
-        serverView={parseHomeView(cookieStore.get(HOME_VIEW_COOKIE)?.value)}
+        serverView={cookieStore.get("home-view")?.value === "day" ? "day" : "week"}
       />
 
       {planId === null ? null : (

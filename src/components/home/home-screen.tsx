@@ -11,9 +11,8 @@ import { weekday } from "@/components/plan/meals";
 import { cn } from "@/lib/utils";
 import { weekRange } from "@/lib/week-range";
 
-import type { HomeView } from "./home-view";
 import { TonightCard } from "./tonight-card";
-import { useHomeView } from "./use-home-view";
+import { type HomeView, useHomeView } from "./use-home-view";
 import { WeekDays } from "./week-days";
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -105,21 +104,6 @@ function DayStepper({
   );
 }
 
-function ItemsToBuy({ count }: { count: number }) {
-  if (count === 0) {
-    return " · nothing left to buy";
-  }
-
-  return (
-    <>
-      {" · "}
-      <Link href="/shop" className="text-foreground underline">
-        {count === 1 ? "1 item to buy" : `${count} items to buy`}
-      </Link>
-    </>
-  );
-}
-
 interface Props {
   overview: WeekOverview;
   /** Prep by the date it is for, so the night before `2026-09-08` reads that key. */
@@ -136,8 +120,8 @@ export function HomeScreen({ overview, prep, serverToday, serverView }: Props) {
   /** The day stepped to, or null to follow today. */
   const [picked, setPicked] = useState<string | null>(null);
 
-  const isDay = planId !== null && view === "day";
-  const shown = isDay && picked !== null ? picked : today;
+  const isDay = view === "day";
+  const shown = picked ?? today;
   const nextDay = addDays(shown, 1);
   const nightBefore = prep[nextDay] ? (
     <TonightCard
@@ -193,7 +177,16 @@ export function HomeScreen({ overview, prep, serverToday, serverView }: Props) {
               {dates.includes(today) ? null : " — the most recent week planned"}
             </>
           )}
-          <ItemsToBuy count={outstandingItems} />
+          {outstandingItems > 0 ? (
+            <>
+              {" · "}
+              <Link href="/shop" className="text-foreground underline">
+                {outstandingItems === 1 ? "1 item to buy" : `${outstandingItems} items to buy`}
+              </Link>
+            </>
+          ) : (
+            " · nothing left to buy"
+          )}
         </p>
         {isDay && inWeek ? (
           <DayStepper

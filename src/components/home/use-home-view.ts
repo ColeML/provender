@@ -1,29 +1,23 @@
 import { useEffect, useSyncExternalStore } from "react";
 
-import { HOME_VIEW_COOKIE, type HomeView, parseHomeView } from "./home-view";
+export type HomeView = "day" | "week";
 
 const ONE_YEAR_SECONDS = 60 * 60 * 24 * 365;
-
-const listeners = new Set<() => void>();
+const CHANGED = "home-view-changed";
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
+  window.addEventListener(CHANGED, listener);
 
-  return () => {
-    listeners.delete(listener);
-  };
+  return () => window.removeEventListener(CHANGED, listener);
 }
 
-function read() {
-  const entry = document.cookie
-    .split("; ")
-    .find((cookie) => cookie.startsWith(`${HOME_VIEW_COOKIE}=`));
-
-  return parseHomeView(entry?.slice(HOME_VIEW_COOKIE.length + 1));
+function read(): HomeView {
+  return /(?:^|; )home-view=day/.test(document.cookie) ? "day" : "week";
 }
 
 function write(view: HomeView) {
-  document.cookie = `${HOME_VIEW_COOKIE}=${view}; path=/; max-age=${ONE_YEAR_SECONDS}; samesite=lax`;
+  document.cookie = `home-view=${view}; path=/; max-age=${ONE_YEAR_SECONDS}; samesite=lax`;
+  window.dispatchEvent(new Event(CHANGED));
 }
 
 /**
@@ -36,13 +30,5 @@ export function useHomeView(serverView: HomeView) {
   // Safari drops a cookie written by a script after seven days, so each visit starts that again.
   useEffect(() => write(read()), []);
 
-  function setView(next: HomeView) {
-    write(next);
-
-    for (const listener of listeners) {
-      listener();
-    }
-  }
-
-  return [view, setView] as const;
+  return [view, write] as const;
 }
