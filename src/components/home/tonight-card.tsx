@@ -4,20 +4,22 @@ import Link from "next/link";
 import { SLOT_LABELS } from "@/components/plan/meals";
 
 interface Props {
-  /** Tomorrow's dishes that need prep, in the order the day reads. Never empty: no prep, no card. */
+  /** Which night this is and the day it is for, such as "Tonight, for tomorrow". */
+  heading: string;
+  /** The next day's dishes that need prep, in the order the day reads. Never empty: no prep, no card. */
   prep: DishPrep[];
 }
 
 /**
- * What to start tonight for tomorrow's meals, so a marinade is remembered without a notification.
+ * What to start the night before a day's meals, so a marinade is remembered without a notification.
  *
  * Names the slot only when it isn't dinner, since dinner is what is almost always planned.
  */
-export function TonightCard({ prep }: Props) {
+export function TonightCard({ heading, prep }: Props) {
   return (
     <section aria-labelledby="tonight" className="mt-6">
       <h2 id="tonight" className="text-muted-foreground text-xs">
-        Tonight, for tomorrow
+        {heading}
       </h2>
 
       <ul className="mt-2 space-y-3">

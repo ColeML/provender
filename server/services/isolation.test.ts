@@ -822,7 +822,6 @@ describe("week overview", () => {
   it("does not fall back to another household's plan", async () => {
     await expect(weekOverview(B, db)).resolves.toEqual({
       planId: null,
-      isCurrentWeek: false,
       timeZone: "America/Chicago",
       dates: [],
       days: [],
@@ -839,7 +838,6 @@ describe("week overview", () => {
 
     await expect(weekOverview(B, db)).resolves.toEqual({
       planId: WEEK,
-      isCurrentWeek: false,
       timeZone: "America/Chicago",
       dates: [
         "2026-08-31",

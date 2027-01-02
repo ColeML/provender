@@ -8,6 +8,7 @@ describe("TonightCard", () => {
   it("links each dish to its recipe and lists its tasks", () => {
     render(
       <TonightCard
+        heading="Tonight, for tomorrow"
         prep={[
           {
             slot: "dinner",
@@ -32,6 +33,7 @@ describe("TonightCard", () => {
   it("names the slot for breakfast and lunch, but not for dinner", () => {
     render(
       <TonightCard
+        heading="Tonight, for tomorrow"
         prep={[
           { slot: "breakfast", recipeId: "oats", title: "Overnight Oats", tasks: ["Soak oats."] },
           { slot: "dinner", recipeId: "fajitas", title: "Fajitas", tasks: ["Marinate."] },

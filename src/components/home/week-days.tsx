@@ -1,29 +1,10 @@
-"use client";
-
-import { dateIn } from "@server/lib/dates";
 import type { OverviewDay } from "@server/services/overview";
 import Link from "next/link";
-import { useSyncExternalStore } from "react";
 
 import { DayLink } from "@/components/plan/day-link";
 import { RecipeThumbnail } from "@/components/recipes/recipe-photo";
 import { CHIP } from "@/components/ui/chip";
 import { cn } from "@/lib/utils";
-
-const subscribe = () => () => {};
-
-/**
- * Today in the household's zone, read from the browser's clock. The browser rather than the
- * server, so a copy of the page saved for offline use still marks the right day tomorrow. `null`
- * on the server, so the first client render matches its HTML.
- */
-function useToday(timeZone: string) {
-  return useSyncExternalStore(
-    subscribe,
-    () => dateIn(timeZone, new Date()),
-    () => null,
-  );
-}
 
 function Meal({ meal }: { meal: OverviewDay }) {
   const facts = [
@@ -74,18 +55,15 @@ function Meal({ meal }: { meal: OverviewDay }) {
 interface Props {
   dates: string[];
   days: OverviewDay[];
-  /** The household's IANA zone, which decides the date marked as today. */
-  timeZone: string;
+  today: string;
 }
 
-export function WeekDays({ dates, days, timeZone }: Props) {
-  const today = useToday(timeZone);
-
+export function WeekDays({ dates, days, today }: Props) {
   return (
     <ul aria-label="Meals" className="mt-6 space-y-6">
       {dates.map((date) => {
         const isToday = date === today;
-        const isPast = today !== null && date < today;
+        const isPast = date < today;
         const meals = days.filter((day) => day.date === date);
 
         return (

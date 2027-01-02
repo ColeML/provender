@@ -1,23 +1,17 @@
 import { householdForSession } from "@server/auth/household";
-import { utc } from "@server/lib/dates";
+import { addDays, dateIn } from "@server/lib/dates";
 import { weekOverview } from "@server/services/overview";
-import { getPrepFor } from "@server/services/prep";
-import { householdTomorrow } from "@server/services/today";
-import Link from "next/link";
+import { getPrepByDate } from "@server/services/prep";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { TonightCard } from "@/components/home/tonight-card";
-import { WeekDays } from "@/components/home/week-days";
+import { HomeScreen } from "@/components/home/home-screen";
 import { SaveWeekOffline } from "@/components/offline/service-worker";
 import { Verse } from "@/components/ui/verse";
 
 import { auth } from "../../../auth";
 
 export const dynamic = "force-dynamic";
-
-const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-
-const formatDay = (date: string) => DAY.format(utc(date));
 
 export default async function Home() {
   const session = await auth();
@@ -27,62 +21,35 @@ export default async function Home() {
   }
 
   const householdId = householdForSession(session);
-  const [overview, prep] = await Promise.all([
-    weekOverview(householdId),
-    // Tomorrow can fall in a week with no plan of its own, such as a Sunday before an unplanned
-    // Monday, so the card is read by date rather than from the week shown.
-    householdTomorrow(householdId).then((tomorrow) => getPrepFor(householdId, tomorrow)),
+  const [overview, cookieStore] = await Promise.all([weekOverview(householdId), cookies()]);
+  const { planId, timeZone, dates, recipeIds } = overview;
+  const today = dateIn(timeZone, new Date());
+  // By date rather than from the week shown: Sunday's prep is for a Monday in the next week, and
+  // today can be outside the week shown. Tomorrow night's is for a copy opened offline a day later.
+  const prep = await getPrepByDate(householdId, [
+    ...new Set([...dates, today, addDays(today, 1)].map((date) => addDays(date, 1))),
   ]);
-  const { planId, isCurrentWeek, timeZone, dates, days, recipeIds, outstandingItems } = overview;
-  const tonight = prep.length === 0 ? null : <TonightCard prep={prep} />;
+  const prepRecipeIds = Object.values(prep).flatMap((dishes) =>
+    dishes.map((dish) => dish.recipeId),
+  );
 
   return (
     <main className="mx-auto max-w-2xl p-4 pb-16">
-      <h1 className="font-display text-2xl font-semibold">This week</h1>
+      <HomeScreen
+        overview={overview}
+        prep={prep}
+        serverToday={today}
+        serverView={cookieStore.get("home-view")?.value === "day" ? "day" : "week"}
+      />
 
-      {planId === null ? (
-        <>
-          <p className="text-muted-foreground mt-2 text-sm">
-            No week is planned yet.{" "}
-            <Link href="/plan" className="text-foreground underline">
-              Plan one
-            </Link>
-            .
-          </p>
-
-          {tonight}
-        </>
-      ) : (
-        <>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {formatDay(dates[0])} – {formatDay(dates[6])}
-            {isCurrentWeek ? null : " — the most recent week planned"}
-            {outstandingItems > 0 ? (
-              <>
-                {" · "}
-                <Link href="/shop" className="text-foreground underline">
-                  {outstandingItems === 1 ? "1 item to buy" : `${outstandingItems} items to buy`}
-                </Link>
-              </>
-            ) : (
-              " · nothing left to buy"
-            )}
-          </p>
-
-          {tonight}
-
-          <WeekDays dates={dates} days={days} timeZone={timeZone} />
-          <SaveWeekOffline
-            paths={[
-              "/",
-              ...dates.map((date) => `/plan/${date}`),
-              // Tomorrow can be in next week, so the card's recipes are saved too.
-              ...[...new Set([...recipeIds, ...prep.map((dish) => dish.recipeId)])].map(
-                (id) => `/recipes/${id}`,
-              ),
-            ]}
-          />
-        </>
+      {planId === null ? null : (
+        <SaveWeekOffline
+          paths={[
+            "/",
+            ...dates.map((date) => `/plan/${date}`),
+            ...[...new Set([...recipeIds, ...prepRecipeIds])].map((id) => `/recipes/${id}`),
+          ]}
+        />
       )}
 
       <footer className="mt-12">

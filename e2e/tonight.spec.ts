@@ -68,7 +68,7 @@ async function householdTomorrow(request: APIRequestContext) {
   return addDays(dateIn(config.timezone ?? DEFAULT_TIME_ZONE, new Date()), 1);
 }
 
-test("shows tomorrow's prep on the home page, and no card once tomorrow is unplanned", async ({
+test("shows tomorrow's prep in both home views, and no card once tomorrow is unplanned", async ({
   page,
   request,
 }) => {
@@ -91,6 +91,17 @@ test("shows tomorrow's prep on the home page, and no card once tomorrow is unpla
     const card = page.getByRole("region", { name: "Tonight, for tomorrow" });
 
     await expect(card.getByText("Marinate the chicken overnight.")).toBeVisible();
+
+    await page.getByRole("button", { name: "Day", exact: true }).click();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Day", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.getByRole("heading", { name: "This week" })).toHaveCount(0);
+    await expect(card.getByText("Marinate the chicken overnight.")).toBeVisible();
+    await page.getByRole("button", { name: "Week" }).click();
+
     await card.getByRole("link", { name: "E2E Tonight Fajitas" }).click();
     await expect(page).toHaveURL(`/recipes/${RECIPE}`);
 
